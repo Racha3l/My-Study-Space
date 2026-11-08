@@ -1,0 +1,58 @@
+/* style.css: basic styling for every page. */
+
+body {
+    font-family: Arial, sans-serif;
+    max-width: 800px;
+    margin: 0 auto;
+    padding: 16px;
+    background: #ffffff;
+    color: #222222;
+}
+
+/* Navigation links at the top */
+nav {
+    margin-bottom: 24px;
+}
+nav a {
+    margin-right: 16px;
+}
+
+/* Tracker table */
+table {
+    width: 100%;
+    border-collapse: collapse; /* join the cell borders into single lines */
+}
+th, td {
+    text-align: left;
+    padding: 8px;
+    border-bottom: 1px solid #dddddd;
+}
+
+/* The coloured R/A/G labels */
+.tag {
+    padding: 2px 8px;
+    border-radius: 4px;
+    color: #ffffff;
+}
+.tag-red   { background: #c0392b; }
+.tag-amber { background: #d68910; }
+.tag-green { background: #229954; }
+
+/* Form: stack each label above its box */
+form label {
+    display: block;
+    margin-top: 12px;
+}
+form input, form select {
+    width: 100%;
+    max-width: 300px;
+    padding: 6px;
+}
+form button {
+    margin-top: 16px;
+    padding: 8px 16px;
+}
+
+.error {
+    color: #c0392b;
+}

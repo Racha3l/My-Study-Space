@@ -1,0 +1,35 @@
+<!-- tracker.html: the table of all subtopics. -->
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Tracker</h1>
+
+{% if subtopics %}
+<table>
+    <thead>
+        <tr>
+            <th>Name</th>
+            <th>Subject</th>
+            <th>Tag</th>
+            <th>Last blurted</th>
+            <th>Next review</th>
+        </tr>
+    </thead>
+    <tbody>
+        <!-- One table row for each subtopic from the database -->
+        {% for subtopic in subtopics %}
+        <tr>
+            <td>{{ subtopic["name"] }}</td>
+            <td>{{ subtopic["subject"] }}</td>
+            <!-- e.g. class="tag tag-red", so the CSS can colour it -->
+            <td><span class="tag tag-{{ subtopic['tag'] | lower }}">{{ subtopic["tag"] }}</span></td>
+            <td>{{ subtopic["last_blurted"] }}</td>
+            <td>{{ subtopic["next_review"] }}</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+{% else %}
+<p>No subtopics yet. <a href="{{ url_for('add_subtopic') }}">Add your first one</a>.</p>
+{% endif %}
+{% endblock %}

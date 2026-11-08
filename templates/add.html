@@ -1,0 +1,30 @@
+<!-- add.html: the form for adding a new subtopic. -->
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Add a subtopic</h1>
+
+<!-- Only shown if app.py sent back an error message -->
+{% if error %}
+<p class="error">{{ error }}</p>
+{% endif %}
+
+<!-- method="post" sends the form to the add_subtopic route in app.py -->
+<form method="post">
+    <label for="name">Name</label>
+    <input type="text" id="name" name="name" required>
+
+    <label for="subject">Subject</label>
+    <input type="text" id="subject" name="subject" required>
+
+    <label for="tag">Tag</label>
+    <select id="tag" name="tag" required>
+        <!-- The options come from REVIEW_GAPS in settings.py -->
+        {% for tag in tags %}
+        <option value="{{ tag }}">{{ tag }}</option>
+        {% endfor %}
+    </select>
+
+    <button type="submit">Save</button>
+</form>
+{% endblock %}

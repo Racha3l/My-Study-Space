@@ -1,0 +1,11 @@
+# .gitignore: files git should never upload.
+
+# Your personal study data (each computer makes its own)
+tracker.db
+
+# Secret keys (used from Step 4)
+.env
+
+# The virtual environment and Python's cache files
+venv/
+__pycache__/
