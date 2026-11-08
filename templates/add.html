@@ -1,30 +1,48 @@
-<!-- add.html: the form for adding a new subtopic. -->
+{# ------------------------------------------------------------------
+   add.html: the form for adding a new subtopic.
+   app.py sends this template:
+     tags  = ["Red", "Amber", "Green"] for the dropdown
+     error = a message, but only if the form was filled in wrongly
+   ------------------------------------------------------------------ #}
+
 {% extends "base.html" %}
 
 {% block content %}
 <h1>Add a subtopic</h1>
 
-<!-- Only shown if app.py sent back an error message -->
+{# Only show this paragraph if app.py sent an error message #}
 {% if error %}
 <p class="error">{{ error }}</p>
 {% endif %}
 
-<!-- method="post" sends the form to the add_subtopic route in app.py -->
+{# The form. method="post" means clicking Save sends the answers to the
+   server as a POST request. There's no "action" address, so it sends
+   them back to this same page, /add, which add_subtopic() in app.py handles. #}
 <form method="post">
+
+    {# <label> is the text above a box. for="name" links it to the box
+       with id="name", so clicking the label puts the cursor in the box. #}
     <label for="name">Name</label>
+    {# A one-line text box.
+       name="name"  is the label app.py uses to read the answer: request.form.get("name")
+       required     makes the browser refuse to send the form if this is empty #}
     <input type="text" id="name" name="name" required>
 
     <label for="subject">Subject</label>
     <input type="text" id="subject" name="subject" required>
 
     <label for="tag">Tag</label>
+    {# <select> is a dropdown menu #}
     <select id="tag" name="tag" required>
-        <!-- The options come from REVIEW_GAPS in settings.py -->
+        {# Make one <option> for each tag from settings.py.
+           value="..." is what's sent to app.py; the text between the tags
+           is what you see in the menu. #}
         {% for tag in tags %}
         <option value="{{ tag }}">{{ tag }}</option>
         {% endfor %}
     </select>
 
+    {# type="submit" means clicking this button sends the form #}
     <button type="submit">Save</button>
 </form>
 {% endblock %}

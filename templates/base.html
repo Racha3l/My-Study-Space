@@ -1,20 +1,45 @@
-<!-- base.html: the layout shared by every page.
-     Other templates "extend" this one and fill in the "content" block. -->
+{# ------------------------------------------------------------------
+   base.html: the layout shared by every page.
+   The other templates "extend" this file: they keep everything here
+   and only fill in the {% block content %} gap further down.
+   That way the title, CSS link and navigation are written just once.
+
+   Two kinds of special tags appear in these templates (this is Jinja,
+   the template language Flask uses):
+     {{ ... }}  = print a value into the page
+     {% ... %}  = an instruction, e.g. a loop or an if
+   And comments like this one use {# ... #}. Flask removes them,
+   so they never reach the browser.
+   ------------------------------------------------------------------ #}
+
+{# Tells the browser this is a modern HTML page #}
 <!DOCTYPE html>
+{# lang="en" says the page is in English (helps screen readers) #}
 <html lang="en">
+
+{# The <head> holds information ABOUT the page; it isn't shown on screen #}
 <head>
+    {# Use the UTF-8 character set, so any letter or symbol displays correctly #}
     <meta charset="UTF-8">
+    {# Makes the page fit phone screens instead of looking tiny #}
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    {# The text shown on the browser tab #}
     <title>Blurt Tracker</title>
-    <!-- url_for finds the file inside the "static" folder -->
+    {# Load our CSS file. url_for works out its address inside the "static" folder #}
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
+
+{# The <body> is everything you actually see #}
 <body>
+    {# Navigation links at the top of every page.
+       url_for('tracker') gives the address of the tracker() function in app.py,
+       so if a page's address ever changes, these links still work. #}
     <nav>
         <a href="{{ url_for('tracker') }}">Tracker</a>
         <a href="{{ url_for('add_subtopic') }}">Add subtopic</a>
     </nav>
 
+    {# The gap each page fills with its own content #}
     <main>
         {% block content %}{% endblock %}
     </main>

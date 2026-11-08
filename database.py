@@ -1,26 +1,45 @@
 # database.py
-# Everything to do with talking to the SQLite database.
+# ------------------------------------------------------------------
+# This file holds everything to do with the database.
+# The database is a single file (tracker.db) that stores your subtopics,
+# so they're still there after you close the app.
+# ------------------------------------------------------------------
 
+# sqlite3 is the tool that comes with Python for using SQLite databases.
+# No extra install is needed.
 import sqlite3
 
+# "from settings import ..." takes the DATABASE_FILE setting
+# from settings.py so we can use it in this file.
 from settings import DATABASE_FILE
 
 
+# "def" creates a function: a named set of instructions we can run
+# whenever we need them, just by writing its name, e.g. get_connection().
 def get_connection():
-    """Open a connection to the database file."""
+    """Open a connection to the database file and hand it back."""
+
+    # Open the database file. If the file doesn't exist yet,
+    # SQLite creates an empty one for us.
     connection = sqlite3.connect(DATABASE_FILE)
-    # This lets us read columns by name, e.g. row["name"], instead of row[1].
+
+    # By default, each row comes back as a plain list, so you'd have to
+    # remember that the name is column 1, the subject is column 2, and so on.
+    # This line lets us use column names instead, e.g. row["name"].
     connection.row_factory = sqlite3.Row
+
+    # "return" hands the open connection back to whoever called this function.
     return connection
 
 
 def create_table():
-    """Create the subtopics table if it doesn't exist yet.
+    """Create the subtopics table, but only if it doesn't exist yet."""
 
-    "IF NOT EXISTS" means it's safe to run this every time the app starts:
-    it only creates the table the first time, and never deletes your data.
-    """
+    # Open the database.
     connection = get_connection()
+
+    # .execute() runs a command written in SQL, the language databases use.
+    # The three quote marks (""") let the command go over several lines.
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS subtopics (
@@ -28,10 +47,29 @@ def create_table():
             name         TEXT NOT NULL,
             subject      TEXT NOT NULL,
             tag          TEXT NOT NULL CHECK (tag IN ('Red', 'Amber', 'Green')),
-            last_blurted TEXT,   -- date as text, e.g. '2026-11-08'
-            next_review  TEXT    -- date as text, e.g. '2026-11-09'
+            last_blurted TEXT,
+            next_review  TEXT
         )
         """
     )
-    connection.commit()  # save the change
+    # What that command means, line by line:
+    #   CREATE TABLE IF NOT EXISTS subtopics
+    #       Make a table called "subtopics", unless one is already there.
+    #       That makes it safe to run every time the app starts:
+    #       it never deletes your data.
+    #   id INTEGER PRIMARY KEY AUTOINCREMENT
+    #       A whole number that identifies each row. SQLite fills it in
+    #       automatically: 1, 2, 3...
+    #   name TEXT NOT NULL / subject TEXT NOT NULL
+    #       Text columns. NOT NULL means they can't be left empty.
+    #   tag ... CHECK (tag IN ('Red', 'Amber', 'Green'))
+    #       The database refuses any tag that isn't one of these three.
+    #   last_blurted TEXT / next_review TEXT
+    #       Dates, saved as text like '2026-11-08'. SQLite has no date type,
+    #       but writing dates as year-month-day means they sort in date order.
+
+    # .commit() saves the change permanently. Without it, nothing is saved.
+    connection.commit()
+
+    # Close the connection now we've finished with it.
     connection.close()

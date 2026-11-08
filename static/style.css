@@ -1,58 +1,69 @@
-/* style.css: basic styling for every page. */
+/* ------------------------------------------------------------------
+   style.css: controls how every page looks.
+   Each section has the form:
+       selector { property: value; }
+   The selector chooses WHICH parts of the page to style,
+   and the properties say HOW they should look.
+   ------------------------------------------------------------------ */
 
+/* --- The whole page --- */
 body {
-    font-family: Arial, sans-serif;
-    max-width: 800px;
-    margin: 0 auto;
-    padding: 16px;
-    background: #ffffff;
-    color: #222222;
+    font-family: Arial, sans-serif;  /* the font; sans-serif is the backup if Arial is missing */
+    max-width: 800px;                /* don't stretch wider than 800 pixels on big screens */
+    margin: 0 auto;                  /* 0 space above and below; "auto" left and right centres the page */
+    padding: 16px;                   /* space between the page edge and the content */
+    background: #ffffff;             /* background colour: white (colours are written as hex codes) */
+    color: #222222;                  /* text colour: very dark grey, softer than pure black */
 }
 
-/* Navigation links at the top */
+/* --- Navigation links at the top --- */
 nav {
-    margin-bottom: 24px;
+    margin-bottom: 24px;  /* a gap between the links and the page heading */
 }
-nav a {
-    margin-right: 16px;
+nav a {                   /* "nav a" means: links (a) that are inside the nav */
+    margin-right: 16px;   /* space between one link and the next */
 }
 
-/* Tracker table */
+/* --- Tracker table --- */
 table {
-    width: 100%;
-    border-collapse: collapse; /* join the cell borders into single lines */
+    width: 100%;                /* fill the whole width of the page */
+    border-collapse: collapse;  /* merge neighbouring cell borders into single lines */
 }
-th, td {
-    text-align: left;
-    padding: 8px;
-    border-bottom: 1px solid #dddddd;
+th, td {                         /* the comma means: style heading cells AND normal cells */
+    text-align: left;            /* line text up on the left */
+    padding: 8px;                /* space inside each cell */
+    border-bottom: 1px solid #dddddd;  /* a thin light-grey line under each row */
 }
 
-/* The coloured R/A/G labels */
+/* --- The coloured R/A/G labels ---
+   A dot (.) styles anything with that class.
+   Every tag has class "tag", plus "tag-red", "tag-amber" or "tag-green"
+   (tracker.html builds these). */
 .tag {
-    padding: 2px 8px;
-    border-radius: 4px;
-    color: #ffffff;
+    padding: 2px 8px;    /* 2px above and below, 8px left and right */
+    border-radius: 4px;  /* slightly rounded corners */
+    color: #ffffff;      /* white text */
 }
-.tag-red   { background: #c0392b; }
-.tag-amber { background: #d68910; }
-.tag-green { background: #229954; }
+.tag-red   { background: #c0392b; }  /* red background */
+.tag-amber { background: #d68910; }  /* amber background */
+.tag-green { background: #229954; }  /* green background */
 
-/* Form: stack each label above its box */
+/* --- The add form --- */
 form label {
-    display: block;
-    margin-top: 12px;
+    display: block;    /* put each label on its own line, above its box */
+    margin-top: 12px;  /* space above each label */
 }
 form input, form select {
-    width: 100%;
-    max-width: 300px;
-    padding: 6px;
+    width: 100%;       /* fill the available width... */
+    max-width: 300px;  /* ...but never wider than 300 pixels */
+    padding: 6px;      /* space inside the box, so text isn't squashed against the edge */
 }
 form button {
-    margin-top: 16px;
-    padding: 8px 16px;
+    margin-top: 16px;     /* space above the Save button */
+    padding: 8px 16px;    /* makes the button bigger and easier to click */
 }
 
+/* --- Error message on the form --- */
 .error {
-    color: #c0392b;
+    color: #c0392b;  /* red text, matching the Red tag */
 }

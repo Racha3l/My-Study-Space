@@ -11,7 +11,7 @@ The owner is a beginner who is learning from this code.
 ## Rules for working on this project
 1. Build in small steps. Do one step at a time, then stop and wait for the user to say "next".
 2. Show a plan for each step and wait for approval before writing code.
-3. Comment the code simply, in plain language a beginner can follow.
+3. Comment ALL new and changed code, in plain language a beginner can follow. Every part of every file gets a comment saying what it does and why (Python, SQL, HTML templates and CSS). In templates, use Jinja `{# ... #}` comments so they aren't sent to the browser.
 4. After each step, explain what each file does and why those choices were made.
 5. Never add libraries or features the user didn't ask for.
 6. Keep API keys and secrets in a `.env` file, never in the code. `.env` must never be committed to git.

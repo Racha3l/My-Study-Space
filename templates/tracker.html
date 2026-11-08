@@ -1,11 +1,20 @@
-<!-- tracker.html: the table of all subtopics. -->
+{# ------------------------------------------------------------------
+   tracker.html: the home page, with the table of all subtopics.
+   app.py sends this template a list called "subtopics".
+   ------------------------------------------------------------------ #}
+
+{# Use base.html as the layout #}
 {% extends "base.html" %}
 
+{# Everything between here and {% endblock %} goes into the gap in base.html #}
 {% block content %}
 <h1>Tracker</h1>
 
+{# "if subtopics" is True when the list has at least one subtopic in it #}
 {% if subtopics %}
+
 <table>
+    {# <thead> is the heading row; <th> is a heading cell #}
     <thead>
         <tr>
             <th>Name</th>
@@ -15,13 +24,19 @@
             <th>Next review</th>
         </tr>
     </thead>
+
+    {# <tbody> holds the data rows #}
     <tbody>
-        <!-- One table row for each subtopic from the database -->
+        {# A loop: repeat everything up to {% endfor %} once for each subtopic.
+           Each time round, "subtopic" is the next row from the database. #}
         {% for subtopic in subtopics %}
+        {# <tr> = table row, <td> = table cell #}
         <tr>
+            {# {{ }} prints a value. subtopic["name"] reads the "name" column. #}
             <td>{{ subtopic["name"] }}</td>
             <td>{{ subtopic["subject"] }}</td>
-            <!-- e.g. class="tag tag-red", so the CSS can colour it -->
+            {# "| lower" makes the text lowercase: "Amber" becomes "amber".
+               So this builds class="tag tag-amber", which style.css colours. #}
             <td><span class="tag tag-{{ subtopic['tag'] | lower }}">{{ subtopic["tag"] }}</span></td>
             <td>{{ subtopic["last_blurted"] }}</td>
             <td>{{ subtopic["next_review"] }}</td>
@@ -29,7 +44,10 @@
         {% endfor %}
     </tbody>
 </table>
+
+{# "else" runs when the list is empty: there are no subtopics yet #}
 {% else %}
 <p>No subtopics yet. <a href="{{ url_for('add_subtopic') }}">Add your first one</a>.</p>
 {% endif %}
+
 {% endblock %}
