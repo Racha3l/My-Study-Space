@@ -1,11 +1,13 @@
-# .gitignore: files git should never upload.
+# .gitignore: files git should never upload to GitHub.
 
 # Your personal study data (each computer makes its own)
 tracker.db
 
-# Secret keys (used from Step 4)
+# Secret keys (used from Step 4). Must never be uploaded.
 .env
 
-# The virtual environment and Python's cache files
+# The virtual environment (each computer creates its own)
 venv/
+
+# Python's cache folders (made automatically when the app runs)
 __pycache__/
