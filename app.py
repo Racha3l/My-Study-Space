@@ -167,6 +167,12 @@ def blurt():
     return render_template(
         "coming_soon.html",
         title="Blurting",
+        # intro is an extra paragraph explaining what blurting is.
+        # Only this page passes one in; the other placeholders don't need it.
+        intro="Blurting means writing down everything you can remember about "
+        "a subtopic from memory, then checking it against your notes to see "
+        "what you missed. This app tells you when each subtopic is due, "
+        "based on how well you knew it.",
         description="Blurt a subtopic on your whiteboard, check it against "
         "your notes, then choose a new Red/Amber/Green tag.",
     )

@@ -3,6 +3,8 @@
    app.py sends this template:
      title       = the section's name, e.g. "Error log"
      description = one sentence about what the section will do
+     intro       = (optional) an extra paragraph shown above the description.
+                   Only some pages pass this in, e.g. Blurting.
    Using one template for every placeholder means we don't need an
    almost-empty file for each section. When a section is built
    properly, it gets its own template and stops using this one.
@@ -13,6 +15,13 @@
 {% block content %}
 {# {{ title }} prints whichever title app.py passed in #}
 <h1>{{ title }}</h1>
+
+{# Only show the intro if app.py passed one in. If a page doesn't pass
+   one, "intro" is empty, so this paragraph is skipped. #}
+{% if intro %}
+<p>{{ intro }}</p>
+{% endif %}
+
 <p>{{ description }}</p>
 <p class="muted">This section is coming soon.</p>
 
