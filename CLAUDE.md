@@ -1,4 +1,4 @@
-# Blurting Study Tracker
+# My Study Space
 
 A Flask web app for tracking "blurting" study sessions with spaced repetition.
 The owner is a beginner who is learning from this code.
