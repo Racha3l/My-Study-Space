@@ -8,8 +8,11 @@
    the template language Flask uses):
      {{ ... }}  = print a value into the page
      {% ... %}  = an instruction, e.g. a loop or an if
-   And comments like this one use {# ... #}. Flask removes them,
+   And comments like this one start with a curly bracket and a hash,
+   and end with a hash and a curly bracket. Flask removes them,
    so they never reach the browser.
+   (Careful: a comment ends at the FIRST hash + curly bracket it finds,
+   so never type that pair inside a comment's text.)
    ------------------------------------------------------------------ #}
 
 {# Tells the browser this is a modern HTML page #}
@@ -31,12 +34,19 @@
 
 {# The <body> is everything you actually see #}
 <body>
-    {# Navigation links at the top of every page.
+    {# Navigation links at the top of every page, one for each section.
        url_for('tracker') gives the address of the tracker() function in app.py,
-       so if a page's address ever changes, these links still work. #}
+       so if a page's address ever changes, these links still work.
+       "Add subtopic" isn't here any more: it's part of the progress tracker,
+       so you reach it from the tracker page instead. #}
     <nav>
-        <a href="{{ url_for('tracker') }}">Tracker</a>
-        <a href="{{ url_for('add_subtopic') }}">Add subtopic</a>
+        <a href="{{ url_for('home') }}">Home</a>
+        <a href="{{ url_for('tracker') }}">Progress tracker</a>
+        <a href="{{ url_for('review') }}">Subtopic review</a>
+        <a href="{{ url_for('blurt') }}">Blurting</a>
+        <a href="{{ url_for('notes') }}">Notes</a>
+        <a href="{{ url_for('error_log') }}">Error log</a>
+        <a href="{{ url_for('quiz') }}">Quiz</a>
     </nav>
 
     {# The gap each page fills with its own content #}

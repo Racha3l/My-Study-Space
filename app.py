@@ -33,12 +33,25 @@ app = Flask(__name__)
 create_table()
 
 
-# --- Page 1: the tracker (the home page) ----------------------------
+# --- Home page: the navigation hub ----------------------------------
 
 # @app.route("/") connects the web address "/" (the home page,
 # http://127.0.0.1:5000/) to the function underneath it.
-# Whenever someone visits that address, Flask runs tracker().
+# Whenever someone visits that address, Flask runs home().
 @app.route("/")
+def home():
+    """Show the home page, with links to every section of the app."""
+    # This page doesn't need any data from the database,
+    # so we just fill in home.html and send it to the browser.
+    return render_template("home.html")
+
+
+# --- Progress tracker -------------------------------------------------
+
+# The tracker used to be the home page at "/". It now has its own
+# address, /tracker. Every link to it uses url_for("tracker"), which looks
+# the page up by its FUNCTION name, so all those links updated by themselves.
+@app.route("/tracker")
 def tracker():
     """Show every subtopic in a table."""
 
@@ -65,7 +78,7 @@ def tracker():
     return render_template("tracker.html", subtopics=subtopics)
 
 
-# --- Page 2: the add form -------------------------------------------
+# --- Add a subtopic (part of the progress tracker) --------------------
 
 # This page is at /add. methods=["GET", "POST"] means it handles both:
 #   GET  - the browser is asking to SEE the page (you clicked the link)
@@ -129,6 +142,68 @@ def add_subtopic():
     # If we get here, it was a GET request: you just opened the page.
     # Show the empty form, passing in the tag names for the dropdown.
     return render_template("add.html", tags=tags)
+
+
+# --- Placeholder sections (not built yet) ------------------------------
+# Each of these sections will be built properly, one at a time.
+# For now they all show the same "Coming soon" page (coming_soon.html).
+# We pass in a title and a description, so each placeholder can say
+# which section it is and what it will do.
+
+
+@app.route("/review")
+def review():
+    """Subtopic review: will list subtopics due today or earlier."""
+    return render_template(
+        "coming_soon.html",
+        title="Subtopic review",
+        description="See which subtopics are due for review today.",
+    )
+
+
+@app.route("/blurt")
+def blurt():
+    """Blurting: will let you check a whiteboard blurt against your notes."""
+    return render_template(
+        "coming_soon.html",
+        title="Blurting",
+        description="Blurt a subtopic on your whiteboard, check it against "
+        "your notes, then choose a new Red/Amber/Green tag.",
+    )
+
+
+@app.route("/notes")
+def notes():
+    """Notes: will store your note files, organised by topic and subtopic."""
+    return render_template(
+        "coming_soon.html",
+        title="Notes",
+        description="Upload your note files and organise them by "
+        "subject, topic and subtopic.",
+    )
+
+
+# The function is called error_log, not errors, so its name says
+# clearly what it is. Its web address is still /errors.
+@app.route("/errors")
+def error_log():
+    """Error log: will store exam and practice questions you got wrong."""
+    return render_template(
+        "coming_soon.html",
+        title="Error log",
+        description="Keep the exam and practice questions you got wrong, "
+        "and retest them so the same mistakes don't happen again.",
+    )
+
+
+@app.route("/quiz")
+def quiz():
+    """Quiz: details to be decided later."""
+    return render_template(
+        "coming_soon.html",
+        title="Quiz",
+        description="Test yourself with quizzes. Details to be decided.",
+    )
 
 
 # --- Start the app ---------------------------------------------------

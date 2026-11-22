@@ -22,6 +22,8 @@ nav {
 }
 nav a {                   /* "nav a" means: links (a) that are inside the nav */
     margin-right: 16px;   /* space between one link and the next */
+    display: inline-block;  /* keeps each link in one piece when the nav wraps onto two lines */
+    margin-bottom: 8px;     /* space between the lines if the nav wraps (e.g. on a phone) */
 }
 
 /* --- Tracker table --- */
@@ -66,4 +68,14 @@ form button {
 /* --- Error message on the form --- */
 .error {
     color: #c0392b;  /* red text, matching the Red tag */
+}
+
+/* --- Home page list of sections --- */
+.sections li {
+    margin-bottom: 10px;  /* space between each section in the list */
+}
+
+/* --- Grey "less important" text, e.g. "This section is coming soon" --- */
+.muted {
+    color: #777777;  /* medium grey */
 }

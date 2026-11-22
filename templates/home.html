@@ -1,11 +1,51 @@
+{# ------------------------------------------------------------------
+   home.html: the home page, the navigation hub of the app.
+   It doesn't show any data. Its job is to link to every section,
+   with a short description of each, so you can choose where to go.
+   (Started by you, then filled in with a link for every section.)
+   ------------------------------------------------------------------ #}
+
+{# Use base.html as the layout, so this page gets the CSS and the nav bar #}
 {% extends "base.html" %}
 
+{# Everything between here and {% endblock %} goes into the gap in base.html #}
 {% block content %}
 <h1>My Study Space</h1>
-<p>A sentence about what blurting is...</p>
 
-<ul>  {# a bullet-point list #}
-    <li><a href="{{ url_for('tracker') }}">Tracker</a>: see all my subtopics</li>
-    <li>...your link to the Add page goes here...</li>
+{# A short explanation of the method this app is built around #}
+<p>
+    Blurting means writing down everything you can remember about a subtopic
+    from memory, then checking it against your notes to see what you missed.
+    This app tells you when each subtopic is due, based on how well you knew it.
+</p>
+
+{# <ul> makes a bullet-point list, and each <li> is one bullet.
+   Every link uses url_for('function_name'), the name of the matching
+   function in app.py, so the links keep working if an address changes. #}
+<ul class="sections">
+    <li>
+        <a href="{{ url_for('tracker') }}">Progress tracker</a>:
+        see all your subtopics, their tags and review dates, and add new ones.
+    </li>
+    <li>
+        <a href="{{ url_for('review') }}">Subtopic review</a>:
+        see which subtopics are due for review today.
+    </li>
+    <li>
+        <a href="{{ url_for('blurt') }}">Blurting</a>:
+        blurt on your whiteboard, check it against your notes, and update the tag.
+    </li>
+    <li>
+        <a href="{{ url_for('notes') }}">Notes</a>:
+        upload your note files, organised by subject, topic and subtopic.
+    </li>
+    <li>
+        <a href="{{ url_for('error_log') }}">Error log</a>:
+        retest the exam and practice questions you got wrong.
+    </li>
+    <li>
+        <a href="{{ url_for('quiz') }}">Quiz</a>:
+        test yourself.
+    </li>
 </ul>
 {% endblock %}

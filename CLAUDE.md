@@ -16,8 +16,16 @@ The owner is a beginner who is learning from this code.
 5. Never add libraries or features the user didn't ask for.
 6. Keep API keys and secrets in a `.env` file, never in the code. `.env` must never be committed to git.
 
-## Feature roadmap (build only the current step)
-- Step 1: Tracker. Add subtopics (name, subject, R/A/G tag) and view them in a table with last-blurted date and next review date. Review gaps (Red 1 day, Amber 3 days, Green 7 days) live in one settings place.
-- Step 2: "Due today" page. Log a new blurt, pick a new R/A/G tag, and recalculate the next review date.
-- Step 3: Notes. A notes area per subtopic, stored in the database.
-- Step 4: Photo scan. Upload a photo of a handwritten blurt, compare it with saved notes using a vision AI API, and turn the percentage into R/A/G. Ask the user which API to use before building.
+## App structure
+The home page (/) is a navigation hub linking to each section.
+Subtopics are organised as Subject -> Topic -> Subtopic (e.g. Biology -> Cells -> Mitosis).
+The "topic" level isn't in the database yet; add it when a section needs it.
+
+## Sections (build ONE at a time: plan first, wait for approval)
+- Progress tracker (/tracker): DONE. Add subtopics (name, subject, R/A/G tag) and view them with last-blurted and next review dates. New subtopics are due the next day (FIRST_REVIEW_GAP); after that, review gaps (Red 1, Amber 3, Green 7 days) come from REVIEW_GAPS in settings.py.
+- Subtopic review (/review): placeholder. List subtopics due today or earlier.
+- Blurting (/blurt): placeholder. The user blurts on a physical whiteboard, NOT in the app. The app shows the subtopic's notes to compare against manually, then the user picks a new R/A/G tag, which recalculates the next review date.
+- Notes (/notes): placeholder. Upload note files, organised by subject, topic and subtopic.
+- Error log (/errors): placeholder. Mainly exam/practice questions the user got wrong, for retesting so the same mistakes don't happen again. Can also hold mistakes found while blurting.
+- Quiz (/quiz): placeholder. Details to be decided with the user later.
+- Photo scan (AI marking of a whiteboard photo): ON HOLD. Do not build until the user asks. Ask which API to use first.

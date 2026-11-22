@@ -1,0 +1,21 @@
+{# ------------------------------------------------------------------
+   coming_soon.html: a shared placeholder for sections not built yet.
+   app.py sends this template:
+     title       = the section's name, e.g. "Error log"
+     description = one sentence about what the section will do
+   Using one template for every placeholder means we don't need an
+   almost-empty file for each section. When a section is built
+   properly, it gets its own template and stops using this one.
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{# {{ title }} prints whichever title app.py passed in #}
+<h1>{{ title }}</h1>
+<p>{{ description }}</p>
+<p class="muted">This section is coming soon.</p>
+
+{# A link back to the home page #}
+<p><a href="{{ url_for('home') }}">Back to home</a></p>
+{% endblock %}

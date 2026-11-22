@@ -8,7 +8,11 @@
 
 {# Everything between here and {% endblock %} goes into the gap in base.html #}
 {% block content %}
-<h1>Tracker</h1>
+<h1>Progress tracker</h1>
+
+{# A link to the add form. It's always shown, so you can add a subtopic
+   whether the table is empty or full. #}
+<p><a href="{{ url_for('add_subtopic') }}">+ Add a subtopic</a></p>
 
 {# "if subtopics" is True when the list has at least one subtopic in it #}
 {% if subtopics %}
