@@ -133,8 +133,11 @@ Per question added:
   should fit into the learn → review → retain cycle rather than being a separate to-do list.
   Suggested (to confirm when building): each typed task is linked to a topic/subtopic and has a due date,
   so it shows in that topic's and subtopic's past work, and its completion is tracked.
+- **Once a task is scheduled into a session, it's removed from the upcoming tasks list** (decided).
+  - If it's **completed** in that session, it stays off the list and is recorded with the session.
+  - If it **isn't completed** in that session (skipped, session ended early, or not reached), it **rejoins the
+    upcoming tasks list** with its original due date, so nothing is forgotten.
 - Open questions to settle when building sessions:
-  - What happens to a task once it's scheduled or completed (marked done, removed from the list, or kept with its session)?
   - Should overdue tasks be highlighted?
 
 ## Schedule and planning section
