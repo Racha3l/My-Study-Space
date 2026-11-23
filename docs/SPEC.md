@@ -56,6 +56,7 @@ and help the user finish what they started, rather than being a separate tool.
 - For now, as basic as flashcard software, using the Anki spaced repetition algorithm. Later: more fun ways of quizzing.
 - Cards can be filtered.
 - Include whatever is needed to use flashcards effectively, including a way to track and visually see progress.
+- **Mistakes found while blurting become flashcards here** (decided), not error log entries.
 
 ## Progress tracker
 
@@ -69,6 +70,9 @@ and help the user finish what they started, rather than being a separate tool.
 A snapshot of a question and answer from a question set resource is added to a database set up to make sure previously incorrect questions are recalled accurately again and again.
 
 Each question has its own **review due date**, so due error log questions can appear as a task when planning a session (see "Upcoming tasks list").
+
+**The Error log is strictly for actual exam and practice questions** (decided), so practice on real questions is secured.
+Mistakes found while blurting do NOT go here: they go to the **Quiz** section as flashcards instead.
 
 Per question added:
 - error tag (the type of error)
@@ -194,6 +198,7 @@ Per question added:
 
 - The user blurts on a physical whiteboard, not in the app.
 - The app shows the subtopic's notes to compare against manually, then the user picks a new Red/Amber/Green tag, which recalculates the next review date.
+- Anything missed or wrong while blurting is turned into **flashcards in the Quiz section** (not the Error log).
 - Review gaps: new subtopics are due the next day; after that, Red = 1 day, Amber = 3 days, Green = 7 days (set in settings.py).
 - The current Red/Amber/Green subtopic table will move here (or to Subtopic review), since the Progress tracker now means accuracy.
 
