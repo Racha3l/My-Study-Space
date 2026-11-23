@@ -1,31 +1,36 @@
 # My Study Space
 
-A Flask web app for tracking "blurting" study sessions with spaced repetition.
+A Flask web app for studying: notes, flashcards, an error log, question practice,
+study sessions and scheduling, all organised by Subject -> Topic -> Subtopic.
 The owner is a beginner who is learning from this code.
+
+**The full spec is in `docs/SPEC.md`. Read it before planning any step.**
 
 ## Stack
 - Python, Flask, SQLite
-- Plain HTML templates (Jinja) and basic CSS
-- No JavaScript for now
+- Plain HTML templates (Jinja) and CSS
+- Plain JavaScript (no frameworks) only where a feature needs it, e.g. autosave, timers, pop-ups, tabs
 
 ## Rules for working on this project
 1. Build in small steps. Do one step at a time, then stop and wait for the user to say "next".
 2. Show a plan for each step and wait for approval before writing code.
-3. Comment ALL new and changed code, in plain language a beginner can follow. Every part of every file gets a comment saying what it does and why (Python, SQL, HTML templates and CSS). In templates, use Jinja `{# ... #}` comments so they aren't sent to the browser.
+3. Comment ALL new and changed code, in plain language a beginner can follow. Every part of every file gets a comment saying what it does and why (Python, SQL, HTML templates, CSS and JavaScript). In templates, use Jinja `{# ... #}` comments so they aren't sent to the browser, and never type the closing pair (hash + curly bracket) inside a comment's text.
 4. After each step, explain what each file does and why those choices were made.
-5. Never add libraries or features the user didn't ask for.
+5. Don't add features the user didn't ask for. Libraries ARE allowed without asking first, but always tell the user which library you're adding and why.
 6. Keep API keys and secrets in a `.env` file, never in the code. `.env` must never be committed to git.
+7. Everything the user creates must be autosaved, so no work goes missing.
+8. Show dates as DD/MM/YYYY and times on the 24-hour clock, in UK time.
 
-## App structure
-The home page (/) is a navigation hub linking to each section.
-Subtopics are organised as Subject -> Topic -> Subtopic (e.g. Biology -> Cells -> Mitosis).
-The "topic" level isn't in the database yet; add it when a section needs it.
+## Current state
+- Home page (/) links to each section. Sections other than the progress tracker are "Coming soon" placeholders.
+- Progress tracker (/tracker) currently shows the OLD Red/Amber/Green subtopic table. Per the spec, the progress tracker will become accuracy tracking, and the R/A/G table will move to Blurting / Subtopic review.
+- Subjects, topics and the "choose a subject first" flow are NOT built yet (Phase 0).
 
-## Sections (build ONE at a time: plan first, wait for approval)
-- Progress tracker (/tracker): DONE. Add subtopics (name, subject, R/A/G tag) and view them with last-blurted and next review dates. New subtopics are due the next day (FIRST_REVIEW_GAP); after that, review gaps (Red 1, Amber 3, Green 7 days) come from REVIEW_GAPS in settings.py.
-- Subtopic review (/review): placeholder. List subtopics due today or earlier.
-- Blurting (/blurt): placeholder. The user blurts on a physical whiteboard, NOT in the app. The app shows the subtopic's notes to compare against manually, then the user picks a new R/A/G tag, which recalculates the next review date.
-- Notes (/notes): placeholder. Upload note files, organised by subject, topic and subtopic.
-- Error log (/errors): placeholder. Mainly exam/practice questions the user got wrong, for retesting so the same mistakes don't happen again. Can also hold mistakes found while blurting.
-- Quiz (/quiz): placeholder. Details to be decided with the user later.
-- Photo scan (AI marking of a whiteboard photo): ON HOLD. Do not build until the user asks. Ask which API to use first.
+## Build order (see docs/SPEC.md for details)
+0. Foundations: subjects, topics, subtopics; choose a subject on entry; UK date/time formatting
+1. Core content: notes, meta-questions, error log, flashcards with spaced repetition
+2. Overview: progress tracker (accuracy), resource directory, topic/subtopic views, search
+3. Training ground (Journey 1)
+4. Learning ground
+5. Sessions and schedule
+Later: blurting, photo scan (ON HOLD: ask which API first), more fun quiz modes
