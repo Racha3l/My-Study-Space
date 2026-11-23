@@ -137,8 +137,8 @@ Per question added:
   - If it's **completed** in that session, it stays off the list and is recorded with the session.
   - If it **isn't completed** in that session (skipped, session ended early, or not reached), it **rejoins the
     upcoming tasks list** with its original due date, so nothing is forgotten.
-- Open questions to settle when building sessions:
-  - Should overdue tasks be highlighted?
+- **Overdue tasks** (decided): a task whose due date has passed is **marked in red** and shown **at the top of the
+  list**, above tasks that aren't overdue yet (the most overdue first).
 
 ## Schedule and planning section
 
