@@ -8,3 +8,8 @@ Flask
 # (including when the clocks change). Windows doesn't include this
 # information itself, so Python needs it as a library.
 tzdata
+
+# fsrs: the FSRS spaced repetition algorithm (the same one Anki uses).
+# It works out when to retest each error log question (and, later, each
+# flashcard) from how well you remembered it.
+fsrs

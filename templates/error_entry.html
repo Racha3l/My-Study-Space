@@ -9,6 +9,9 @@
      tree        = topics with their subtopics, for the Folder dropdown
      error_types = every error type, for the Error type dropdown
      categories  = {"exam": "Exam question", "practice": "Practice question"}
+     status      = its retest status: key, due, secured, overdue (see entry_status)
+     history     = its retests, newest first (correct, reviewed_at, gap_days)
+     gap_text    = a function: turns a number of days into e.g. "3 days"
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -59,7 +62,9 @@
 {# --- What's still needed. error_entry.js ticks these off after each save. --- #}
 {% set missing = missing_parts(entry) %}
 <div class="card checklist-card {{ 'is-complete' if not missing }}" id="checklist">
-    <p class="checklist-done" {{ "hidden" if missing }}>✓ <strong>Complete.</strong> This entry is ready for retesting.</p>
+    {# id="next-review-note": error_entry.js fills in the date after a save #}
+    <p class="checklist-done" {{ "hidden" if missing }}>✓ <strong>Complete.</strong> This entry is in your retest schedule
+        <span id="next-review-note">{% if entry["due_at"] %}(next review {{ entry["due_at"] | uk_date }}){% endif %}</span>.</p>
     <div class="checklist-todo" {{ "hidden" if not missing }}>
         <strong>To finish this entry, add:</strong>
         <ul class="checklist">
@@ -70,6 +75,43 @@
         </ul>
     </div>
 </div>
+
+{# --- Retesting: only once the entry is complete and scheduled --- #}
+{% if status.key != "incomplete" %}
+<div class="card">
+    <div class="page-header card-header">
+        <h2>Retesting</h2>
+        {# Only when it's due: retest just this question now #}
+        {% if status.due %}
+        <a class="button" href="{{ url_for('error_review', subject_id=subject['id'], entry=entry['id']) }}">Retest now</a>
+        {% endif %}
+    </div>
+    <p>
+        {% if status.secured %}<span class="status status-secured">✓ Secured</span>{% endif %}
+        {% if status.due %}<span class="status status-due">Due</span>
+        {% elif not status.secured %}<span class="status status-learning">Learning</span>{% endif %}
+        <span class="{{ 'overdue' if status.overdue else 'muted' }} small">Next review {{ entry["due_at"] | uk_date }}</span>
+    </p>
+
+    {% if history %}
+    {# The review history: one row per retest, newest first #}
+    <table class="history-table">
+        <thead><tr><th>Retested</th><th>Result</th><th>Next gap</th></tr></thead>
+        <tbody>
+            {% for h in history %}
+            <tr>
+                <td>{{ h["reviewed_at"] | uk_datetime }}</td>
+                <td>{% if h["correct"] %}<span class="result-correct">✓ Correct</span>{% else %}<span class="result-incorrect">✗ Incorrect</span>{% endif %}</td>
+                <td class="muted">{{ gap_text(h["gap_days"]) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted small">Not retested yet.</p>
+    {% endif %}
+</div>
+{% endif %}
 
 {# --- Details: folder, category, error type, source, marks --- #}
 <div class="card">

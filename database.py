@@ -221,6 +221,40 @@ def create_table():
     #                    special word in SQL and can't be a column name.)
     #   deleted_at       for the Bin (Error log 2). Empty = not in the Bin.
 
+    # --- Error log 3: retesting with FSRS ---
+    # Three more columns on error_entries (added if missing):
+    #   fsrs_card         FSRS's memory data for this question (difficulty,
+    #                     stability...), saved as JSON text. Empty until the
+    #                     entry is complete and has been scheduled.
+    #   due_at            when it's next due for a retest (UTC). Kept in its
+    #                     own column so the app can quickly find what's due.
+    #   last_reviewed_at  when it was last retested (UTC).
+    add_column_if_missing(connection, "error_entries", "fsrs_card", "TEXT")
+    add_column_if_missing(connection, "error_entries", "due_at", "TEXT")
+    add_column_if_missing(connection, "error_entries", "last_reviewed_at", "TEXT")
+
+    # --- error_reviews: every retest you've done (the review history) ---
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS error_reviews (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            entry_id    INTEGER NOT NULL REFERENCES error_entries(id) ON DELETE CASCADE,
+            correct     INTEGER NOT NULL CHECK (correct IN (0, 1)),
+            reviewed_at TEXT NOT NULL,
+            gap_days    INTEGER NOT NULL
+        )
+        """
+    )
+    # What the parts mean:
+    #   entry_id ... ON DELETE CASCADE
+    #       Which entry was retested. CASCADE: if the entry is deleted for
+    #       good, its review history is deleted with it automatically.
+    #   correct      1 = you got it right, 0 = wrong. (SQLite has no
+    #                true/false type, so 1 and 0 are used.)
+    #   reviewed_at  when you did the retest (UTC)
+    #   gap_days     how many days until the next retest, after this one.
+    #                The Progress tracker will use this table for accuracy.
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

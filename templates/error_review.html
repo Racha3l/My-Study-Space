@@ -1,0 +1,98 @@
+{# ------------------------------------------------------------------
+   error_review.html: retesting due error log questions, one at a time.
+   For each question: answer it on paper or a whiteboard, optionally
+   show your trigger, then Show answer, then press Correct or Incorrect.
+   static/js/error_review.js does the showing, revealing and moving on;
+   each answer is saved straight away, so you can stop at any time.
+   app.py sends this template:
+     subject   = the subject you're in
+     questions = the due questions, most overdue first (see error_review
+                 in app.py for what each one contains)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('error_log', subject_id=subject['id']) }}">Error log</a> &rsaquo; Review</p>
+
+{% if not questions %}
+<h1>Review</h1>
+<div class="card">
+    <p>✓ Nothing is due for a retest right now.</p>
+    <p><a class="button button-secondary" href="{{ url_for('error_log', subject_id=subject['id']) }}">&larr; Back to the Error log</a></p>
+</div>
+{% else %}
+
+{# --- The review itself (hidden at the end, when the summary shows) --- #}
+<div id="review-area">
+    <div class="page-header">
+        <h1>Review</h1>
+        {# Stop at any time: answers already given are saved #}
+        <a href="{{ url_for('error_log', subject_id=subject['id']) }}">Finish for now</a>
+    </div>
+
+    {# Progress: "Question 2 of 6" and a bar that fills up #}
+    <p class="muted small"><span id="progress-text">Question 1 of {{ questions | length }}</span></p>
+    {# progress is a built-in HTML progress bar #}
+    <progress id="progress-bar" class="review-progress" value="0" max="{{ questions | length }}"></progress>
+
+    <div class="card review-card">
+        {# Where the question is from, e.g. "Cells › Mitosis · 2023 Paper 1 Q4 · 4 marks" #}
+        <p class="muted small" id="question-meta"></p>
+
+        <h2>Question</h2>
+        {# note_viewer-style read-only editor: error_review.js fills it #}
+        <div id="view-question" class="review-content"></div>
+
+        {# The trigger: hidden until you ask for it #}
+        <div class="trigger-row">
+            <button type="button" class="button button-secondary button-small" id="show-trigger">💡 Show trigger</button>
+            <p id="trigger-text" class="trigger-text" hidden></p>
+        </div>
+
+        <p class="muted small review-tip">Answer it on paper or your whiteboard first, then check.</p>
+        <button type="button" class="button" id="show-answer">Show answer</button>
+
+        {# --- The answer: hidden until "Show answer" --- #}
+        <div id="answer-area" hidden>
+            <h2>Mark scheme answer</h2>
+            <div id="view-mark_scheme" class="review-content"></div>
+            <h2>Your model answer</h2>
+            <div id="view-model_answer" class="review-content"></div>
+            <div id="why-wrong-block">
+                <h2>Why you got it wrong before</h2>
+                <p id="why-wrong" class="muted"></p>
+            </div>
+
+            {# The two buttons. Their text gets the next gap added,
+               e.g. "Correct · 3 days". #}
+            <div class="rate-buttons">
+                <button type="button" class="button rate-incorrect" id="rate-incorrect">✗ Incorrect</button>
+                <button type="button" class="button rate-correct" id="rate-correct">✓ Correct</button>
+            </div>
+            {# Messages like "Couldn't save" #}
+            <p id="review-status" class="error" hidden></p>
+        </div>
+    </div>
+</div>
+
+{# --- The summary at the end --- #}
+<div id="summary" class="card" hidden>
+    <h1>Review complete</h1>
+    <p id="summary-text"></p>
+    <p><a class="button" href="{{ url_for('error_log', subject_id=subject['id']) }}">Back to the Error log</a></p>
+</div>
+
+{# A brief "Secured!" message that appears when a question becomes secured #}
+<div id="secured-toast" class="toast" hidden>✓ Secured!</div>
+
+{# The questions, as JSON for error_review.js (tojson makes it safe) #}
+<script type="application/json" id="review-data">{{ questions | tojson }}</script>
+
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">
+<script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
+<script src="{{ url_for('static', filename='js/error_review.js') }}"></script>
+{% endif %}
+{% endblock %}

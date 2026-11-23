@@ -198,6 +198,10 @@
       savedCount = sendingCount;
       lastEditedText.textContent = reply.last_edited;
       updateChecklist(reply.missing);
+      // Once complete, show when its first/next retest is.
+      if (reply.next_review) {
+        document.getElementById("next-review-note").textContent = "(next review " + reply.next_review + ")";
+      }
       if (savedCount === changeCount) setStatus("Saved " + reply.saved_at);
     } catch (error) {
       setStatus("Couldn't save. Trying again…", true);

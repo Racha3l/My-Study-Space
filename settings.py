@@ -86,3 +86,17 @@ BIN_REMINDER_MB = 200
 
 # "Remind me later" hides the reminder for this many days.
 BIN_REMINDER_SNOOZE_DAYS = 7
+
+# --- Error log retesting (added in Error log 3) ---------------------------
+
+# The target retention for error log questions: how likely you want to be
+# to get a question right when it comes back. 0.95 = 95%. Higher means
+# shorter gaps and more reviews (see the table in the Error log 3 notes).
+# Never set it to 1.0 (100%): that would mean reviewing everything daily.
+ERROR_LOG_RETENTION = 0.95
+
+# When an error log question counts as "Secured": this many correct
+# answers in a row, AND its gap until the next review is more than this
+# many days. Secured questions still come back now and then, at long gaps.
+SECURED_CORRECT_IN_A_ROW = 3
+SECURED_MIN_GAP_DAYS = 30

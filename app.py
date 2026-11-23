@@ -34,6 +34,8 @@ from flask import (Flask, abort, jsonify, redirect, render_template, request,
 # Our own functions and settings, from our other files.
 from database import create_table, get_connection
 from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
+# Our scheduling helpers (FSRS), from scheduling.py.
+import scheduling
 from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_DAYS,
                       FIRST_REVIEW_GAP, MAX_NOTE_FILE_MB, MAX_REQUEST_MB, MAX_UPLOAD_MB,
                       NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, REVIEW_GAPS, UPLOAD_FOLDER)
@@ -1395,6 +1397,76 @@ def missing_parts(entry):
     return missing
 
 
+def schedule_if_ready(connection, entry):
+    """If an entry is complete but hasn't been scheduled yet, schedule it:
+    give it a new FSRS card, first due tomorrow. (Incomplete entries are
+    never scheduled, so you never retest a half-finished entry.)"""
+    if entry["fsrs_card"] or missing_parts(entry):
+        return
+    card_json, due_at = scheduling.new_card()
+    connection.execute(
+        "UPDATE error_entries SET fsrs_card = ?, due_at = ? WHERE id = ?",
+        (card_json, due_at, entry["id"]),
+    )
+
+
+def schedule_ready_entries(subject_id):
+    """Schedule every complete-but-unscheduled entry in this subject.
+    (Catches entries completed before retesting existed.)"""
+    connection = get_connection()
+    unscheduled = connection.execute(
+        "SELECT error_entries.* FROM error_entries "
+        "JOIN subtopics ON error_entries.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND error_entries.fsrs_card IS NULL "
+        "  AND error_entries.deleted_at IS NULL",
+        (subject_id,),
+    ).fetchall()
+    for entry in unscheduled:
+        schedule_if_ready(connection, entry)
+    connection.commit()
+    connection.close()
+
+
+def review_results(entry_ids):
+    """Every retest result for these entries, oldest first, as a dictionary:
+    { entry id: [True, False, True, ...] }  (True = correct)."""
+    if not entry_ids:
+        return {}
+    connection = get_connection()
+    # One "?" for each id, e.g. "?, ?, ?" for three entries.
+    placeholders = ", ".join("?" for _ in entry_ids)
+    rows = connection.execute(
+        f"SELECT entry_id, correct FROM error_reviews WHERE entry_id IN ({placeholders}) "
+        "ORDER BY reviewed_at, id",
+        list(entry_ids),
+    ).fetchall()
+    connection.close()
+    results = {entry_id: [] for entry_id in entry_ids}
+    for row in rows:
+        results[row["entry_id"]].append(bool(row["correct"]))
+    return results
+
+
+def entry_status(entry, results):
+    """Work out an entry's retest status. Returns a dictionary:
+      key     - "incomplete", "due", "learning" or "secured"
+      due     - True if it's due today or earlier
+      secured - True if it counts as Secured (it can be secured AND due)
+      overdue - True if it was due BEFORE today
+    results: this entry's retest results, oldest first (True = correct).
+    """
+    if missing_parts(entry) or not entry["due_at"]:
+        return {"key": "incomplete", "due": False, "secured": False, "overdue": False}
+    due = scheduling.is_due(entry["due_at"])
+    secured = bool(entry["last_reviewed_at"]) and scheduling.is_secured(
+        results, entry["due_at"], entry["last_reviewed_at"])
+    overdue = due and uk_date(entry["due_at"]) != uk_date(now_for_saving())
+    # Due comes first: a secured question that's due still needs retesting.
+    key = "due" if due else ("secured" if secured else "learning")
+    return {"key": key, "due": due, "secured": secured, "overdue": overdue}
+
+
 def all_error_types():
     """Every error type, in alphabetical order, with how many entries use it."""
     connection = get_connection()
@@ -1461,12 +1533,34 @@ def error_log(subject_id):
         sql += "AND error_entries.category = ? "
         values.append(category)
 
+    # Make sure every complete entry has been scheduled first.
+    schedule_ready_entries(subject_id)
+
     # Newest first. If two were logged in the same second, the one created
     # later (higher id) comes first.
     sql += "ORDER BY error_entries.created_at DESC, error_entries.id DESC"
 
     connection = get_connection()
-    entries = connection.execute(sql, values).fetchall()
+    rows = connection.execute(sql, values).fetchall()
+
+    # Add each entry's status. dict(row) turns a database row into a normal
+    # dictionary, so we can add "status" to it.
+    results = review_results([row["id"] for row in rows])
+    entries = []
+    for row in rows:
+        entry = dict(row)
+        entry["status"] = entry_status(entry, results[row["id"]])
+        entries.append(entry)
+
+    # The status filter: ?status=due / learning / secured / incomplete.
+    status_filter = request.args.get("status", "")
+    if status_filter in ("due", "learning", "secured", "incomplete"):
+        entries = [e for e in entries if e["status"]["key"] == status_filter
+                   or (status_filter == "secured" and e["status"]["secured"])]
+
+    # How many are due in the WHOLE subject (for the Start review button).
+    due_count = len(due_entries(subject_id))
+
     # ?binned=5 means entry 5 was just moved to the Bin: offer "Undo".
     binned_entry = None
     binned_id = request.args.get("binned", type=int)
@@ -1491,7 +1585,9 @@ def error_log(subject_id):
         error_types=all_error_types(),
         categories=ERROR_CATEGORIES,
         # The current filters, so the dropdowns show what's chosen.
-        filters={"folder": folder, "type": type_filter, "category": category},
+        filters={"folder": folder, "type": type_filter, "category": category,
+                 "status": status_filter},
+        due_count=due_count,
     )
 
 
@@ -1523,8 +1619,22 @@ def error_entry(subject_id, entry_id):
     # An entry in the Bin can't be opened; show the Error log Bin instead.
     if entry["deleted_at"]:
         return redirect(url_for("error_bin", subject_id=subject_id))
+
+    # Its retest history, newest first, and its current status.
+    connection = get_connection()
+    history = connection.execute(
+        "SELECT * FROM error_reviews WHERE entry_id = ? ORDER BY reviewed_at DESC, id DESC",
+        (entry_id,),
+    ).fetchall()
+    connection.close()
+    # [::-1] reverses the list: entry_status wants the OLDEST first.
+    status = entry_status(entry, [bool(h["correct"]) for h in history][::-1])
+
     return render_template(
         "error_entry.html",
+        status=status,
+        history=history,
+        gap_text=scheduling.gap_text,
         subject=subject,
         entry=entry,
         tree=get_folder_tree(subject_id),
@@ -1610,12 +1720,21 @@ def save_error_entry(subject_id, entry_id):
         connection.commit()
         connection.close()
 
+    # If it's now complete, schedule its first retest (only the first time).
+    connection = get_connection()
+    schedule_if_ready(connection, get_entry(subject_id, entry_id))
+    connection.commit()
+    connection.close()
+    due_at = get_entry(subject_id, entry_id)["due_at"]
+
     return jsonify(
         saved=True,
         saved_at=uk_time(now_for_saving()),
         last_edited=uk_datetime(last_edited),
         # What's still missing, so the page can update its checklist.
         missing=missing_parts(new),
+        # When it's first/next due, e.g. "25/11/2026" (or "" if not scheduled).
+        next_review=uk_date(due_at),
     )
 
 
@@ -1626,6 +1745,102 @@ def upload_entry_image(subject_id, entry_id):
     get_subject(subject_id)
     get_entry(subject_id, entry_id)
     return save_uploaded_image()
+
+
+# --- Retesting (Error log 3) -------------------------------------------------
+
+def due_entries(subject_id):
+    """Every entry in this subject that's due for a retest today or earlier,
+    most overdue first. Only complete, scheduled entries outside the Bin."""
+    schedule_ready_entries(subject_id)
+    connection = get_connection()
+    rows = connection.execute(
+        "SELECT error_entries.*, subtopics.name AS subtopic_name, topics.name AS topic_name "
+        "FROM error_entries "
+        "JOIN subtopics ON error_entries.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND error_entries.deleted_at IS NULL "
+        "  AND error_entries.due_at IS NOT NULL "
+        "ORDER BY error_entries.due_at, error_entries.id",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+    # due_at is saved in UTC; is_due compares the UK DATE with today.
+    return [row for row in rows if scheduling.is_due(row["due_at"]) and not missing_parts(row)]
+
+
+# The review screen. It shows the due questions one at a time; the work of
+# showing, revealing and moving on is done by static/js/error_review.js.
+#   ?entry=5  retests just entry 5 (the "Retest now" button on an entry)
+@app.route("/subjects/<int:subject_id>/errors/review")
+def error_review(subject_id):
+    """Start a review of everything due (or one entry)."""
+    subject = get_subject(subject_id)
+    queue = due_entries(subject_id)
+    only = request.args.get("entry", type=int)
+    if only:
+        queue = [entry for entry in queue if entry["id"] == only]
+
+    # Everything the page needs for each question, ready to turn into JSON.
+    questions = []
+    for entry in queue:
+        gaps = scheduling.preview_gaps(entry["fsrs_card"])
+        questions.append({
+            "id": entry["id"],
+            "question": entry["question"],
+            "mark_scheme": entry["mark_scheme"],
+            "model_answer": entry["model_answer"],
+            "why_wrong": entry["why_wrong"],
+            "trigger": entry["trigger_note"],
+            "where": f"{entry['topic_name']} › {entry['subtopic_name']}",
+            "source": entry["source"],
+            "marks_available": entry["marks_available"],
+            # What each button will say, e.g. "3 days"
+            "if_correct": scheduling.gap_text(gaps["correct"]),
+            "if_incorrect": scheduling.gap_text(gaps["incorrect"]),
+            "review_url": url_for("record_review", subject_id=subject_id, entry_id=entry["id"]),
+            "entry_url": url_for("error_entry", subject_id=subject_id, entry_id=entry["id"]),
+        })
+    return render_template("error_review.html", subject=subject, questions=questions)
+
+
+# The Correct / Incorrect buttons send the answer here (as JSON).
+@app.route("/subjects/<int:subject_id>/errors/<int:entry_id>/review", methods=["POST"])
+def record_review(subject_id, entry_id):
+    """Save one retest: update the FSRS card and add it to the history."""
+    get_subject(subject_id)
+    entry = get_entry(subject_id, entry_id)
+    data = request.get_json(silent=True) or {}
+    correct = data.get("correct")
+    # It must be a real true/false answer, and the entry must be scheduled
+    # (complete) and not in the Bin.
+    if not isinstance(correct, bool):
+        return jsonify(saved=False, error="Missing answer."), 400
+    if entry["deleted_at"] or not entry["fsrs_card"] or missing_parts(entry):
+        return jsonify(saved=False, error="This entry isn't ready for retesting."), 400
+
+    now = datetime.now(timezone.utc)
+    card_json, due_at, gap_days = scheduling.review(entry["fsrs_card"], correct, now)
+    reviewed_at = now.isoformat(timespec="seconds")
+
+    connection = get_connection()
+    connection.execute(
+        "UPDATE error_entries SET fsrs_card = ?, due_at = ?, last_reviewed_at = ? WHERE id = ?",
+        (card_json, due_at, reviewed_at, entry_id),
+    )
+    # int(correct) turns True/False into 1/0 for the database.
+    connection.execute(
+        "INSERT INTO error_reviews (entry_id, correct, reviewed_at, gap_days) VALUES (?, ?, ?, ?)",
+        (entry_id, int(correct), reviewed_at, gap_days),
+    )
+    connection.commit()
+    connection.close()
+
+    # Is it now Secured? (Used for a "Secured!" message on the review screen.)
+    updated = dict(get_entry(subject_id, entry_id))
+    status = entry_status(updated, review_results([entry_id])[entry_id])
+    return jsonify(saved=True, next_review=uk_date(due_at),
+                   gap=scheduling.gap_text(gap_days), secured=status["secured"])
 
 
 # Manage error types: add, rename and delete. Shared by all subjects.

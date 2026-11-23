@@ -7,7 +7,10 @@
      tree        = topics with their subtopics (for the dropdowns)
      error_types = every error type
      categories  = {"exam": "Exam question", "practice": "Practice question"}
-     filters     = the filters currently chosen: folder, type, category
+     filters     = the filters currently chosen: folder, type, category, status
+     due_count   = how many entries in the subject are due for a retest
+   Each entry also has "status" (see entry_status in app.py): key, due,
+   secured, overdue.
      binned_entry = an entry that was just moved to the Bin (or nothing)
      bin         = what's in the Bin: notes, errors, count (total), bytes, remind
    ------------------------------------------------------------------ #}
@@ -42,6 +45,17 @@
     </form>
 </div>
 {% endif %}
+
+{# --- Retesting: how many are due, and the button to start --- #}
+<div class="card review-banner {{ 'has-due' if due_count }}">
+    {% if due_count %}
+    <span><strong>{{ due_count }} question{{ "" if due_count == 1 else "s" }} due today</strong>
+        <span class="muted small">· retest them to keep them secure</span></span>
+    <a class="button" href="{{ url_for('error_review', subject_id=subject['id']) }}">Start review</a>
+    {% else %}
+    <span class="muted">✓ Nothing due today. Complete entries are retested automatically when they're due.</span>
+    {% endif %}
+</div>
 
 {# --- Log a new mistake: choose the subtopic first, so it's never unsorted --- #}
 {% set has_subtopics = namespace(value=false) %}
@@ -99,8 +113,15 @@
         {% endfor %}
     </select>
 
+    <select name="status" class="compact-select" aria-label="Status">
+        <option value="">Any status</option>
+        {% for value, label in [("due", "Due"), ("learning", "Learning"), ("secured", "Secured"), ("incomplete", "Incomplete")] %}
+        <option value="{{ value }}" {{ "selected" if filters.status == value }}>{{ label }}</option>
+        {% endfor %}
+    </select>
+
     {# Only show "Clear filters" when at least one filter is chosen #}
-    {% if filters.folder or filters.type or filters.category %}
+    {% if filters.folder or filters.type or filters.category or filters.status %}
     <a href="{{ url_for('error_log', subject_id=subject['id']) }}" class="small">Clear filters</a>
     {% endif %}
     {# A normal button too, in case JavaScript is switched off #}
@@ -111,7 +132,7 @@
 {% if entries %}
 <ul class="card item-list entry-list">
     {% for entry in entries %}
-    {% set missing = missing_parts(entry) %}
+    {% set st = entry["status"] %}
     <li>
         <div class="entry-main">
             {# The question, as plain text, cut to 140 characters with "…" #}
@@ -124,20 +145,32 @@
                 · {{ categories[entry["category"]] }}
                 {# Marks, e.g. "2 / 4 marks", only if at least one is filled in #}
                 {% if entry["marks_scored"] is not none or entry["marks_available"] is not none %}
-                · {{ entry["marks_scored"] if entry["marks_scored"] is not none else "?" }} / {{ entry["marks_available"] if entry["marks_available"] is not none else "?" }} marks
+                · {{ entry["marks_scored"] if entry["marks_scored"] is not none else "?" }} / {{ entry["marks_available"] if entry["marks_available"] is not none else "?" }} mark{{ "" if entry["marks_available"] == 1 else "s" }}
                 {% endif %}
                 {% if entry["source"] %} · {{ entry["source"] }}{% endif %}
                 · Logged {{ entry["created_at"] | uk_date }}
             </div>
         </div>
-        {# Incomplete entries say what's missing #}
-        {% if missing %}
-        <span class="incomplete" title="Still needs: {{ missing | join(', ') }}">⚠ Incomplete</span>
-        {% endif %}
+        {# The status on the right. Incomplete entries say what's missing
+           when you hover over the label (title="..."). #}
+        <span class="entry-status">
+            {% if st.key == "incomplete" %}
+            <span class="incomplete" title="Still needs: {{ missing_parts(entry) | join(', ') }}">⚠ Incomplete</span>
+            {% else %}
+            {% if st.secured %}<span class="status status-secured">✓ Secured</span>{% endif %}
+            {% if st.due %}
+            <span class="status status-due">Due</span>
+            {% elif not st.secured %}
+            <span class="status status-learning">Learning</span>
+            {% endif %}
+            {# The next review date, in red if it's overdue #}
+            <span class="small {{ 'overdue' if st.overdue else 'muted' }}">Next review {{ entry["due_at"] | uk_date }}</span>
+            {% endif %}
+        </span>
     </li>
     {% endfor %}
 </ul>
-{% elif filters.folder or filters.type or filters.category %}
+{% elif filters.folder or filters.type or filters.category or filters.status %}
 <p class="empty">No entries match these filters. <a href="{{ url_for('error_log', subject_id=subject['id']) }}">Clear filters</a></p>
 {% else %}
 <p class="empty">No mistakes logged yet. When you get an exam or practice question wrong, log it above.</p>
