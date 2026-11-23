@@ -45,7 +45,16 @@
     <h1 class="entry-title">Logged mistake</h1>
     <span id="save-status" class="save-status" aria-live="polite">All changes saved</span>
 </div>
-<p class="muted small">Logged {{ entry["created_at"] | uk_datetime }} · Last edited <span id="last-edited">{{ entry["last_edited_at"] | uk_datetime }}</span></p>
+<div class="note-meta">
+    <span class="muted small">Logged {{ entry["created_at"] | uk_datetime }} · Last edited <span id="last-edited">{{ entry["last_edited_at"] | uk_datetime }}</span></span>
+    {# Pushes the button to the right-hand end of the row #}
+    <span class="spacer"></span>
+    {# Moves the entry to the Bin. Anything not yet saved is still sent first:
+       leaving the page triggers error_entry.js's last-chance save. #}
+    <form method="post" action="{{ url_for('delete_entry', subject_id=subject['id'], entry_id=entry['id']) }}">
+        <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
+    </form>
+</div>
 
 {# --- What's still needed. error_entry.js ticks these off after each save. --- #}
 {% set missing = missing_parts(entry) %}

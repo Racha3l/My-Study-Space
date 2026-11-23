@@ -8,6 +8,8 @@
      error_types = every error type
      categories  = {"exam": "Exam question", "practice": "Practice question"}
      filters     = the filters currently chosen: folder, type, category
+     binned_entry = an entry that was just moved to the Bin (or nothing)
+     bin         = what's in the Bin: notes, errors, count (total), bytes, remind
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -18,8 +20,28 @@
         <h1>Error log</h1>
         <p class="muted small">Exam and practice questions you got wrong, so you can retest them until they're secure.</p>
     </div>
-    <a class="button button-secondary" href="{{ url_for('error_types', subject_id=subject['id']) }}">Manage error types</a>
+    <span class="header-actions">
+        <a class="button button-secondary" href="{{ url_for('error_types', subject_id=subject['id']) }}">Manage error types</a>
+        {# The Error log Bin, with a red badge when it has entries in it #}
+        <a class="button button-secondary" href="{{ url_for('error_bin', subject_id=subject['id']) }}">
+            🗑 Bin
+            {% if bin.errors %}<span class="notification-badge" aria-label="{{ bin.errors }} in the Bin">{{ bin.errors }}</span>{% endif %}
+        </a>
+    </span>
 </div>
+
+{# --- Messages (each only shows when it applies) --- #}
+{% include "bin_reminder.html" %}
+
+{# An entry was just moved to the Bin: offer to undo it #}
+{% if binned_entry %}
+<div class="notice">
+    <span>"{{ binned_entry["question"] | plain_text | truncate(60, end="…") or "Entry" }}" was moved to the Bin.</span>
+    <form method="post" action="{{ url_for('restore_entry', subject_id=subject['id'], entry_id=binned_entry['id']) }}">
+        <button type="submit" class="button button-secondary button-small">Undo</button>
+    </form>
+</div>
+{% endif %}
 
 {# --- Log a new mistake: choose the subtopic first, so it's never unsorted --- #}
 {% set has_subtopics = namespace(value=false) %}

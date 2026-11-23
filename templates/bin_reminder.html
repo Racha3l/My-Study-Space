@@ -1,0 +1,18 @@
+{# ------------------------------------------------------------------
+   bin_reminder.html: the "Your Bin is getting full" banner. Shared by the
+   Notes and Error log tabs with {% include %}. It needs "bin" (from
+   bin_status in app.py) and "subject". It counts EVERYTHING in the
+   subject's Bin, and Review Bin opens the overall Bin.
+   ------------------------------------------------------------------ #}
+{% if bin.remind %}
+<div class="notice notice-warning">
+    <span>🗑 <strong>Your Bin is getting full</strong>: {{ bin.count }} item{{ "" if bin.count == 1 else "s" }}
+        {% if bin.bytes %}({{ bin.bytes | readable_size }} of files){% endif %}. Have a look and empty what you don't need.</span>
+    <span class="header-actions">
+        <a class="button button-small" href="{{ url_for('bin_all', subject_id=subject['id']) }}">Review Bin</a>
+        <form method="post" action="{{ url_for('snooze_bin_reminder', subject_id=subject['id']) }}">
+            <button type="submit" class="button button-secondary button-small">Remind me later</button>
+        </form>
+    </span>
+</div>
+{% endif %}

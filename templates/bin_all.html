@@ -1,0 +1,72 @@
+{# ------------------------------------------------------------------
+   bin_all.html: the OVERALL Bin. Everything deleted in this subject,
+   newest first, labelled by section (Notes / Error log).
+   app.py sends this template:
+     subject = the subject you're in
+     items   = the deleted items, all in the same shape:
+               section, title, icon, where, deleted_at, size,
+               restore_url, delete_url
+     section = which tab is showing: "" (All), "notes" or "errors"
+     bin     = what's in the Bin: notes, errors, count (total), bytes, remind
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{# The name shown for each section #}
+{% set section_names = {"notes": "Notes", "errors": "Error log"} %}
+
+<div class="page-header">
+    <div>
+        <h1>🗑 Bin</h1>
+        <p class="muted small">
+            Everything deleted in {{ subject["name"] }}. Items stay here until you restore them or empty the Bin.
+        </p>
+    </div>
+    {% if bin.count %}
+    <form method="post" action="{{ url_for('empty_all_bins', subject_id=subject['id']) }}"
+          data-confirm="Delete all {{ bin.count }} items in the Bin for good (notes AND error log entries)? This can't be undone.">
+        <button type="submit" class="button button-danger">Empty whole Bin</button>
+    </form>
+    {% endif %}
+</div>
+
+{# --- Tabs: All / Notes / Error log, each with how many are in it --- #}
+<nav class="tabs" aria-label="Bin sections">
+    <a href="{{ url_for('bin_all', subject_id=subject['id']) }}" class="{{ 'active' if not section }}">All <span class="count">{{ bin.count }}</span></a>
+    <a href="{{ url_for('bin_all', subject_id=subject['id'], section='notes') }}" class="{{ 'active' if section == 'notes' }}">📝 Notes <span class="count">{{ bin.notes }}</span></a>
+    <a href="{{ url_for('bin_all', subject_id=subject['id'], section='errors') }}" class="{{ 'active' if section == 'errors' }}">❌ Error log <span class="count">{{ bin.errors }}</span></a>
+</nav>
+
+{% if items %}
+<ul class="card item-list note-list">
+    {% for item in items %}
+    <li>
+        <span>
+            <span aria-hidden="true">{{ item.icon }}</span>
+            <strong>{{ item.title }}</strong>
+            {# Which section it came from, as a small label #}
+            <span class="chip">{{ section_names[item.section] }}</span>
+            <span class="muted small note-path">
+                Was in {{ item.where }} · Deleted {{ item.deleted_at | uk_datetime }}
+                {% if item.size %} · {{ item.size | readable_size }}{% endif %}
+            </span>
+        </span>
+        <span class="header-actions">
+            <form method="post" action="{{ item.restore_url }}">
+                <button type="submit" class="button button-secondary button-small">Restore</button>
+            </form>
+            {# back=all: come back to this overall Bin page afterwards #}
+            <form method="post" action="{{ item.delete_url }}"
+                  data-confirm="Delete &quot;{{ item.title | truncate(60, end='…') }}&quot; for good? This can't be undone.">
+                <input type="hidden" name="back" value="all">
+                <button type="submit" class="button button-danger button-small">Delete forever</button>
+            </form>
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">Nothing here. The Bin is empty{{ " for " ~ section_names[section] if section in section_names }}.</p>
+{% endif %}
+{% endblock %}

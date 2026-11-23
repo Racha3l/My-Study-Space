@@ -1,0 +1,65 @@
+{# ------------------------------------------------------------------
+   error_bin.html: the error log entries in this subject's Bin.
+   Each can be restored (back to its subtopic) or deleted for good.
+   app.py sends this template:
+     subject = the subject you're in
+     entries = the entries in the Bin, most recently deleted first
+               (each with topic_name and subtopic_name)
+     bin     = what's in the Bin: notes, errors, count (total), bytes, remind
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('error_log', subject_id=subject['id']) }}">Error log</a> &rsaquo; Error log Bin</p>
+
+<div class="page-header">
+    <div>
+        <h1>🗑 Error log Bin</h1>
+        <p class="muted small">
+            {{ bin.errors }} entr{{ "y" if bin.errors == 1 else "ies" }}
+            · Entries stay here until you restore them or empty the Bin.
+            <a href="{{ url_for('bin_all', subject_id=subject['id']) }}">See everything in the Bin</a>
+        </p>
+    </div>
+    {% if entries %}
+    {# data-confirm: confirm.js asks "Are you sure?" with this text first #}
+    <form method="post" action="{{ url_for('empty_error_bin', subject_id=subject['id']) }}"
+          data-confirm="Delete all {{ bin.errors }} error log entries in the Bin for good? This can't be undone.">
+        <input type="hidden" name="back" value="errors">
+        <button type="submit" class="button button-danger">Empty Error log Bin</button>
+    </form>
+    {% endif %}
+</div>
+
+{% if entries %}
+<ul class="card item-list note-list">
+    {% for entry in entries %}
+    <li>
+        <span>
+            <span aria-hidden="true">❌</span>
+            {# The question as plain text, cut short #}
+            <strong>{{ (entry["question"] | plain_text | truncate(100, end="…")) or "(No question written)" }}</strong>
+            <span class="muted small note-path">
+                Was in {{ entry["topic_name"] }} &rsaquo; {{ entry["subtopic_name"] }}
+                · Deleted {{ entry["deleted_at"] | uk_datetime }}
+            </span>
+        </span>
+        <span class="header-actions">
+            <form method="post" action="{{ url_for('restore_entry', subject_id=subject['id'], entry_id=entry['id']) }}">
+                <button type="submit" class="button button-secondary button-small">Restore</button>
+            </form>
+            {# "back" tells app.py to come back to THIS Bin page afterwards #}
+            <form method="post" action="{{ url_for('delete_entry_for_good', subject_id=subject['id'], entry_id=entry['id']) }}"
+                  data-confirm="Delete this error log entry for good? This can't be undone.">
+                <input type="hidden" name="back" value="errors">
+                <button type="submit" class="button button-danger button-small">Delete forever</button>
+            </form>
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">The Error log Bin is empty.</p>
+{% endif %}
+{% endblock %}

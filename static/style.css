@@ -1362,3 +1362,58 @@ textarea {
 .type-error {
     width: 100%;
 }
+
+
+/* ====================================================================
+   BINS (Error log 2)
+   ==================================================================== */
+
+/* The "🗑 Bin" link in the header, next to Switch subject */
+.header-bin {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.9rem;
+    color: var(--muted);
+    text-decoration: none;
+    padding: 4px 8px;
+    border-radius: 6px;
+}
+
+.header-bin:hover, .header-bin.active {
+    background: var(--bg);
+    color: var(--text);
+}
+
+/* A row of tabs inside a page, e.g. All / Notes / Error log on the Bin page */
+.tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--border);
+}
+
+.tabs a {
+    padding: 8px 12px;
+    color: var(--muted);
+    text-decoration: none;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -1px;          /* sit on top of the row's bottom line */
+}
+
+.tabs a:hover {
+    color: var(--text);
+}
+
+/* The tab you're on: blue, like the main section tabs */
+.tabs a.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+}
+
+/* A badge inside a button sits nicely next to the text */
+.button .notification-badge {
+    margin-left: 4px;
+}

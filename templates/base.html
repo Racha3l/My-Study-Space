@@ -46,6 +46,13 @@
             <div class="current-subject">
                 {# The subject you're in, shown as a coloured label #}
                 <span class="subject-chip">{{ subject["name"] }}</span>
+                {# The overall Bin for this subject. bin_total (from app.py) counts
+                   everything in it; the red badge only shows if it's not empty. #}
+                {% set in_bin = bin_total(subject["id"]) %}
+                <a class="header-bin {{ 'active' if request.endpoint == 'bin_all' }}" href="{{ url_for('bin_all', subject_id=subject['id']) }}">
+                    🗑 Bin
+                    {% if in_bin %}<span class="notification-badge" aria-label="{{ in_bin }} in the Bin">{{ in_bin }}</span>{% endif %}
+                </a>
                 <a class="switch-link" href="{{ url_for('subjects') }}">Switch subject</a>
             </div>
             {% endif %}
@@ -76,7 +83,7 @@
             {% set sub_pages = {
                 "topics": ["topic_page", "subtopic_page"],
                 "notes": ["note_page", "notes_combined", "notes_bin"],
-                "error_log": ["error_entry", "error_types"],
+                "error_log": ["error_entry", "error_types", "error_bin"],
             } %}
             <a href="{{ url_for(endpoint, subject_id=subject['id']) }}"
                class="{{ 'active' if request.endpoint == endpoint

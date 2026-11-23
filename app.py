@@ -938,24 +938,41 @@ def note_file(subject_id, note_id):
     )
 
 
-# --- The Bin (Notes 3) --------------------------------------------------------
+# --- The Bin -----------------------------------------------------------------
+# Deleting something doesn't remove it straight away: its deleted_at is set,
+# which puts it in the Bin. Each section has its own Bin page (Notes Bin,
+# Error log Bin), and the OVERALL Bin shows everything deleted in a subject.
+# They're all views of the same deleted items, so restoring or deleting from
+# any of them does the same thing.
+
+# The Bin pages, by the short name forms use for them (see back_to_bin).
+BIN_PAGES = {"notes": "notes_bin", "errors": "error_bin", "all": "bin_all"}
+
 
 def bin_status(subject_id):
     """How full this subject's Bin is, and whether to show the reminder.
 
     Returns a dictionary like:
-      {"count": 23, "bytes": 180000000, "remind": True}
+      {"notes": 3, "errors": 2, "count": 5, "bytes": 180000000, "remind": False}
+    "count" is everything in the Bin; the reminder is based on that total.
     """
     connection = get_connection()
     # COUNT(*) counts the notes; SUM(...) adds up their file sizes.
     # COALESCE(x, 0) means "x, or 0 if x is empty" (written notes have no size).
-    row = connection.execute(
+    notes_row = connection.execute(
         "SELECT COUNT(*) AS count, COALESCE(SUM(notes.file_size), 0) AS bytes "
         "FROM notes JOIN subtopics ON notes.subtopic_id = subtopics.id "
         "JOIN topics ON subtopics.topic_id = topics.id "
         "WHERE topics.subject_id = ? AND notes.deleted_at IS NOT NULL",
         (subject_id,),
     ).fetchone()
+    errors_count = connection.execute(
+        "SELECT COUNT(*) FROM error_entries "
+        "JOIN subtopics ON error_entries.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND error_entries.deleted_at IS NOT NULL",
+        (subject_id,),
+    ).fetchone()[0]
     # When "Remind me later" was last pressed, it saved a time until which
     # the reminder stays hidden. Look it up (it may not exist).
     snoozed = connection.execute(
@@ -964,20 +981,40 @@ def bin_status(subject_id):
     ).fetchone()
     connection.close()
 
-    is_full = (row["count"] >= BIN_REMINDER_NOTES
-               or row["bytes"] >= BIN_REMINDER_MB * 1024 * 1024)
+    total = notes_row["count"] + errors_count
+    is_full = (total >= BIN_REMINDER_NOTES
+               or notes_row["bytes"] >= BIN_REMINDER_MB * 1024 * 1024)
     # Saved times are UTC text, which sorts in time order, so comparing the
     # text works: "is the snooze time still in the future?"
     is_snoozed = snoozed is not None and snoozed["value"] > now_for_saving()
-    return {"count": row["count"], "bytes": row["bytes"], "remind": is_full and not is_snoozed}
+    return {
+        "notes": notes_row["count"],
+        "errors": errors_count,
+        "count": total,
+        "bytes": notes_row["bytes"],
+        "remind": is_full and not is_snoozed,
+    }
 
 
-@app.route("/subjects/<int:subject_id>/notes/bin")
-def notes_bin(subject_id):
-    """Show the notes in this subject's Bin, most recently deleted first."""
-    subject = get_subject(subject_id)
+# A "context processor" adds things to EVERY template. This one adds
+# bin_total(subject_id), which base.html uses for the red badge on the
+# Bin link in the header, on every page inside a subject.
+@app.context_processor
+def add_bin_total():
+    return {"bin_total": lambda subject_id: bin_status(subject_id)["count"]}
+
+
+def back_to_bin(subject_id, default):
+    """After deleting or emptying, go back to whichever Bin page you were on.
+    The forms send a hidden "back" value: "notes", "errors" or "all"."""
+    page = BIN_PAGES.get(request.form.get("back"), BIN_PAGES[default])
+    return redirect(url_for(page, subject_id=subject_id))
+
+
+def binned_notes(subject_id):
+    """The notes in this subject's Bin, most recently deleted first."""
     connection = get_connection()
-    binned = connection.execute(
+    rows = connection.execute(
         "SELECT notes.*, subtopics.name AS subtopic_name, topics.name AS topic_name "
         "FROM notes JOIN subtopics ON notes.subtopic_id = subtopics.id "
         "JOIN topics ON subtopics.topic_id = topics.id "
@@ -986,7 +1023,88 @@ def notes_bin(subject_id):
         (subject_id,),
     ).fetchall()
     connection.close()
-    return render_template("bin.html", subject=subject, notes=binned, bin=bin_status(subject_id))
+    return rows
+
+
+def binned_entries(subject_id):
+    """The error log entries in this subject's Bin, most recently deleted first."""
+    connection = get_connection()
+    rows = connection.execute(
+        "SELECT error_entries.*, subtopics.name AS subtopic_name, topics.name AS topic_name "
+        "FROM error_entries JOIN subtopics ON error_entries.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND error_entries.deleted_at IS NOT NULL "
+        "ORDER BY error_entries.deleted_at DESC",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+# --- Deleting for good (shared helpers) ---
+
+def remove_upload(stored_name):
+    """Delete one file from the uploads folder, if it's there.
+
+    os.path.realpath works out the real, full path. Checking it starts with
+    the uploads folder means a strange stored name can never delete a file
+    anywhere else on your computer.
+    """
+    path = os.path.realpath(os.path.join(UPLOAD_FOLDER, stored_name))
+    if path.startswith(os.path.realpath(UPLOAD_FOLDER) + os.sep) and os.path.isfile(path):
+        os.remove(path)
+
+
+def remove_unused_images(connection, content, note_id=0, entry_id=0):
+    """Delete the images inside some editor HTML, but only the ones that
+    nothing else uses.
+
+    note_id / entry_id: the item being deleted, which doesn't count as
+    "something else". (0 means "none": no real item has id 0.)
+    """
+    # re.findall finds every image address in the HTML, e.g.
+    # "/uploads/note-images/3f9c...a1.png", and keeps the part in brackets:
+    # "note-images/3f9c...a1.png". set(...) removes repeats.
+    for image in set(re.findall(r"/uploads/(note-images/[0-9a-f]+\.\w+)", content or "")):
+        pattern = f"%{image}%"   # LIKE '%x%' means "contains x"
+        # Is it used by any OTHER note, or any OTHER error log entry?
+        # (Items in the Bin count too: they might be restored.)
+        # UNION joins the answers to two questions into one.
+        used_elsewhere = connection.execute(
+            "SELECT 1 FROM notes WHERE id != ? AND content LIKE ? "
+            "UNION SELECT 1 FROM error_entries WHERE id != ? "
+            "  AND (question LIKE ? OR mark_scheme LIKE ? OR model_answer LIKE ?)",
+            (note_id, pattern, entry_id, pattern, pattern, pattern),
+        ).fetchone()
+        if not used_elsewhere:
+            remove_upload(image)
+
+
+def delete_forever(connection, note):
+    """Delete one note for good: its uploaded file, any images inside it that
+    nothing else uses, and finally the note itself."""
+    if note["stored_file"]:
+        remove_upload(note["stored_file"])
+    remove_unused_images(connection, note["content"], note_id=note["id"])
+    connection.execute("DELETE FROM notes WHERE id = ?", (note["id"],))
+
+
+def delete_entry_forever(connection, entry):
+    """Delete one error log entry for good: any images in its three editors
+    that nothing else uses, and then the entry itself."""
+    for field in ("question", "mark_scheme", "model_answer"):
+        remove_unused_images(connection, entry[field], entry_id=entry["id"])
+    connection.execute("DELETE FROM error_entries WHERE id = ?", (entry["id"],))
+
+
+# --- The Notes Bin ---
+
+@app.route("/subjects/<int:subject_id>/notes/bin")
+def notes_bin(subject_id):
+    """Show the notes in this subject's Bin."""
+    subject = get_subject(subject_id)
+    return render_template("bin.html", subject=subject, notes=binned_notes(subject_id),
+                           bin=bin_status(subject_id))
 
 
 @app.route("/subjects/<int:subject_id>/notes/<int:note_id>/delete", methods=["POST"])
@@ -1018,46 +1136,6 @@ def restore_note(subject_id, note_id):
     return redirect(url_for("note_page", subject_id=subject_id, note_id=note_id))
 
 
-def delete_forever(connection, note):
-    """Delete one note for good: its uploaded file, any images inside it that
-    no other note uses, and finally the note itself."""
-    # 1. An uploaded file note: delete its file.
-    if note["stored_file"]:
-        remove_upload(note["stored_file"])
-
-    # 2. Images inside a written note. re.findall finds every image address
-    #    in the note's HTML, e.g. "/uploads/note-images/3f9c...a1.png", and
-    #    keeps the part in brackets: "note-images/3f9c...a1.png".
-    for image in set(re.findall(r"/uploads/(note-images/[0-9a-f]+\.\w+)", note["content"] or "")):
-        # Only delete it if no OTHER note (including ones in the Bin), and
-        # no error log entry, uses it.
-        # Error log entries can use images too, so check their three
-        # editor fields as well.
-        used_elsewhere = connection.execute(
-            "SELECT 1 FROM notes WHERE id != ? AND content LIKE ? "
-            "UNION SELECT 1 FROM error_entries "
-            "WHERE question LIKE ? OR mark_scheme LIKE ? OR model_answer LIKE ?",
-            (note["id"], f"%{image}%", f"%{image}%", f"%{image}%", f"%{image}%"),
-        ).fetchone()
-        if not used_elsewhere:
-            remove_upload(image)
-
-    # 3. The note itself.
-    connection.execute("DELETE FROM notes WHERE id = ?", (note["id"],))
-
-
-def remove_upload(stored_name):
-    """Delete one file from the uploads folder, if it's there.
-
-    os.path.realpath works out the real, full path. Checking it starts with
-    the uploads folder means a strange stored name can never delete a file
-    anywhere else on your computer.
-    """
-    path = os.path.realpath(os.path.join(UPLOAD_FOLDER, stored_name))
-    if path.startswith(os.path.realpath(UPLOAD_FOLDER) + os.sep) and os.path.isfile(path):
-        os.remove(path)
-
-
 @app.route("/subjects/<int:subject_id>/notes/<int:note_id>/delete-forever", methods=["POST"])
 def delete_note_forever(subject_id, note_id):
     """Delete one note from the Bin for good."""
@@ -1070,28 +1148,142 @@ def delete_note_forever(subject_id, note_id):
     delete_forever(connection, note)
     connection.commit()
     connection.close()
-    return redirect(url_for("notes_bin", subject_id=subject_id))
+    return back_to_bin(subject_id, "notes")
 
 
 @app.route("/subjects/<int:subject_id>/notes/bin/empty", methods=["POST"])
 def empty_bin(subject_id):
-    """Delete every note in this subject's Bin for good."""
+    """Delete every NOTE in this subject's Bin for good."""
     get_subject(subject_id)
     connection = get_connection()
-    binned = connection.execute(
-        "SELECT notes.* FROM notes JOIN subtopics ON notes.subtopic_id = subtopics.id "
-        "JOIN topics ON subtopics.topic_id = topics.id "
-        "WHERE topics.subject_id = ? AND notes.deleted_at IS NOT NULL",
-        (subject_id,),
-    ).fetchall()
-    for note in binned:
+    for note in binned_notes(subject_id):
         delete_forever(connection, note)
     connection.commit()
     connection.close()
-    return redirect(url_for("notes_bin", subject_id=subject_id))
+    return back_to_bin(subject_id, "notes")
 
 
-@app.route("/subjects/<int:subject_id>/notes/bin/remind-later", methods=["POST"])
+# --- The Error log Bin ---
+
+@app.route("/subjects/<int:subject_id>/errors/bin")
+def error_bin(subject_id):
+    """Show the error log entries in this subject's Bin."""
+    subject = get_subject(subject_id)
+    return render_template("error_bin.html", subject=subject,
+                           entries=binned_entries(subject_id), bin=bin_status(subject_id))
+
+
+@app.route("/subjects/<int:subject_id>/errors/<int:entry_id>/delete", methods=["POST"])
+def delete_entry(subject_id, entry_id):
+    """Move an error log entry to the Bin."""
+    get_subject(subject_id)
+    get_entry(subject_id, entry_id)
+    connection = get_connection()
+    connection.execute(
+        "UPDATE error_entries SET deleted_at = ? WHERE id = ?", (now_for_saving(), entry_id)
+    )
+    connection.commit()
+    connection.close()
+    # Back to the Error log, with an "Undo" message at the top.
+    return redirect(url_for("error_log", subject_id=subject_id, binned=entry_id))
+
+
+@app.route("/subjects/<int:subject_id>/errors/<int:entry_id>/restore", methods=["POST"])
+def restore_entry(subject_id, entry_id):
+    """Take an error log entry out of the Bin, then open it."""
+    get_subject(subject_id)
+    get_entry(subject_id, entry_id)
+    connection = get_connection()
+    connection.execute("UPDATE error_entries SET deleted_at = NULL WHERE id = ?", (entry_id,))
+    connection.commit()
+    connection.close()
+    return redirect(url_for("error_entry", subject_id=subject_id, entry_id=entry_id))
+
+
+@app.route("/subjects/<int:subject_id>/errors/<int:entry_id>/delete-forever", methods=["POST"])
+def delete_entry_for_good(subject_id, entry_id):
+    """Delete one error log entry from the Bin for good."""
+    get_subject(subject_id)
+    entry = get_entry(subject_id, entry_id)
+    if not entry["deleted_at"]:
+        abort(400)
+    connection = get_connection()
+    delete_entry_forever(connection, entry)
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "errors")
+
+
+@app.route("/subjects/<int:subject_id>/errors/bin/empty", methods=["POST"])
+def empty_error_bin(subject_id):
+    """Delete every ERROR LOG ENTRY in this subject's Bin for good."""
+    get_subject(subject_id)
+    connection = get_connection()
+    for entry in binned_entries(subject_id):
+        delete_entry_forever(connection, entry)
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "errors")
+
+
+# --- The overall Bin: everything deleted in the subject ---
+
+@app.route("/subjects/<int:subject_id>/bin")
+def bin_all(subject_id):
+    """Show everything in this subject's Bin, newest first, labelled by section.
+    ?section=notes or ?section=errors shows just one section."""
+    subject = get_subject(subject_id)
+    section = request.args.get("section", "")
+
+    # Turn notes and entries into the same shape, so one list can show both.
+    items = []
+    if section in ("", "notes"):
+        for note in binned_notes(subject_id):
+            items.append({
+                "section": "notes",
+                "title": note["title"],
+                "icon": file_type(note["file_name"])[1] if note["kind"] == "file" else "📝",
+                "where": f"{note['topic_name']} › {note['subtopic_name']}",
+                "deleted_at": note["deleted_at"],
+                "size": note["file_size"],
+                "restore_url": url_for("restore_note", subject_id=subject_id, note_id=note["id"]),
+                "delete_url": url_for("delete_note_forever", subject_id=subject_id, note_id=note["id"]),
+            })
+    if section in ("", "errors"):
+        for entry in binned_entries(subject_id):
+            items.append({
+                "section": "errors",
+                "title": plain_text(entry["question"])[:120] or "(No question written)",
+                "icon": "❌",
+                "where": f"{entry['topic_name']} › {entry['subtopic_name']}",
+                "deleted_at": entry["deleted_at"],
+                "size": None,
+                "restore_url": url_for("restore_entry", subject_id=subject_id, entry_id=entry["id"]),
+                "delete_url": url_for("delete_entry_for_good", subject_id=subject_id, entry_id=entry["id"]),
+            })
+    # Newest deletions first, across both sections. key= says what to sort
+    # by; reverse=True means biggest (latest) first.
+    items.sort(key=lambda item: item["deleted_at"], reverse=True)
+
+    return render_template("bin_all.html", subject=subject, items=items,
+                           section=section, bin=bin_status(subject_id))
+
+
+@app.route("/subjects/<int:subject_id>/bin/empty", methods=["POST"])
+def empty_all_bins(subject_id):
+    """Delete EVERYTHING in this subject's Bin for good (all sections)."""
+    get_subject(subject_id)
+    connection = get_connection()
+    for note in binned_notes(subject_id):
+        delete_forever(connection, note)
+    for entry in binned_entries(subject_id):
+        delete_entry_forever(connection, entry)
+    connection.commit()
+    connection.close()
+    return redirect(url_for("bin_all", subject_id=subject_id))
+
+
+@app.route("/subjects/<int:subject_id>/bin/remind-later", methods=["POST"])
 def snooze_bin_reminder(subject_id):
     """Hide the "Bin is getting full" reminder for a few days."""
     get_subject(subject_id)
@@ -1104,7 +1296,14 @@ def snooze_bin_reminder(subject_id):
     )
     connection.commit()
     connection.close()
-    return redirect(url_for("notes", subject_id=subject_id))
+    # Back to the page you pressed it on (request.referrer), or Notes.
+    # Only if that page is part of THIS app (it starts with our own address,
+    # request.host_url), so a link from another website can't redirect you
+    # somewhere else.
+    back = request.referrer or ""
+    if not back.startswith(request.host_url):
+        back = url_for("notes", subject_id=subject_id)
+    return redirect(back)
 
 
 @app.route("/subjects/<int:subject_id>/subtopics/<int:subtopic_id>/notes")
@@ -1268,10 +1467,24 @@ def error_log(subject_id):
 
     connection = get_connection()
     entries = connection.execute(sql, values).fetchall()
+    # ?binned=5 means entry 5 was just moved to the Bin: offer "Undo".
+    binned_entry = None
+    binned_id = request.args.get("binned", type=int)
+    if binned_id:
+        binned_entry = connection.execute(
+            "SELECT error_entries.id, error_entries.question FROM error_entries "
+            "JOIN subtopics ON error_entries.subtopic_id = subtopics.id "
+            "JOIN topics ON subtopics.topic_id = topics.id "
+            "WHERE error_entries.id = ? AND topics.subject_id = ? "
+            "  AND error_entries.deleted_at IS NOT NULL",
+            (binned_id, subject_id),
+        ).fetchone()
     connection.close()
 
     return render_template(
         "error_log.html",
+        binned_entry=binned_entry,
+        bin=bin_status(subject_id),
         subject=subject,
         entries=entries,
         tree=get_folder_tree(subject_id),
@@ -1307,6 +1520,9 @@ def error_entry(subject_id, entry_id):
     """Open an error log entry (everything on the page autosaves)."""
     subject = get_subject(subject_id)
     entry = get_entry(subject_id, entry_id)
+    # An entry in the Bin can't be opened; show the Error log Bin instead.
+    if entry["deleted_at"]:
+        return redirect(url_for("error_bin", subject_id=subject_id))
     return render_template(
         "error_entry.html",
         subject=subject,

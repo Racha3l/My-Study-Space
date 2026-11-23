@@ -5,28 +5,29 @@
      subject = the subject you're in
      notes   = the notes in the Bin, most recently deleted first
                (each with topic_name and subtopic_name)
-     bin     = how full the Bin is: count, bytes, remind
+     bin     = what's in the Bin: notes, errors, count (total), bytes, remind
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
 
 {% block content %}
-<p class="breadcrumb"><a href="{{ url_for('notes', subject_id=subject['id']) }}">Notes</a> &rsaquo; Bin</p>
+<p class="breadcrumb"><a href="{{ url_for('notes', subject_id=subject['id']) }}">Notes</a> &rsaquo; Notes Bin</p>
 
 <div class="page-header">
     <div>
-        <h1>🗑 Bin</h1>
+        <h1>🗑 Notes Bin</h1>
         <p class="muted small">
             {# e.g. "3 notes · 12.4 MB of files". The if/else picks "note" or "notes". #}
-            {{ bin.count }} note{{ "" if bin.count == 1 else "s" }}
+            {{ bin.notes }} note{{ "" if bin.notes == 1 else "s" }}
             {% if bin.bytes %} · {{ bin.bytes | readable_size }} of files{% endif %}
             · Notes stay here until you restore them or empty the Bin.
+            <a href="{{ url_for('bin_all', subject_id=subject['id']) }}">See everything in the Bin</a>
         </p>
     </div>
     {% if notes %}
     {# data-confirm: confirm.js asks "Are you sure?" with this text before sending #}
     <form method="post" action="{{ url_for('empty_bin', subject_id=subject['id']) }}"
-          data-confirm="Delete all {{ bin.count }} notes in the Bin for good? This can't be undone.">
+          data-confirm="Delete all {{ bin.notes }} notes in the Bin for good? This can't be undone.">
         <button type="submit" class="button button-danger">Empty Bin</button>
     </form>
     {% endif %}

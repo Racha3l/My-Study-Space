@@ -9,7 +9,7 @@
      selected_subtopic = the subtopic being viewed (or nothing)
      skipped           = how many uploaded files were skipped (or nothing)
      binned_note       = a note that was just moved to the Bin (or nothing)
-     bin               = how full the Bin is: count, bytes, remind
+     bin               = what's in the Bin: notes, errors, count (total), bytes, remind
      max_file_mb       = the biggest file that can be uploaded, in MB
    If neither selected_topic nor selected_subtopic is set, you're looking
    at "All notes".
@@ -56,8 +56,9 @@
             {# A red notification circle with the number of notes in the Bin.
                Only shown when the Bin has something in it. aria-label tells
                screen readers what the number means. #}
-            {% if bin.count %}
-            <span class="notification-badge" aria-label="{{ bin.count }} in the Bin">{{ bin.count }}</span>
+            {# bin.notes: just the NOTES in the Bin (the header's Bin link shows the total) #}
+            {% if bin.notes %}
+            <span class="notification-badge" aria-label="{{ bin.notes }} in the Bin">{{ bin.notes }}</span>
             {% endif %}
         </a>
     </aside>
@@ -66,19 +67,9 @@
     <section>
         {# --- Messages at the top (each only shows when it applies) --- #}
 
-        {# The Bin is getting full (see BIN_REMINDER_... in settings.py) #}
-        {% if bin.remind %}
-        <div class="notice notice-warning">
-            <span>🗑 <strong>Your Bin is getting full</strong>: {{ bin.count }} note{{ "" if bin.count == 1 else "s" }}
-                {% if bin.bytes %}({{ bin.bytes | readable_size }}){% endif %}. Have a look and empty what you don't need.</span>
-            <span class="header-actions">
-                <a class="button button-small" href="{{ url_for('notes_bin', subject_id=subject['id']) }}">Review Bin</a>
-                <form method="post" action="{{ url_for('snooze_bin_reminder', subject_id=subject['id']) }}">
-                    <button type="submit" class="button button-secondary button-small">Remind me later</button>
-                </form>
-            </span>
-        </div>
-        {% endif %}
+        {# The Bin is getting full (see BIN_REMINDER_... in settings.py).
+           Shared with the Error log, so it's in its own file. #}
+        {% include "bin_reminder.html" %}
 
         {# A note was just moved to the Bin: offer to undo it #}
         {% if binned_note %}
