@@ -41,6 +41,8 @@
         {{ "🃏" if value == "flashcards" else "🧑‍🏫" }} {{ label }} <span class="count">{{ area_counts.get(value, 0) }}</span>
     </a>
     {% endfor %}
+    {# The Progress tab: charts for the area you're looking at #}
+    <a href="{{ url_for('quiz_progress', subject_id=subject['id'], area=area) }}">📊 Progress</a>
 </nav>
 
 {# --- Messages --- #}

@@ -27,6 +27,13 @@
     --green: #2f9e6e;         /* Green tag */
 
     --radius: 10px;           /* how rounded the corners of boxes are */
+
+    /* Chart colours (Quiz progress). Checked with a colour-blindness
+       checker: these two stay clearly different for colour-blind readers,
+       which green vs red does NOT. series-1 = correct / main bars,
+       series-2 = incorrect. */
+    --series-1: #2a78d6;      /* blue */
+    --series-2: #eb6834;      /* orange */
 }
 
 
@@ -1630,5 +1637,113 @@ textarea {
 
 /* Space above the Show answer button */
 .review-show {
+    margin-top: 16px;
+}
+
+
+/* ====================================================================
+   QUIZ PROGRESS (Quiz 3)
+   ==================================================================== */
+
+/* The headline numbers: as many 160px+ tiles as fit in a row */
+.stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.stat-tile {
+    margin-bottom: 0;
+    padding: 16px;
+}
+
+.stat-label {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+/* The big number. tabular-nums makes all digits the same width. */
+.stat-value {
+    margin: 4px 0 2px;
+    font-size: 1.9rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.stat-note {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+}
+
+/* The charts: two side by side on wide screens, one per row on narrow ones.
+   minmax(min(100%, 380px), 1fr) never lets a chart be wider than the screen. */
+.chart-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+    gap: 16px;
+}
+
+.chart-card {
+    margin-bottom: 0;
+}
+
+.chart-card h2 {
+    margin-bottom: 12px;
+}
+
+/* A fixed-height box for each chart; Chart.js fills it */
+.chart-box {
+    position: relative;
+    height: 220px;
+}
+
+/* "Show as a table" under each chart */
+.chart-table {
+    margin-top: 10px;
+    font-size: 0.9rem;
+}
+
+.chart-table summary {
+    cursor: pointer;
+    color: var(--accent);
+}
+
+.chart-table table {
+    margin-top: 8px;
+}
+
+.chart-table th, .chart-table td {
+    padding: 4px 10px;
+}
+
+/* The By topic table */
+.table-title {
+    padding: 16px 16px 0;
+}
+
+.topic-table {
+    margin-top: 8px;
+}
+
+.topic-row td {
+    background: var(--bg);
+}
+
+/* Subtopics are indented under their topic */
+.subtopic-row td:first-child {
+    padding-left: 32px;
+}
+
+.table-note {
+    padding: 8px 16px 16px;
+    margin: 0;
+}
+
+/* Space between the charts and the table below them */
+.chart-grid + .table-card, .stat-grid + .table-card {
     margin-top: 16px;
 }

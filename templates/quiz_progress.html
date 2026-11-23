@@ -1,0 +1,201 @@
+{# ------------------------------------------------------------------
+   quiz_progress.html: the Quiz's Progress tab. Headline numbers, four
+   charts (drawn by static/js/quiz_progress.js with Chart.js), and a
+   table by topic and subtopic. Every chart also has a "Show as a table"
+   view, so the numbers can be read without the colours.
+   app.py sends this template:
+     subject   = the subject you're in
+     area      = "flashcards" or "blurting" (always shown separately)
+     areas     = the area names
+     range_key = "30", "90" or "all" (the time range)
+     data      = tiles, charts and by_topic (see quiz_progress_data in app.py)
+     bin       = what's in the Bin (for the reminder)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{# A percentage for the By topic table, or a dash if there's nothing to count #}
+{% macro percent(part, whole) %}{{ ((100 * part / whole) | round | int) ~ "%" if whole else "–" }}{% endmacro %}
+
+{% block content %}
+{% set t = data.tiles %}
+{% set c = data.charts %}
+
+<div class="page-header">
+    <div>
+        <h1>Quiz</h1>
+        <p class="muted small">How your reviews are going in {{ areas[area] }}.</p>
+    </div>
+</div>
+
+{# The same tabs as the Quiz page, with Progress chosen #}
+<nav class="tabs" aria-label="Quiz areas">
+    <a href="{{ url_for('quiz', subject_id=subject['id'], area='flashcards') }}">🃏 Flashcards</a>
+    <a href="{{ url_for('quiz', subject_id=subject['id'], area='blurting') }}">🧑‍🏫 Blurting</a>
+    <a href="{{ url_for('quiz_progress', subject_id=subject['id'], area=area) }}" class="active">📊 Progress</a>
+</nav>
+
+{# --- Which area and time range (sent as soon as one changes) --- #}
+<form method="get" class="filter-bar" id="progress-filters">
+    <select name="area" class="compact-select" aria-label="Area">
+        {% for value, label in areas.items() %}
+        <option value="{{ value }}" {{ "selected" if area == value }}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    <select name="range" class="compact-select" aria-label="Time range">
+        {% for value, label in [("30", "Last 30 days"), ("90", "Last 3 months"), ("all", "All time")] %}
+        <option value="{{ value }}" {{ "selected" if range_key == value }}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    <noscript><button type="submit" class="button button-small">Show</button></noscript>
+</form>
+
+{# --- Headline numbers ("stat tiles") --- #}
+<div class="stat-grid">
+    <div class="card stat-tile">
+        <p class="stat-label">Reviewed today</p>
+        <p class="stat-value">{{ t.reviewed_today }}</p>
+        <p class="stat-note">{{ t.correct_today }} correct</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">True retention</p>
+        <p class="stat-value">{{ t.retention ~ "%" if t.retention is not none else "–" }}</p>
+        <p class="stat-note">
+            {% if t.retention is not none %}target {{ c.target }}% · from {{ t.retention_count }} answer{{ "" if t.retention_count == 1 else "s" }}
+            {% else %}shows once cards come back after a day{% endif %}
+        </p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Due tomorrow</p>
+        <p class="stat-value">{{ t.due_tomorrow }}</p>
+        <p class="stat-note">card{{ "" if t.due_tomorrow == 1 else "s" }}</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Known</p>
+        <p class="stat-value">{{ t.known }}</p>
+        <p class="stat-note">of {{ t.total }} card{{ "" if t.total == 1 else "s" }}</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Streak</p>
+        <p class="stat-value">{{ t.streak }}</p>
+        <p class="stat-note">day{{ "" if t.streak == 1 else "s" }} in a row</p>
+    </div>
+</div>
+
+{% if not data.has_reviews %}
+<p class="empty">No reviews in {{ areas[area] }} yet. Once you start reviewing, your charts will appear here.</p>
+{% else %}
+
+{# --- The charts. Each <canvas> is drawn by quiz_progress.js. --- #}
+<div class="chart-grid">
+    <section class="card chart-card">
+        <h2>Reviews per day</h2>
+        <div class="chart-box"><canvas id="chart-reviews" role="img" aria-label="Reviews per day, correct and incorrect"></canvas></div>
+        {# details/summary: a section you can open and close, with no JavaScript #}
+        <details class="chart-table">
+            <summary>Show as a table</summary>
+            <table>
+                <thead><tr><th>Day</th><th>Correct</th><th>Incorrect</th></tr></thead>
+                <tbody>
+                    {# zip goes through several lists side by side #}
+                    {% for day, right, wrong in zip(c.days, c.correct, c.incorrect) if right or wrong %}
+                    <tr><td>{{ day }}</td><td>{{ right }}</td><td>{{ wrong }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </details>
+    </section>
+
+    <section class="card chart-card">
+        <h2>Retention by week</h2>
+        {% if c.weeks %}
+        <div class="chart-box"><canvas id="chart-retention" role="img" aria-label="Weekly retention compared with the target"></canvas></div>
+        <details class="chart-table">
+            <summary>Show as a table</summary>
+            <table>
+                <thead><tr><th>Week</th><th>Retention</th><th>Answers</th></tr></thead>
+                <tbody>
+                    {% for week, value, count in zip(c.weeks, c.weekly_retention, c.weekly_counts) %}
+                    <tr><td>{{ week }}</td><td>{{ value }}%</td><td>{{ count }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </details>
+        {% else %}
+        <p class="muted small">This fills in once cards start coming back after a day or more.</p>
+        {% endif %}
+    </section>
+
+    <section class="card chart-card">
+        <h2>Cards by status</h2>
+        <div class="chart-box"><canvas id="chart-status" role="img" aria-label="Cards by status"></canvas></div>
+        <details class="chart-table">
+            <summary>Show as a table</summary>
+            <table>
+                <thead><tr><th>Status</th><th>Cards</th></tr></thead>
+                <tbody>
+                    {% for name, count in zip(c.statuses, c.status_counts) %}
+                    <tr><td>{{ name }}</td><td>{{ count }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </details>
+    </section>
+
+    <section class="card chart-card">
+        <h2>Coming up (next 30 days)</h2>
+        <div class="chart-box"><canvas id="chart-forecast" role="img" aria-label="Cards due each day for the next 30 days"></canvas></div>
+        <details class="chart-table">
+            <summary>Show as a table</summary>
+            <table>
+                <thead><tr><th>Day</th><th>Due</th></tr></thead>
+                <tbody>
+                    {% for day, count in zip(c.forecast_days, c.forecast) if count %}
+                    <tr><td>{{ day }}</td><td>{{ count }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </details>
+    </section>
+</div>
+{% endif %}
+
+{# --- By topic and subtopic. Each topic opens to show its subtopics. --- #}
+{% if data.by_topic %}
+<section class="card table-card">
+    <h2 class="table-title">By topic</h2>
+    <table class="topic-table">
+        <thead><tr><th>Topic / subtopic</th><th>Cards</th><th>Known</th><th>Retention</th></tr></thead>
+        {# dictsort: the topics in alphabetical order #}
+        {% for topic, row in data.by_topic | dictsort %}
+        <tbody>
+            <tr class="topic-row">
+                <td><strong>{{ topic }}</strong></td>
+                <td>{{ row.cards }}</td>
+                <td>{{ percent(row.known, row.cards) }}</td>
+                <td>{{ percent(row.right, row.counted) }}</td>
+            </tr>
+            {% for subtopic, sub in row.subtopics | dictsort %}
+            <tr class="subtopic-row">
+                <td>{{ subtopic }}</td>
+                <td>{{ sub.cards }}</td>
+                <td>{{ percent(sub.known, sub.cards) }}</td>
+                <td>{{ percent(sub.right, sub.counted) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        {% endfor %}
+    </table>
+    <p class="muted small table-note">Retention only counts cards that came back after a day or more. A dash means there isn't enough yet.</p>
+</section>
+{% endif %}
+
+{# The chart numbers, as JSON for quiz_progress.js #}
+<script type="application/json" id="chart-data">{{ c | tojson }}</script>
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/quiz_progress.js') }}"></script>
+<script>
+  // Send the area/range form as soon as a dropdown changes.
+  document.getElementById("progress-filters").addEventListener("change", (e) => e.currentTarget.submit());
+</script>
+{% endblock %}

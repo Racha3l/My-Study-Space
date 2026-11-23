@@ -38,7 +38,7 @@ from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
 import scheduling
 from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_DAYS,
                       FIRST_REVIEW_GAP, MAX_NOTE_FILE_MB, MAX_REQUEST_MB, MAX_UPLOAD_MB,
-                      NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, REVIEW_GAPS,
+                      NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION, REVIEW_GAPS,
                       UPLOAD_FOLDER)
 
 
@@ -2412,6 +2412,182 @@ def record_quiz_review(subject_id, item_id):
         again_soon=gap_seconds < 86400,
         if_correct=preview["correct"],
         if_incorrect=preview["incorrect"],
+    )
+
+
+# --- Quiz progress (Quiz 3) --------------------------------------------------
+# Works out the numbers and charts for the Progress tab from quiz_reviews
+# (every answer you've given) and quiz_items (each card's schedule).
+
+# The time ranges you can pick: the value in the address -> how many days.
+PROGRESS_RANGES = {"30": 30, "90": 90, "all": None}
+
+
+def uk_day(utc_text):
+    """The UK date of a saved UTC time, e.g. "2026-11-23T23:30:00+00:00" -> 2026-11-23."""
+    return datetime.fromisoformat(utc_text).astimezone(scheduling.UK).date()
+
+
+def quiz_progress_data(subject_id, area, range_key):
+    """Everything the Progress page shows, for one area and time range."""
+    today = today_uk()
+    items = quiz_items_for(subject_id, area)
+    item_ids = [i["id"] for i in items]
+    # Which subtopic and topic each item is in (for the By topic table).
+    item_place = {i["id"]: (i["topic_name"], i["subtopic_name"]) for i in items}
+
+    # Every answer for these items, oldest first.
+    reviews = []
+    if item_ids:
+        connection = get_connection()
+        reviews = connection.execute(
+            f"SELECT * FROM quiz_reviews WHERE item_id IN ({', '.join('?' for _ in item_ids)}) "
+            "ORDER BY reviewed_at, id",
+            item_ids,
+        ).fetchall()
+        connection.close()
+
+    # --- The time range: which days to include ---
+    days = PROGRESS_RANGES.get(range_key, 30)
+    if days is None:
+        # "All time": from the first review (or today, if there are none).
+        first_day = uk_day(reviews[0]["reviewed_at"]) if reviews else today
+    else:
+        first_day = today - timedelta(days=days - 1)
+    day_list = [first_day + timedelta(days=n) for n in range((today - first_day).days + 1)]
+
+    # --- Which answers count for "true retention" ---
+    # Only answers given when a card came back after a gap of a DAY or
+    # more. (A card's first-ever answer, and the quick 10-minute repeats
+    # after a wrong answer, test short-term memory, so they don't count.)
+    # We know the gap from the PREVIOUS answer's gap_seconds.
+    previous_gap = {}          # item id -> the gap set by its last answer
+    retention_answers = []     # (day, correct, item id) for answers that count
+    for r in reviews:
+        gap_before = previous_gap.get(r["item_id"])
+        if gap_before is not None and gap_before >= 86400:
+            retention_answers.append((uk_day(r["reviewed_at"]), bool(r["correct"]), r["item_id"]))
+        previous_gap[r["item_id"]] = r["gap_seconds"]
+
+    in_range = lambda day: first_day <= day <= today
+
+    # --- Reviews per day (correct and incorrect) ---
+    per_day = {day: [0, 0] for day in day_list}   # day -> [correct, incorrect]
+    for r in reviews:
+        day = uk_day(r["reviewed_at"])
+        if day in per_day:
+            per_day[day][0 if r["correct"] else 1] += 1
+
+    # --- Retention per week (weeks start on Monday) ---
+    weeks = {}   # Monday's date -> [correct, total]
+    for day, correct, _ in retention_answers:
+        if in_range(day):
+            monday = day - timedelta(days=day.weekday())
+            weeks.setdefault(monday, [0, 0])
+            weeks[monday][0] += int(correct)
+            weeks[monday][1] += 1
+    week_list = sorted(weeks)
+
+    # --- Retention overall, in the range ---
+    counted = [c for day, c, _ in retention_answers if in_range(day)]
+    retention = round(100 * sum(counted) / len(counted)) if counted else None
+
+    # --- Cards by status (right now) ---
+    status_counts = {"new": 0, "learning": 0, "due": 0, "known": 0}
+    for item in items:
+        status_counts[scheduling.quiz_item_status(item)] += 1
+
+    # --- Coming up: due per day for the next 30 days ---
+    # "Today" includes anything overdue.
+    forecast_days = [today + timedelta(days=n) for n in range(0, 31)]
+    forecast = {day: 0 for day in forecast_days}
+    for item in items:
+        if item["due_at"]:
+            day = max(uk_day(item["due_at"]), today)
+            if day in forecast:
+                forecast[day] += 1
+
+    # --- Streak: days in a row (up to today) with at least one answer ---
+    review_days = {uk_day(r["reviewed_at"]) for r in reviews}
+    streak = 0
+    # If you haven't reviewed YET today, the streak still counts from
+    # yesterday (it isn't broken until the day is over).
+    check = today if today in review_days else today - timedelta(days=1)
+    while check in review_days:
+        streak += 1
+        check -= timedelta(days=1)
+
+    # --- By topic and subtopic ---
+    # For each: how many cards, how many Known, and retention in the range.
+    by_topic = {}
+    for item in items:
+        topic, subtopic = item_place[item["id"]]
+        row = by_topic.setdefault(topic, {"cards": 0, "known": 0, "right": 0, "counted": 0, "subtopics": {}})
+        sub = row["subtopics"].setdefault(subtopic, {"cards": 0, "known": 0, "right": 0, "counted": 0})
+        known = scheduling.quiz_item_status(item) == "known"
+        for target in (row, sub):
+            target["cards"] += 1
+            target["known"] += int(known)
+    for day, correct, item_id in retention_answers:
+        if in_range(day) and item_id in item_place:
+            topic, subtopic = item_place[item_id]
+            for target in (by_topic[topic], by_topic[topic]["subtopics"][subtopic]):
+                target["right"] += int(correct)
+                target["counted"] += 1
+
+    # --- Today ---
+    today_answers = [r for r in reviews if uk_day(r["reviewed_at"]) == today]
+    tomorrow = today + timedelta(days=1)
+
+    return {
+        "tiles": {
+            "reviewed_today": len(today_answers),
+            "correct_today": sum(r["correct"] for r in today_answers),
+            "retention": retention,
+            "retention_count": len(counted),
+            "due_tomorrow": forecast.get(tomorrow, 0),
+            "known": status_counts["known"],
+            "total": len(items),
+            "streak": streak,
+        },
+        # The chart data, as plain lists (turned into JSON for the page).
+        "charts": {
+            "days": [d.strftime("%d/%m") for d in day_list],
+            "correct": [per_day[d][0] for d in day_list],
+            "incorrect": [per_day[d][1] for d in day_list],
+            "weeks": ["w/c " + w.strftime("%d/%m") for w in week_list],
+            "weekly_retention": [round(100 * weeks[w][0] / weeks[w][1]) for w in week_list],
+            "weekly_counts": [weeks[w][1] for w in week_list],
+            "target": round(QUIZ_RETENTION * 100),
+            "statuses": ["New", "Learning", "Due", "Known"],
+            "status_counts": [status_counts[k] for k in ("new", "learning", "due", "known")],
+            "forecast_days": ["Today"] + [d.strftime("%d/%m") for d in forecast_days[1:]],
+            "forecast": [forecast[d] for d in forecast_days],
+        },
+        "by_topic": by_topic,
+        "has_reviews": bool(reviews),
+    }
+
+
+# Let templates use Python's zip(), which goes through several lists side
+# by side, e.g. days and their counts. (Jinja doesn't have it built in.)
+app.add_template_global(zip)
+
+
+@app.route("/subjects/<int:subject_id>/quiz/progress")
+def quiz_progress(subject_id):
+    """The Quiz Progress tab: ?area=flashcards|blurting and ?range=30|90|all."""
+    subject = get_subject(subject_id)
+    area = request.args.get("area", "flashcards")
+    if area not in QUIZ_AREAS:
+        area = "flashcards"
+    range_key = request.args.get("range", "30")
+    if range_key not in PROGRESS_RANGES:
+        range_key = "30"
+    data = quiz_progress_data(subject_id, area, range_key)
+    return render_template(
+        "quiz_progress.html", subject=subject, area=area, areas=QUIZ_AREAS,
+        range_key=range_key, data=data, bin=bin_status(subject_id),
     )
 
 
