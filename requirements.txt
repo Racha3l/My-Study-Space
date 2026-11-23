@@ -1,3 +1,10 @@
 # requirements.txt: the libraries this project needs.
 # Install them all with:  pip install -r requirements.txt
+
+# Flask: the web framework that runs the app.
 Flask
+
+# tzdata: time zone information, so the app knows UK time
+# (including when the clocks change). Windows doesn't include this
+# information itself, so Python needs it as a library.
+tzdata

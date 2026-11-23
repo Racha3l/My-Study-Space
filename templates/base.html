@@ -1,14 +1,14 @@
 {# ------------------------------------------------------------------
    base.html: the layout shared by every page.
    The other templates "extend" this file: they keep everything here
-   and only fill in the {% block content %} gap further down.
-   That way the title, CSS link and navigation are written just once.
+   and only fill in the "content" block further down.
+   That way the header, CSS link and navigation are written just once.
 
    Two kinds of special tags appear in these templates (this is Jinja,
    the template language Flask uses):
-     {{ ... }}  = print a value into the page
-     {% ... %}  = an instruction, e.g. a loop or an if
-   And comments like this one start with a curly bracket and a hash,
+     double curly brackets   = print a value into the page
+     curly bracket + percent = an instruction, e.g. a loop or an if
+   Comments like this one start with a curly bracket and a hash,
    and end with a hash and a curly bracket. Flask removes them,
    so they never reach the browser.
    (Careful: a comment ends at the FIRST hash + curly bracket it finds,
@@ -17,10 +17,10 @@
 
 {# Tells the browser this is a modern HTML page #}
 <!DOCTYPE html>
-{# lang="en" says the page is in English (helps screen readers) #}
-<html lang="en">
+{# lang="en-GB" says the page is in British English (helps screen readers) #}
+<html lang="en-GB">
 
-{# The <head> holds information ABOUT the page; it isn't shown on screen #}
+{# The head holds information ABOUT the page; it isn't shown on screen #}
 <head>
     {# Use the UTF-8 character set, so any letter or symbol displays correctly #}
     <meta charset="UTF-8">
@@ -32,25 +32,55 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 
-{# The <body> is everything you actually see #}
 <body>
-    {# Navigation links at the top of every page, one for each section.
-       url_for('tracker') gives the address of the tracker() function in app.py,
-       so if a page's address ever changes, these links still work.
-       "Add subtopic" isn't here any more: it's part of the progress tracker,
-       so you reach it from the tracker page instead. #}
-    <nav>
-        <a href="{{ url_for('home') }}">Home</a>
-        <a href="{{ url_for('tracker') }}">Progress tracker</a>
-        <a href="{{ url_for('review') }}">Subtopic review</a>
-        <a href="{{ url_for('blurt') }}">Blurting</a>
-        <a href="{{ url_for('notes') }}">Notes</a>
-        <a href="{{ url_for('error_log') }}">Error log</a>
-        <a href="{{ url_for('quiz') }}">Quiz</a>
-    </nav>
+    {# --- The header bar across the top of every page --- #}
+    <header class="topbar">
+        <div class="topbar-inner">
+            {# The app name. Clicking it goes back to the subject list. #}
+            <a class="brand" href="{{ url_for('subjects') }}">My Study Space</a>
 
-    {# The gap each page fills with its own content #}
-    <main>
+            {# Only show the subject and section links when you're inside a
+               subject. Pages inside a subject pass "subject" to the template;
+               the subject list page doesn't, so this part is skipped there. #}
+            {% if subject %}
+            <div class="current-subject">
+                {# The subject you're in, shown as a coloured label #}
+                <span class="subject-chip">{{ subject["name"] }}</span>
+                <a class="switch-link" href="{{ url_for('subjects') }}">Switch subject</a>
+            </div>
+            {% endif %}
+        </div>
+
+        {% if subject %}
+        {# The list of sections: each pair is (function name in app.py, label).
+           "set" creates a variable inside the template. Looping over a list
+           means we write the link code once instead of seven times. #}
+        {% set sections = [
+            ("subject_home", "Overview"),
+            ("tracker", "Progress tracker"),
+            ("review", "Subtopic review"),
+            ("blurt", "Blurting"),
+            ("notes", "Notes"),
+            ("error_log", "Error log"),
+            ("quiz", "Quiz"),
+        ] %}
+        <nav class="section-nav">
+            {% for endpoint, label in sections %}
+            {# request.endpoint is the name of the function that made this page.
+               If it matches this link, add the class "active" so the CSS can
+               highlight it. The add-subtopic form counts as part of the tracker. #}
+            <a href="{{ url_for(endpoint, subject_id=subject['id']) }}"
+               class="{{ 'active' if request.endpoint == endpoint
+                         or (endpoint == 'tracker' and request.endpoint == 'add_subtopic') }}">
+                {{ label }}
+            </a>
+            {% endfor %}
+        </nav>
+        {% endif %}
+    </header>
+
+    {# --- The main area, where each page puts its own content --- #}
+    <main class="container">
         {% block content %}{% endblock %}
     </main>
 </body>

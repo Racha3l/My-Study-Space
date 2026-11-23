@@ -1,8 +1,9 @@
 {# ------------------------------------------------------------------
-   add.html: the form for adding a new subtopic.
+   add.html: the form for adding a subtopic to this subject.
    app.py sends this template:
-     tags  = ["Red", "Amber", "Green"] for the dropdown
-     error = a message, but only if the form was filled in wrongly
+     subject = the subject you're in (the new subtopic goes in this one)
+     tags    = ["Red", "Amber", "Green"] for the dropdown
+     error   = a message, but only if the form was filled in wrongly
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -10,39 +11,40 @@
 {% block content %}
 <h1>Add a subtopic</h1>
 
-{# Only show this paragraph if app.py sent an error message #}
-{% if error %}
-<p class="error">{{ error }}</p>
-{% endif %}
+{# The form sits inside a white card. method="post" means clicking Save
+   sends the answers to the server. There's no "action" address, so it
+   sends them back to this same page, which add_subtopic() in app.py handles. #}
+<form method="post" class="card form">
 
-{# The form. method="post" means clicking Save sends the answers to the
-   server as a POST request. There's no "action" address, so it sends
-   them back to this same page, /add, which add_subtopic() in app.py handles. #}
-<form method="post">
+    {# Only show this if app.py sent an error message #}
+    {% if error %}
+    <p class="error">{{ error }}</p>
+    {% endif %}
 
-    {# <label> is the text above a box. for="name" links it to the box
-       with id="name", so clicking the label puts the cursor in the box. #}
-    <label for="name">Name</label>
-    {# A one-line text box.
-       name="name"  is the label app.py uses to read the answer: request.form.get("name")
-       required     makes the browser refuse to send the form if this is empty #}
-    <input type="text" id="name" name="name" required>
+    {# There's no Subject box any more: the subtopic goes into the
+       subject you're in, which app.py already knows. #}
 
-    <label for="subject">Subject</label>
-    <input type="text" id="subject" name="subject" required>
+    {# label for="name" links the label to the box with id="name" #}
+    <label for="name">Subtopic name</label>
+    {# name="name" is the label app.py uses to read the answer.
+       required makes the browser refuse to send the form if this is empty. #}
+    <input type="text" id="name" name="name" placeholder="e.g. Mitosis" required>
 
     <label for="tag">Tag</label>
-    {# <select> is a dropdown menu #}
+    {# select is a dropdown menu #}
     <select id="tag" name="tag" required>
-        {# Make one <option> for each tag from settings.py.
-           value="..." is what's sent to app.py; the text between the tags
-           is what you see in the menu. #}
+        {# One option for each tag from settings.py #}
         {% for tag in tags %}
         <option value="{{ tag }}">{{ tag }}</option>
         {% endfor %}
     </select>
 
-    {# type="submit" means clicking this button sends the form #}
-    <button type="submit">Save</button>
+    {# The buttons, side by side #}
+    <div class="form-actions">
+        {# type="submit" means clicking this button sends the form #}
+        <button type="submit" class="button">Save</button>
+        {# Cancel is just a link back to the tracker; nothing is saved #}
+        <a class="button button-secondary" href="{{ url_for('tracker', subject_id=subject['id']) }}">Cancel</a>
+    </div>
 </form>
 {% endblock %}

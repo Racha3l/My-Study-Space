@@ -33,7 +33,7 @@ def get_connection():
 
 
 def create_table():
-    """Create the subtopics table, but only if it doesn't exist yet."""
+    """Create the app's tables, but only the ones that don't exist yet."""
 
     # Open the database.
     connection = get_connection()
@@ -68,7 +68,24 @@ def create_table():
     #       Dates, saved as text like '2026-11-08'. SQLite has no date type,
     #       but writing dates as year-month-day means they sort in date order.
 
-    # .commit() saves the change permanently. Without it, nothing is saved.
+    # Make the subjects table. Everything in the app belongs to a subject.
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS subjects (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    # What the new parts mean:
+    #   UNIQUE         no two subjects can have the same name
+    #   COLLATE NOCASE when comparing names, ignore capital letters,
+    #                  so "Biology" and "biology" count as the same subject
+    #   created_at     when the subject was added, saved in UTC
+    #                  (see now_for_saving() in dates.py)
+
+    # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
 
     # Close the connection now we've finished with it.

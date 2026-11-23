@@ -14,7 +14,8 @@ It describes the finished version 1. We build it in small steps (see "Build orde
 | Structure | Everything belongs to a Subject, then Topic, then Subtopic |
 | Saving | Everything that needs saving is autosaved, so no work goes missing |
 | Dates and times | UK format: dates DD/MM/YYYY, times 24-hour clock, UK time zone |
-| Flashcard algorithm | To be confirmed: FSRS (Anki's newer algorithm) or SM-2 (Anki's classic one) |
+| Flashcard algorithm | FSRS (Anki's newer algorithm), using the `fsrs` Python library with its default parameters |
+| Look and feel | Clean, simple and user friendly, with some colour but not too much |
 | Photo scan (AI marking) | On hold |
 
 ---

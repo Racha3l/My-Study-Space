@@ -1,57 +1,59 @@
 {# ------------------------------------------------------------------
-   tracker.html: the home page, with the table of all subtopics.
-   app.py sends this template a list called "subtopics".
+   tracker.html: this subject's subtopics, in a table.
+   (This is still the OLD Red/Amber/Green table. It will be
+   reorganised when we build topics and subtopics.)
+   app.py sends this template:
+     subject   = the subject you're in
+     subtopics = a list of this subject's subtopics
    ------------------------------------------------------------------ #}
 
 {# Use base.html as the layout #}
 {% extends "base.html" %}
 
-{# Everything between here and {% endblock %} goes into the gap in base.html #}
 {% block content %}
-<h1>Progress tracker</h1>
-
-{# A link to the add form. It's always shown, so you can add a subtopic
-   whether the table is empty or full. #}
-<p><a href="{{ url_for('add_subtopic') }}">+ Add a subtopic</a></p>
+{# "page-header" puts the heading on the left and the button on the right #}
+<div class="page-header">
+    <h1>Progress tracker</h1>
+    {# A link styled as a button. url_for needs the subject's id. #}
+    <a class="button" href="{{ url_for('add_subtopic', subject_id=subject['id']) }}">+ Add a subtopic</a>
+</div>
 
 {# "if subtopics" is True when the list has at least one subtopic in it #}
 {% if subtopics %}
-
+{# The table sits inside a white card #}
+<div class="card table-card">
 <table>
-    {# <thead> is the heading row; <th> is a heading cell #}
+    {# thead is the heading row; th is a heading cell #}
     <thead>
         <tr>
-            <th>Name</th>
-            <th>Subject</th>
+            <th>Subtopic</th>
             <th>Tag</th>
             <th>Last blurted</th>
             <th>Next review</th>
         </tr>
     </thead>
 
-    {# <tbody> holds the data rows #}
+    {# tbody holds the data rows #}
     <tbody>
-        {# A loop: repeat everything up to {% endfor %} once for each subtopic.
-           Each time round, "subtopic" is the next row from the database. #}
+        {# A loop: one table row (tr) for each subtopic #}
         {% for subtopic in subtopics %}
-        {# <tr> = table row, <td> = table cell #}
         <tr>
-            {# {{ }} prints a value. subtopic["name"] reads the "name" column. #}
+            {# subtopic["name"] reads the "name" column of this row #}
             <td>{{ subtopic["name"] }}</td>
-            <td>{{ subtopic["subject"] }}</td>
             {# "| lower" makes the text lowercase: "Amber" becomes "amber".
                So this builds class="tag tag-amber", which style.css colours. #}
             <td><span class="tag tag-{{ subtopic['tag'] | lower }}">{{ subtopic["tag"] }}</span></td>
-            <td>{{ subtopic["last_blurted"] }}</td>
-            <td>{{ subtopic["next_review"] }}</td>
+            {# uk_date (from dates.py) shows the date as DD/MM/YYYY #}
+            <td>{{ subtopic["last_blurted"] | uk_date }}</td>
+            <td>{{ subtopic["next_review"] | uk_date }}</td>
         </tr>
         {% endfor %}
     </tbody>
 </table>
+</div>
 
-{# "else" runs when the list is empty: there are no subtopics yet #}
+{# "else" runs when the list is empty #}
 {% else %}
-<p>No subtopics yet. <a href="{{ url_for('add_subtopic') }}">Add your first one</a>.</p>
+<p class="empty">No subtopics yet for {{ subject["name"] }}.</p>
 {% endif %}
-
 {% endblock %}

@@ -6,20 +6,21 @@
 
 # --- Imports: load the tools this file needs -----------------------
 
-# date = today's date; timedelta = an amount of time, e.g. "1 day",
-# which we can add to a date.
-from datetime import date, timedelta
+# timedelta = an amount of time, e.g. "1 day", which we can add to a date.
+from datetime import timedelta
 
 # Tools from Flask:
 #   Flask           - creates the web app
+#   abort           - stops and shows an error page, e.g. "404 Not Found"
 #   render_template - fills in an HTML file from the "templates" folder
 #   request         - holds what the browser sent us (e.g. form answers)
 #   redirect        - sends the browser to a different page
 #   url_for         - works out the web address of one of our pages
-from flask import Flask, redirect, render_template, request, url_for
+from flask import Flask, abort, redirect, render_template, request, url_for
 
 # Our own functions and settings, from our other files.
 from database import create_table, get_connection
+from dates import now_for_saving, today_uk, uk_date, uk_datetime
 from settings import FIRST_REVIEW_GAP, REVIEW_GAPS
 
 
@@ -29,143 +30,195 @@ from settings import FIRST_REVIEW_GAP, REVIEW_GAPS
 # so it can find the "templates" and "static" folders next to it.
 app = Flask(__name__)
 
-# Make sure the database table exists before anyone loads a page.
+# Register our date helpers as template "filters".
+# A filter changes a value as it's printed into a page, using a | (pipe):
+#   {{ subject["created_at"] | uk_datetime }}  shows  23/11/2026 14:05
+app.add_template_filter(uk_date)
+app.add_template_filter(uk_datetime)
+
+# Make sure the database tables exist before anyone loads a page.
 create_table()
 
 
-# --- Home page: the navigation hub ----------------------------------
+# --- Helper ---------------------------------------------------------
 
-# @app.route("/") connects the web address "/" (the home page,
-# http://127.0.0.1:5000/) to the function underneath it.
-# Whenever someone visits that address, Flask runs home().
-@app.route("/")
-def home():
-    """Show the home page, with links to every section of the app."""
-    # This page doesn't need any data from the database,
-    # so we just fill in home.html and send it to the browser.
-    return render_template("home.html")
+def get_subject(subject_id):
+    """Find one subject by its id number, or show a "404 Not Found" page.
+
+    Almost every page belongs to a subject, so they all start by calling this.
+    If someone types an address with a subject number that doesn't exist
+    (e.g. /subjects/999), abort(404) stops and shows Flask's "Not Found" page
+    instead of crashing.
+    """
+    connection = get_connection()
+    # The ? is filled in safely with subject_id (see "SQL injection" below).
+    # .fetchone() gets just one row, or None if there's no match.
+    subject = connection.execute(
+        "SELECT * FROM subjects WHERE id = ?", (subject_id,)
+    ).fetchone()
+    connection.close()
+    if subject is None:
+        abort(404)
+    return subject
+
+
+# --- Home page: choose or add a subject -------------------------------
+
+# This page handles both:
+#   GET  - you opened the page, so show the list of subjects
+#   POST - you clicked "Add subject", so save the new one
+@app.route("/", methods=["GET", "POST"])
+def subjects():
+    """Show every subject, and add a new one when the form is sent."""
+    # error stays None (nothing) unless something goes wrong below.
+    error = None
+
+    if request.method == "POST":
+        # Read the subject name from the form. .strip() removes extra spaces.
+        name = request.form.get("name", "").strip()
+
+        connection = get_connection()
+        # Check whether a subject with this name already exists.
+        # (The database ignores capital letters here, thanks to COLLATE NOCASE.)
+        existing = connection.execute(
+            "SELECT id FROM subjects WHERE name = ?", (name,)
+        ).fetchone()
+
+        if not name:
+            error = "Please type a subject name."
+        elif existing:
+            error = f"You already have a subject called {name}."
+        else:
+            # Save the new subject, with the current time as created_at.
+            connection.execute(
+                "INSERT INTO subjects (name, created_at) VALUES (?, ?)",
+                (name, now_for_saving()),
+            )
+            connection.commit()
+            connection.close()
+            # Go back to the list (a fresh GET), so refreshing the page
+            # doesn't send the form again and add the subject twice.
+            return redirect(url_for("subjects"))
+
+        connection.close()
+
+    # Get every subject, in alphabetical order, to show in the list.
+    connection = get_connection()
+    all_subjects = connection.execute(
+        "SELECT * FROM subjects ORDER BY name"
+    ).fetchall()
+    connection.close()
+
+    return render_template("subjects.html", subjects=all_subjects, error=error)
+
+
+# --- Subject home: the hub for one subject ----------------------------
+
+# <int:subject_id> is a "variable" part of the address. For /subjects/3,
+# Flask runs subject_home(subject_id=3). "int" means it must be a number.
+@app.route("/subjects/<int:subject_id>")
+def subject_home(subject_id):
+    """Show one subject's home page, with links to all its sections."""
+    subject = get_subject(subject_id)
+    return render_template("subject_home.html", subject=subject)
 
 
 # --- Progress tracker -------------------------------------------------
+# NOTE: this is still the OLD Red/Amber/Green subtopic table. In the next
+# step (topics and subtopics) it will be reorganised, as the spec says.
 
-# The tracker used to be the home page at "/". It now has its own
-# address, /tracker. Every link to it uses url_for("tracker"), which looks
-# the page up by its FUNCTION name, so all those links updated by themselves.
-@app.route("/tracker")
-def tracker():
-    """Show every subtopic in a table."""
+@app.route("/subjects/<int:subject_id>/tracker")
+def tracker(subject_id):
+    """Show this subject's subtopics in a table."""
+    subject = get_subject(subject_id)
 
-    # Open the database.
     connection = get_connection()
-
-    # Ask the database for every subtopic.
-    #   SELECT *          = give me all the columns
-    #   FROM subtopics    = from the subtopics table
-    #   ORDER BY next_review, name
-    #                     = soonest review first; if two are due on the
-    #                       same day, put them in alphabetical order
-    # .fetchall() collects all the matching rows into a list.
+    # Only get subtopics for THIS subject. For now, subtopics store their
+    # subject as text, so we match on the subject's name.
+    # ORDER BY: soonest review first; if two are due on the same day,
+    # put them in alphabetical order.
     subtopics = connection.execute(
-        "SELECT * FROM subtopics ORDER BY next_review, name"
+        "SELECT * FROM subtopics WHERE subject = ? COLLATE NOCASE "
+        "ORDER BY next_review, name",
+        (subject["name"],),
     ).fetchall()
-
-    # We have the data, so close the database.
     connection.close()
 
-    # Fill in tracker.html and send it to the browser.
-    # subtopics=subtopics passes the list into the template, so the
-    # template can use the name "subtopics" to build the table.
-    return render_template("tracker.html", subtopics=subtopics)
+    return render_template("tracker.html", subject=subject, subtopics=subtopics)
 
 
-# --- Add a subtopic (part of the progress tracker) --------------------
-
-# This page is at /add. methods=["GET", "POST"] means it handles both:
-#   GET  - the browser is asking to SEE the page (you clicked the link)
-#   POST - the browser is SENDING form answers (you clicked Save)
-@app.route("/add", methods=["GET", "POST"])
-def add_subtopic():
+@app.route("/subjects/<int:subject_id>/tracker/add", methods=["GET", "POST"])
+def add_subtopic(subject_id):
     """Show the form, or save a new subtopic when the form is sent."""
+    subject = get_subject(subject_id)
 
     # Get the tag names from settings: ["Red", "Amber", "Green"].
-    # The dropdown and the check below both use this list, so if you ever
-    # change the tags in settings.py, this page updates by itself.
     tags = list(REVIEW_GAPS.keys())
 
-    # Did you click Save? If so, the request is a POST.
     if request.method == "POST":
-
-        # Read each answer from the form. "name", "subject" and "tag"
-        # match the name="..." of each box in add.html.
-        # .get(..., "") gives an empty string if a box is missing.
-        # .strip() removes spaces at the start and end, so "   "
-        # counts as empty.
+        # Read the answers from the form. The subject isn't in the form
+        # any more: it comes from the subject you're inside.
         name = request.form.get("name", "").strip()
-        subject = request.form.get("subject", "").strip()
         tag = request.form.get("tag", "")
 
-        # Check the answers before saving.
-        # "not name" is True when name is empty.
-        # "tag not in tags" is True when the tag isn't Red/Amber/Green.
-        # If anything is wrong, show the form again with an error message
-        # and stop here (return ends the function).
-        if not name or not subject or tag not in tags:
-            error = "Please fill in the name and subject, and choose a tag."
-            return render_template("add.html", tags=tags, error=error)
+        # Check the answers before saving. If anything is wrong,
+        # show the form again with an error message.
+        if not name or tag not in tags:
+            error = "Please type a name and choose a tag."
+            return render_template(
+                "add.html", subject=subject, tags=tags, error=error
+            )
 
-        # Work out the dates (Option A):
-        # today counts as your first blurt, and the first review is
-        # FIRST_REVIEW_GAP days later (1 day, so tomorrow).
-        today = date.today()
+        # Work out the dates (Option A): today counts as your first blurt,
+        # and the first review is FIRST_REVIEW_GAP days later (tomorrow).
+        # today_uk() uses the UK date, wherever the computer is.
+        today = today_uk()
         next_review = today + timedelta(days=FIRST_REVIEW_GAP)
 
         # Save the new subtopic in the database.
         connection = get_connection()
         connection.execute(
-            # INSERT INTO adds a new row. The ? marks are placeholders.
+            # The ? marks are placeholders, filled in safely in order.
+            # This protects against "SQL injection": anything typed into the
+            # form is stored as plain text instead of being run as a command.
             "INSERT INTO subtopics (name, subject, tag, last_blurted, next_review) "
             "VALUES (?, ?, ?, ?, ?)",
-            # These values fill the ? marks in order.
-            # SQLite inserts them safely, so if someone types database
-            # commands into the form, they're stored as plain text
-            # instead of being run. (This attack is called "SQL injection".)
-            # .isoformat() turns a date into text like "2026-11-08".
-            (name, subject, tag, today.isoformat(), next_review.isoformat()),
+            (name, subject["name"], tag, today.isoformat(), next_review.isoformat()),
         )
-        connection.commit()  # save permanently
-        connection.close()   # finished with the database
+        connection.commit()
+        connection.close()
 
-        # Send the browser back to the tracker so you can see the new row.
-        # url_for("tracker") works out the address of the tracker() page ("/").
-        return redirect(url_for("tracker"))
+        # Send the browser back to this subject's tracker.
+        # url_for needs the subject_id because the tracker's address has one.
+        return redirect(url_for("tracker", subject_id=subject_id))
 
-    # If we get here, it was a GET request: you just opened the page.
-    # Show the empty form, passing in the tag names for the dropdown.
-    return render_template("add.html", tags=tags)
+    # GET: just show the empty form.
+    return render_template("add.html", subject=subject, tags=tags)
 
 
 # --- Placeholder sections (not built yet) ------------------------------
-# Each of these sections will be built properly, one at a time.
+# Each of these will be built properly, one at a time.
 # For now they all show the same "Coming soon" page (coming_soon.html).
-# We pass in a title and a description, so each placeholder can say
-# which section it is and what it will do.
+# Each passes in the subject, a title and a description.
 
 
-@app.route("/review")
-def review():
+@app.route("/subjects/<int:subject_id>/review")
+def review(subject_id):
     """Subtopic review: will list subtopics due today or earlier."""
     return render_template(
         "coming_soon.html",
+        subject=get_subject(subject_id),
         title="Subtopic review",
         description="See which subtopics are due for review today.",
     )
 
 
-@app.route("/blurt")
-def blurt():
+@app.route("/subjects/<int:subject_id>/blurt")
+def blurt(subject_id):
     """Blurting: will let you check a whiteboard blurt against your notes."""
     return render_template(
         "coming_soon.html",
+        subject=get_subject(subject_id),
         title="Blurting",
         # intro is an extra paragraph explaining what blurting is.
         # Only this page passes one in; the other placeholders don't need it.
@@ -178,37 +231,41 @@ def blurt():
     )
 
 
-@app.route("/notes")
-def notes():
-    """Notes: will store your note files, organised by topic and subtopic."""
+@app.route("/subjects/<int:subject_id>/notes")
+def notes(subject_id):
+    """Notes: will store your notes, organised by topic and subtopic."""
     return render_template(
         "coming_soon.html",
+        subject=get_subject(subject_id),
         title="Notes",
-        description="Upload your note files and organise them by "
-        "subject, topic and subtopic.",
+        description="Create and upload notes, organised in folders by "
+        "topic and subtopic.",
     )
 
 
 # The function is called error_log, not errors, so its name says
-# clearly what it is. Its web address is still /errors.
-@app.route("/errors")
-def error_log():
+# clearly what it is. Its web address still ends in /errors.
+@app.route("/subjects/<int:subject_id>/errors")
+def error_log(subject_id):
     """Error log: will store exam and practice questions you got wrong."""
     return render_template(
         "coming_soon.html",
+        subject=get_subject(subject_id),
         title="Error log",
         description="Keep the exam and practice questions you got wrong, "
         "and retest them so the same mistakes don't happen again.",
     )
 
 
-@app.route("/quiz")
-def quiz():
-    """Quiz: details to be decided later."""
+@app.route("/subjects/<int:subject_id>/quiz")
+def quiz(subject_id):
+    """Quiz: will be flashcards using the FSRS spaced repetition algorithm."""
     return render_template(
         "coming_soon.html",
+        subject=get_subject(subject_id),
         title="Quiz",
-        description="Test yourself with quizzes. Details to be decided.",
+        description="Flashcards that use FSRS, the same spaced repetition "
+        "algorithm as Anki, with filters and progress charts.",
     )
 
 

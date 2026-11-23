@@ -1,0 +1,43 @@
+{# ------------------------------------------------------------------
+   subject_home.html: the home page for one subject.
+   (This was home.html, which you started. It now belongs to a subject.)
+   It links to every section, with a short description of each.
+   app.py sends this template:
+     subject = the subject you're in (id, name, created_at)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{# The subject's name as the main heading #}
+<h1>{{ subject["name"] }}</h1>
+
+{# A short explanation of the method this app started from #}
+<p class="muted">
+    Blurting means writing down everything you can remember about a subtopic
+    from memory, then checking it against your notes to see what you missed.
+    This app tells you when each subtopic is due, based on how well you knew it.
+</p>
+
+{# Each section as (function name in app.py, title, description).
+   We loop over this list to make one card per section. #}
+{% set sections = [
+    ("tracker", "Progress tracker", "See your subtopics, their tags and review dates, and add new ones."),
+    ("review", "Subtopic review", "See which subtopics are due for review today."),
+    ("blurt", "Blurting", "Blurt on your whiteboard, check it against your notes, and update the tag."),
+    ("notes", "Notes", "Create and upload notes, organised by topic and subtopic."),
+    ("error_log", "Error log", "Retest the exam and practice questions you got wrong."),
+    ("quiz", "Quiz", "Flashcards with spaced repetition."),
+] %}
+
+<div class="grid">
+    {% for endpoint, title, description in sections %}
+    {# The whole card is a link. url_for needs the subject's id,
+       because every section's address includes it. #}
+    <a class="card card-link" href="{{ url_for(endpoint, subject_id=subject['id']) }}">
+        <h2>{{ title }}</h2>
+        <p class="muted small">{{ description }}</p>
+    </a>
+    {% endfor %}
+</div>
+{% endblock %}

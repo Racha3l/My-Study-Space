@@ -1,0 +1,47 @@
+{# ------------------------------------------------------------------
+   subjects.html: the first page you see. Choose a subject or add one.
+   app.py sends this template:
+     subjects = a list of every subject (each has id, name, created_at)
+     error    = a message, but only if adding a subject went wrong
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Choose a subject</h1>
+<p class="muted">Everything you do in My Study Space belongs to a subject.</p>
+
+{# --- The form for adding a new subject, inside a white "card" box --- #}
+<form method="post" class="card inline-form">
+    {# The label is linked to the box below by for="name" and id="name" #}
+    <label for="name">New subject</label>
+    <div class="inline-form-row">
+        {# placeholder is the grey example text shown while the box is empty.
+           required makes the browser refuse to send an empty box. #}
+        <input type="text" id="name" name="name" placeholder="e.g. Biology" required>
+        <button type="submit" class="button">Add subject</button>
+    </div>
+    {# Only shown if app.py sent back an error message #}
+    {% if error %}
+    <p class="error">{{ error }}</p>
+    {% endif %}
+</form>
+
+{# --- The list of subjects --- #}
+{% if subjects %}
+{# "grid" lays the cards out side by side, wrapping onto new rows #}
+<div class="grid">
+    {% for subject in subjects %}
+    {# The whole card is one link to that subject's home page #}
+    <a class="card card-link" href="{{ url_for('subject_home', subject_id=subject['id']) }}">
+        <h2>{{ subject["name"] }}</h2>
+        {# uk_datetime is our filter from dates.py: shows e.g. 23/11/2026 14:05 #}
+        <p class="muted small">Created {{ subject["created_at"] | uk_datetime }}</p>
+    </a>
+    {% endfor %}
+</div>
+{% else %}
+{# Shown when there are no subjects yet #}
+<p class="empty">No subjects yet. Add your first one above.</p>
+{% endif %}
+{% endblock %}

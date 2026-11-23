@@ -1,6 +1,7 @@
 {# ------------------------------------------------------------------
    coming_soon.html: a shared placeholder for sections not built yet.
    app.py sends this template:
+     subject     = the subject you're in
      title       = the section's name, e.g. "Error log"
      description = one sentence about what the section will do
      intro       = (optional) an extra paragraph shown above the description.
@@ -13,18 +14,22 @@
 {% extends "base.html" %}
 
 {% block content %}
-{# {{ title }} prints whichever title app.py passed in #}
+{# title prints whichever title app.py passed in #}
 <h1>{{ title }}</h1>
 
-{# Only show the intro if app.py passed one in. If a page doesn't pass
-   one, "intro" is empty, so this paragraph is skipped. #}
-{% if intro %}
-<p>{{ intro }}</p>
-{% endif %}
+{# Everything else sits inside one white card #}
+<div class="card">
+    {# Only show the intro if app.py passed one in. If a page doesn't pass
+       one, "intro" is empty, so this paragraph is skipped. #}
+    {% if intro %}
+    <p>{{ intro }}</p>
+    {% endif %}
 
-<p>{{ description }}</p>
-<p class="muted">This section is coming soon.</p>
+    <p>{{ description }}</p>
+    {# A small coloured label saying this isn't built yet #}
+    <p><span class="badge">Coming soon</span></p>
+</div>
 
-{# A link back to the home page #}
-<p><a href="{{ url_for('home') }}">Back to home</a></p>
+{# A link back to this subject's home page #}
+<p><a href="{{ url_for('subject_home', subject_id=subject['id']) }}">&larr; Back to {{ subject["name"] }}</a></p>
 {% endblock %}

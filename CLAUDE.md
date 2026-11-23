@@ -20,11 +20,15 @@ The owner is a beginner who is learning from this code.
 6. Keep API keys and secrets in a `.env` file, never in the code. `.env` must never be committed to git.
 7. Everything the user creates must be autosaved, so no work goes missing.
 8. Show dates as DD/MM/YYYY and times on the 24-hour clock, in UK time.
+9. Keep the UI clean, simple and user friendly, with some colour but not too much. Reuse the colour variables and classes in static/style.css so every page looks consistent.
 
 ## Current state
-- Home page (/) links to each section. Sections other than the progress tracker are "Coming soon" placeholders.
-- Progress tracker (/tracker) currently shows the OLD Red/Amber/Green subtopic table. Per the spec, the progress tracker will become accuracy tracking, and the R/A/G table will move to Blurting / Subtopic review.
-- Subjects, topics and the "choose a subject first" flow are NOT built yet (Phase 0).
+- Phase 0 Step 1 DONE: the home page (/) is "Choose a subject" (subjects table). Each subject has a home at /subjects/<id> and all sections live under /subjects/<id>/...
+- dates.py: save times with now_for_saving() (UTC); show them with the uk_date / uk_datetime template filters; use today_uk() for "today".
+- Progress tracker (/subjects/<id>/tracker) still shows the OLD Red/Amber/Green subtopic table (subtopics store their subject as TEXT). Per the spec it will become accuracy tracking, and the R/A/G table will move to Blurting / Subtopic review.
+- Other sections are "Coming soon" placeholders (coming_soon.html).
+- NEXT: Phase 0 Step 2, topics and subtopics (Subject -> Topic -> Subtopic). Ask the user whether existing subtopics are test data before rebuilding the subtopics table.
+- Flashcards will use FSRS via the `fsrs` library (decided).
 
 ## Build order (see docs/SPEC.md for details)
 0. Foundations: subjects, topics, subtopics; choose a subject on entry; UK date/time formatting

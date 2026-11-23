@@ -6,76 +6,368 @@
    and the properties say HOW they should look.
    ------------------------------------------------------------------ */
 
-/* --- The whole page --- */
+
+/* --- Colours and sizes, all in one place -----------------------------
+   These are "CSS variables". :root means "the whole page", so every
+   rule below can use them, e.g.  color: var(--accent);
+   To change the look of the whole app, change a value here once. */
+:root {
+    --bg: #f6f7fb;            /* page background: a very light grey-blue */
+    --surface: #ffffff;       /* cards and the header: white */
+    --text: #1f2933;          /* main text: very dark grey, softer than black */
+    --muted: #6b7280;         /* less important text: medium grey */
+    --border: #e4e7ec;        /* thin lines around cards and tables */
+
+    --accent: #4f6bed;        /* the main colour: a calm blue */
+    --accent-dark: #3b55d9;   /* a darker blue, for buttons when hovered */
+    --accent-soft: #eef1fd;   /* a very pale blue, for highlights */
+
+    --red: #d64545;           /* Red tag and error messages */
+    --amber: #e08a00;         /* Amber tag */
+    --green: #2f9e6e;         /* Green tag */
+
+    --radius: 10px;           /* how rounded the corners of boxes are */
+}
+
+
+/* --- The whole page -------------------------------------------------- */
+
+/* box-sizing: border-box makes a box's width INCLUDE its padding and border,
+   so "width: 100%" never spills over the edge. The * means "every element". */
+* {
+    box-sizing: border-box;
+}
+
 body {
-    font-family: Arial, sans-serif;  /* the font; sans-serif is the backup if Arial is missing */
-    max-width: 800px;                /* don't stretch wider than 800 pixels on big screens */
-    margin: 0 auto;                  /* 0 space above and below; "auto" left and right centres the page */
-    padding: 16px;                   /* space between the page edge and the content */
-    background: #ffffff;             /* background colour: white (colours are written as hex codes) */
-    color: #222222;                  /* text colour: very dark grey, softer than pure black */
+    margin: 0;               /* remove the browser's default gap around the page */
+    /* system-ui uses your computer's own font (e.g. Segoe UI on Windows);
+       the others are backups if it isn't available */
+    font-family: system-ui, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.5;        /* space between lines of text, for easier reading */
+    background: var(--bg);
+    color: var(--text);
 }
 
-/* --- Navigation links at the top --- */
-nav {
-    margin-bottom: 24px;  /* a gap between the links and the page heading */
-}
-nav a {                   /* "nav a" means: links (a) that are inside the nav */
-    margin-right: 16px;   /* space between one link and the next */
-    display: inline-block;  /* keeps each link in one piece when the nav wraps onto two lines */
-    margin-bottom: 8px;     /* space between the lines if the nav wraps (e.g. on a phone) */
+/* The main area: centred, with a maximum width so lines don't get too long */
+.container {
+    max-width: 960px;
+    margin: 0 auto;          /* "auto" left and right centres it */
+    padding: 24px 16px;      /* 24px top and bottom, 16px left and right */
 }
 
-/* --- Tracker table --- */
+h1 {
+    font-size: 1.75rem;      /* rem = a multiple of the normal text size */
+    margin: 0 0 8px;         /* top, left/right, bottom */
+}
+
+h2 {
+    font-size: 1.1rem;
+    margin: 0 0 4px;
+}
+
+a {
+    color: var(--accent);
+}
+
+
+/* --- Header bar ------------------------------------------------------- */
+
+.topbar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+}
+
+/* The row with the app name and the current subject */
+.topbar-inner {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 12px 16px;
+    /* flex lays its children out in a row.
+       space-between pushes the first to the left and the last to the right. */
+    display: flex;
+    align-items: center;          /* line them up vertically in the middle */
+    justify-content: space-between;
+    flex-wrap: wrap;              /* allow wrapping onto two lines on small screens */
+    gap: 8px;                     /* space between the items */
+}
+
+/* The "My Study Space" name in the header */
+.brand {
+    font-weight: 700;             /* bold */
+    font-size: 1.15rem;
+    color: var(--text);
+    text-decoration: none;        /* no underline */
+}
+
+.current-subject {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+/* The subject you're in, shown as a pale blue rounded label */
+.subject-chip {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 999px;         /* a very big radius makes a pill shape */
+}
+
+.switch-link {
+    font-size: 0.9rem;
+}
+
+/* The row of section links under the header */
+.section-nav {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 0 16px;
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;             /* on a narrow screen, scroll sideways instead of squashing */
+}
+
+.section-nav a {
+    padding: 10px 12px;
+    color: var(--muted);
+    text-decoration: none;
+    white-space: nowrap;          /* keep each label on one line */
+    border-bottom: 3px solid transparent;  /* an invisible line, coloured when active */
+}
+
+/* :hover means "while the mouse is over it" */
+.section-nav a:hover {
+    color: var(--text);
+}
+
+/* The link for the page you're on (base.html adds the "active" class) */
+.section-nav a.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+}
+
+
+/* --- Cards: white boxes that hold content ----------------------------- */
+
+.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+}
+
+/* A card that is also a link: no underline, and it lifts slightly on hover */
+.card-link {
+    display: block;
+    color: var(--text);
+    text-decoration: none;
+    /* transition makes the hover change smooth instead of instant */
+    transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.card-link:hover {
+    border-color: var(--accent);
+    box-shadow: 0 4px 12px rgba(79, 107, 237, 0.12);  /* a soft blue shadow */
+}
+
+/* Lays cards out in columns that wrap. Each column is at least 220px wide;
+   "auto-fill" fits as many columns as there's room for. */
+.grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+    margin-top: 16px;
+}
+
+/* Cards inside the grid don't need their own bottom gap (the grid adds one) */
+.grid .card {
+    margin-bottom: 0;
+}
+
+
+/* --- Page header: heading on the left, button on the right ------------- */
+
+.page-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+
+/* --- Buttons ---------------------------------------------------------- */
+
+/* Used on both <button> elements and links that should look like buttons */
+.button {
+    display: inline-block;
+    background: var(--accent);
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 1rem;
+    font-family: inherit;         /* use the page's font, not the browser's button font */
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;              /* show the "hand" mouse pointer */
+}
+
+.button:hover {
+    background: var(--accent-dark);
+}
+
+/* A quieter button, e.g. Cancel: white with a grey border */
+.button-secondary {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+}
+
+.button-secondary:hover {
+    background: var(--bg);
+}
+
+
+/* --- Forms ------------------------------------------------------------ */
+
+label {
+    display: block;               /* put each label on its own line */
+    font-weight: 600;
+    margin: 12px 0 6px;
+}
+
+input, select {
+    width: 100%;
+    max-width: 400px;
+    padding: 10px 12px;
+    font-size: 1rem;
+    font-family: inherit;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+}
+
+/* :focus means "the box you're currently typing in": give it a blue outline */
+input:focus, select:focus {
+    outline: 2px solid var(--accent-soft);
+    border-color: var(--accent);
+}
+
+/* The first label in a form doesn't need space above it */
+.form label:first-of-type, .inline-form label {
+    margin-top: 0;
+}
+
+/* Save and Cancel buttons side by side, with a gap */
+.form-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 20px;
+}
+
+/* A box and a button on the same row (e.g. "New subject" + "Add subject") */
+.inline-form-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.inline-form-row input {
+    flex: 1;                      /* the box takes up the spare space */
+    min-width: 200px;
+}
+
+
+/* --- Tables ----------------------------------------------------------- */
+
+/* The card around a table has no padding, so the table reaches its edges.
+   overflow-x: auto lets a wide table scroll sideways on a phone. */
+.table-card {
+    padding: 0;
+    overflow-x: auto;
+}
+
 table {
-    width: 100%;                /* fill the whole width of the page */
-    border-collapse: collapse;  /* merge neighbouring cell borders into single lines */
-}
-th, td {                         /* the comma means: style heading cells AND normal cells */
-    text-align: left;            /* line text up on the left */
-    padding: 8px;                /* space inside each cell */
-    border-bottom: 1px solid #dddddd;  /* a thin light-grey line under each row */
+    width: 100%;
+    border-collapse: collapse;    /* merge neighbouring cell borders into single lines */
 }
 
-/* --- The coloured R/A/G labels ---
-   A dot (.) styles anything with that class.
-   Every tag has class "tag", plus "tag-red", "tag-amber" or "tag-green"
-   (tracker.html builds these). */
+th, td {
+    text-align: left;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+}
+
+th {
+    font-size: 0.85rem;
+    color: var(--muted);
+    font-weight: 600;
+    background: var(--bg);
+}
+
+/* No line under the very last row (the card's edge is already there) */
+tbody tr:last-child td {
+    border-bottom: none;
+}
+
+
+/* --- Labels and small text -------------------------------------------- */
+
+/* The coloured R/A/G tags. Every tag has class "tag", plus
+   "tag-red", "tag-amber" or "tag-green" (tracker.html builds these). */
 .tag {
-    padding: 2px 8px;    /* 2px above and below, 8px left and right */
-    border-radius: 4px;  /* slightly rounded corners */
-    color: #ffffff;      /* white text */
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    color: #ffffff;
+    font-size: 0.85rem;
+    font-weight: 600;
 }
-.tag-red   { background: #c0392b; }  /* red background */
-.tag-amber { background: #d68910; }  /* amber background */
-.tag-green { background: #229954; }  /* green background */
+.tag-red   { background: var(--red); }
+.tag-amber { background: var(--amber); }
+.tag-green { background: var(--green); }
 
-/* --- The add form --- */
-form label {
-    display: block;    /* put each label on its own line, above its box */
-    margin-top: 12px;  /* space above each label */
-}
-form input, form select {
-    width: 100%;       /* fill the available width... */
-    max-width: 300px;  /* ...but never wider than 300 pixels */
-    padding: 6px;      /* space inside the box, so text isn't squashed against the edge */
-}
-form button {
-    margin-top: 16px;     /* space above the Save button */
-    padding: 8px 16px;    /* makes the button bigger and easier to click */
-}
-
-/* --- Error message on the form --- */
-.error {
-    color: #c0392b;  /* red text, matching the Red tag */
+/* A small pale-blue label, e.g. "Coming soon" */
+.badge {
+    display: inline-block;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.85rem;
+    font-weight: 600;
 }
 
-/* --- Home page list of sections --- */
-.sections li {
-    margin-bottom: 10px;  /* space between each section in the list */
-}
-
-/* --- Grey "less important" text, e.g. "This section is coming soon" --- */
+/* Grey "less important" text */
 .muted {
-    color: #777777;  /* medium grey */
+    color: var(--muted);
+}
+
+/* Smaller text, e.g. "Created 23/11/2026 14:05" */
+.small {
+    font-size: 0.9rem;
+    margin: 0;
+}
+
+/* Error messages on forms */
+.error {
+    color: var(--red);
+    font-weight: 600;
+    margin: 8px 0 0;
+}
+
+/* The message shown when a list is empty, e.g. "No subjects yet" */
+.empty {
+    color: var(--muted);
+    text-align: center;
+    padding: 32px 16px;
+    border: 2px dashed var(--border);  /* a dashed outline */
+    border-radius: var(--radius);
 }
