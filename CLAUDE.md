@@ -6,6 +6,10 @@ The owner is a beginner who is learning from this code.
 
 **The full spec is in `docs/SPEC.md`. Read it before planning any step.**
 
+**Guiding principle:** cohesiveness and staying on track by seeing things through to completion
+(learn -> review -> retain). New features should connect to the rest of the app through
+Subject -> Topic -> Subtopic and help the user finish what they started.
+
 ## Stack
 - Python, Flask, SQLite
 - Plain HTML templates (Jinja) and CSS

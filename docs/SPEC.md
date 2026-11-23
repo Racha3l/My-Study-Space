@@ -20,6 +20,12 @@ It describes the finished version 1. We build it in small steps (see "Build orde
 
 ---
 
+## Guiding principle
+
+The app is about **cohesiveness** and **staying on track by seeing something through to completion**:
+**learn → review → retain**. Every feature should connect to the others (through Subject → Topic → Subtopic)
+and help the user finish what they started, rather than being a separate tool.
+
 ## App-wide rules
 
 - **Subject selection:** you must add or select a subject first. Each subject then has all the sections, and everything in them belongs to that subject.
@@ -123,8 +129,11 @@ Per question added:
   - **Error log reviews** due that day, shown as one task with the **number of questions to review** (e.g. "Error log: 6 questions")
   - **Quiz (flashcard) reviews** due that day, shown as one task with the **number of cards to review** (e.g. "Quiz: 24 cards")
   - This means the **error log needs its own review schedule** (a due date for each question), not just a list.
+- **The user can also type in their own tasks** (decided), but in keeping with the guiding principle they
+  should fit into the learn → review → retain cycle rather than being a separate to-do list.
+  Suggested (to confirm when building): each typed task is linked to a topic/subtopic and has a due date,
+  so it shows in that topic's and subtopic's past work, and its completion is tracked.
 - Open questions to settle when building sessions:
-  - Should the user also be able to type in their own tasks (e.g. homework, coursework deadlines)?
   - What happens to a task once it's scheduled or completed (marked done, removed from the list, or kept with its session)?
   - Should overdue tasks be highlighted?
 
