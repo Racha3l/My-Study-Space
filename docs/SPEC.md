@@ -57,6 +57,9 @@ and help the user finish what they started, rather than being a separate tool.
 - Cards can be filtered.
 - Include whatever is needed to use flashcards effectively, including a way to track and visually see progress.
 - **Mistakes found while blurting become flashcards here** (decided), not error log entries.
+- **Blurting has its own dedicated area in the Quiz section** (decided), kept SEPARATE from the other quiz
+  cards. Blurting is a focused activity done on a whiteboard, not something to do anywhere, so its cards
+  are reviewed on their own, when the user is at the whiteboard, and never mixed into normal quiz reviews.
 
 ## Progress tracker
 
