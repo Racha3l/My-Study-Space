@@ -52,7 +52,13 @@
 
         {# The Bin, at the bottom of the folder list, with how many notes are in it #}
         <a class="folder-link bin-link" href="{{ url_for('notes_bin', subject_id=subject['id']) }}">
-            🗑 Bin <span class="count">{{ bin.count }}</span>
+            🗑 Bin
+            {# A red notification circle with the number of notes in the Bin.
+               Only shown when the Bin has something in it. aria-label tells
+               screen readers what the number means. #}
+            {% if bin.count %}
+            <span class="notification-badge" aria-label="{{ bin.count }} in the Bin">{{ bin.count }}</span>
+            {% endif %}
         </a>
     </aside>
 
