@@ -1557,3 +1557,51 @@ textarea {
     font-weight: 700;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
 }
+
+
+/* ====================================================================
+   QUIZ (Quiz 1)
+   ==================================================================== */
+
+/* A cloze blank in the editor: a dashed blue box with its number before it,
+   e.g. "1 two". The number comes from data-cloze="1" (attr reads it). */
+.ProseMirror .cloze {
+    background: var(--accent-soft);
+    border: 1px dashed var(--accent);
+    border-radius: 4px;
+    padding: 0 3px;
+}
+
+.ProseMirror .cloze::before {
+    content: attr(data-cloze);
+    display: inline-block;
+    margin-right: 3px;
+    padding: 0 4px;
+    border-radius: 3px;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    vertical-align: 1px;
+}
+
+/* The search box in the filter bar */
+.search-box {
+    width: 220px;
+    max-width: 100%;
+    padding: 6px 10px;
+    font-size: 0.9rem;
+}
+
+/* The explanation under the card type */
+.type-help {
+    margin: 10px 0 0;
+}
+
+/* "+ Add another" and "Done" under the editors */
+.add-another {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin-bottom: 24px;
+}

@@ -468,6 +468,12 @@ def subtopic_page(subject_id, subtopic_id):
     all_topics = connection.execute(
         "SELECT * FROM topics WHERE subject_id = ? ORDER BY name", (subject_id,)
     ).fetchall()
+    # This subtopic's quiz cards, newest first.
+    subtopic_cards = connection.execute(
+        "SELECT * FROM quiz_cards WHERE subtopic_id = ? AND deleted_at IS NULL "
+        "ORDER BY created_at DESC, id DESC",
+        (subtopic_id,),
+    ).fetchall()
     # This subtopic's error log entries, newest first.
     subtopic_entries = connection.execute(
         "SELECT * FROM error_entries WHERE subtopic_id = ? AND deleted_at IS NULL "
@@ -489,6 +495,8 @@ def subtopic_page(subject_id, subtopic_id):
         topics=all_topics,
         notes=subtopic_notes,
         entries=subtopic_entries,
+        cards=subtopic_cards,
+        areas=QUIZ_AREAS,
         error=error,
         error_form=error_form,
     )
@@ -948,14 +956,14 @@ def note_file(subject_id, note_id):
 # any of them does the same thing.
 
 # The Bin pages, by the short name forms use for them (see back_to_bin).
-BIN_PAGES = {"notes": "notes_bin", "errors": "error_bin", "all": "bin_all"}
+BIN_PAGES = {"notes": "notes_bin", "errors": "error_bin", "quiz": "quiz_bin", "all": "bin_all"}
 
 
 def bin_status(subject_id):
     """How full this subject's Bin is, and whether to show the reminder.
 
     Returns a dictionary like:
-      {"notes": 3, "errors": 2, "count": 5, "bytes": 180000000, "remind": False}
+      {"notes": 3, "errors": 2, "quiz": 1, "count": 6, "bytes": 180000000, "remind": False}
     "count" is everything in the Bin; the reminder is based on that total.
     """
     connection = get_connection()
@@ -975,6 +983,13 @@ def bin_status(subject_id):
         "WHERE topics.subject_id = ? AND error_entries.deleted_at IS NOT NULL",
         (subject_id,),
     ).fetchone()[0]
+    quiz_count = connection.execute(
+        "SELECT COUNT(*) FROM quiz_cards "
+        "JOIN subtopics ON quiz_cards.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND quiz_cards.deleted_at IS NOT NULL",
+        (subject_id,),
+    ).fetchone()[0]
     # When "Remind me later" was last pressed, it saved a time until which
     # the reminder stays hidden. Look it up (it may not exist).
     snoozed = connection.execute(
@@ -983,7 +998,7 @@ def bin_status(subject_id):
     ).fetchone()
     connection.close()
 
-    total = notes_row["count"] + errors_count
+    total = notes_row["count"] + errors_count + quiz_count
     is_full = (total >= BIN_REMINDER_NOTES
                or notes_row["bytes"] >= BIN_REMINDER_MB * 1024 * 1024)
     # Saved times are UTC text, which sorts in time order, so comparing the
@@ -992,6 +1007,7 @@ def bin_status(subject_id):
     return {
         "notes": notes_row["count"],
         "errors": errors_count,
+        "quiz": quiz_count,
         "count": total,
         "bytes": notes_row["bytes"],
         "remind": is_full and not is_snoozed,
@@ -1057,26 +1073,27 @@ def remove_upload(stored_name):
         os.remove(path)
 
 
-def remove_unused_images(connection, content, note_id=0, entry_id=0):
+def remove_unused_images(connection, content, note_id=0, entry_id=0, card_id=0):
     """Delete the images inside some editor HTML, but only the ones that
     nothing else uses.
 
-    note_id / entry_id: the item being deleted, which doesn't count as
-    "something else". (0 means "none": no real item has id 0.)
+    note_id / entry_id / card_id: the item being deleted, which doesn't
+    count as "something else". (0 means "none": no real item has id 0.)
     """
     # re.findall finds every image address in the HTML, e.g.
     # "/uploads/note-images/3f9c...a1.png", and keeps the part in brackets:
     # "note-images/3f9c...a1.png". set(...) removes repeats.
     for image in set(re.findall(r"/uploads/(note-images/[0-9a-f]+\.\w+)", content or "")):
         pattern = f"%{image}%"   # LIKE '%x%' means "contains x"
-        # Is it used by any OTHER note, or any OTHER error log entry?
+        # Is it used by any OTHER note, error log entry or quiz card?
         # (Items in the Bin count too: they might be restored.)
         # UNION joins the answers to two questions into one.
         used_elsewhere = connection.execute(
             "SELECT 1 FROM notes WHERE id != ? AND content LIKE ? "
             "UNION SELECT 1 FROM error_entries WHERE id != ? "
-            "  AND (question LIKE ? OR mark_scheme LIKE ? OR model_answer LIKE ?)",
-            (note_id, pattern, entry_id, pattern, pattern, pattern),
+            "  AND (question LIKE ? OR mark_scheme LIKE ? OR model_answer LIKE ?) "
+            "UNION SELECT 1 FROM quiz_cards WHERE id != ? AND (front LIKE ? OR back LIKE ?)",
+            (note_id, pattern, entry_id, pattern, pattern, pattern, card_id, pattern, pattern),
         ).fetchone()
         if not used_elsewhere:
             remove_upload(image)
@@ -1263,7 +1280,19 @@ def bin_all(subject_id):
                 "restore_url": url_for("restore_entry", subject_id=subject_id, entry_id=entry["id"]),
                 "delete_url": url_for("delete_entry_for_good", subject_id=subject_id, entry_id=entry["id"]),
             })
-    # Newest deletions first, across both sections. key= says what to sort
+    if section in ("", "quiz"):
+        for card in binned_quiz_cards(subject_id):
+            items.append({
+                "section": "quiz",
+                "title": plain_text(card["front"])[:120] or "(Empty card)",
+                "icon": "🃏",
+                "where": f"{card['topic_name']} › {card['subtopic_name']}",
+                "deleted_at": card["deleted_at"],
+                "size": None,
+                "restore_url": url_for("restore_quiz_card", subject_id=subject_id, card_id=card["id"]),
+                "delete_url": url_for("delete_quiz_card_for_good", subject_id=subject_id, card_id=card["id"]),
+            })
+    # Newest deletions first, across all sections. key= says what to sort
     # by; reverse=True means biggest (latest) first.
     items.sort(key=lambda item: item["deleted_at"], reverse=True)
 
@@ -1280,6 +1309,8 @@ def empty_all_bins(subject_id):
         delete_forever(connection, note)
     for entry in binned_entries(subject_id):
         delete_entry_forever(connection, entry)
+    for card in binned_quiz_cards(subject_id):
+        delete_quiz_card_forever(connection, card)
     connection.commit()
     connection.close()
     return redirect(url_for("bin_all", subject_id=subject_id))
@@ -1889,16 +1920,387 @@ def error_types(subject_id):
     )
 
 
+# --- Quiz (flashcards) --------------------------------------------------------
+# What you write is a "quiz card" (like an Anki note). Each card makes one or
+# more "items" to review: a basic card makes 1, a reversed card makes 2
+# (front->back and back->front), a cloze card makes one per blank number.
+# Reviewing with FSRS comes in Quiz 2.
+
+# The Quiz's areas, each reviewed separately. ("meta" comes later.)
+QUIZ_AREAS = {"flashcards": "Flashcards", "blurting": "Blurting"}
+
+# The kinds of card, and their names.
+CARD_TYPES = {"basic": "Basic", "reversed": "Basic and reversed", "cloze": "Cloze"}
+
+
+def get_quiz_card(subject_id, card_id):
+    """Find a quiz card (plus its subtopic and topic names), but only if it's
+    in this subject. Otherwise show "404 Not Found"."""
+    connection = get_connection()
+    card = connection.execute(
+        "SELECT quiz_cards.*, subtopics.name AS subtopic_name, "
+        "       topics.id AS topic_id, topics.name AS topic_name "
+        "FROM quiz_cards "
+        "JOIN subtopics ON quiz_cards.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE quiz_cards.id = ? AND topics.subject_id = ?",
+        (card_id, subject_id),
+    ).fetchone()
+    connection.close()
+    if card is None:
+        abort(404)
+    return card
+
+
+def cloze_numbers(content):
+    """The blank numbers used in a cloze card, smallest first, e.g. [1, 2].
+    Blanks are saved as <span data-cloze="1">...</span>, so we look for those."""
+    return sorted({int(n) for n in re.findall(r'data-cloze="(\d+)"', content or "")})
+
+
+def card_missing(card):
+    """What a card still needs before it can be reviewed, e.g. ["back"].
+    Basic and reversed cards need a front AND a back; a cloze card needs at
+    least one blank. An empty list means it's ready."""
+    if card["card_type"] == "cloze":
+        return [] if cloze_numbers(card["front"]) else ["a blank"]
+    missing = []
+    if not has_content(card["front"]):
+        missing.append("front")
+    if not has_content(card["back"]):
+        missing.append("back")
+    return missing
+
+
+def card_variants(card):
+    """The items this card should make, e.g. ["forward", "reverse"] or
+    ["c1", "c2"]. A card that isn't ready makes none."""
+    if card_missing(card):
+        return []
+    if card["card_type"] == "basic":
+        return ["forward"]
+    if card["card_type"] == "reversed":
+        return ["forward", "reverse"]
+    # cloze: one item per blank number, e.g. "c1", "c2"
+    return [f"c{n}" for n in cloze_numbers(card["front"])]
+
+
+def sync_items(connection, card):
+    """Make the card's items match what it should have now. Adds new ones
+    (e.g. after adding blank 3) and removes ones that no longer exist (e.g.
+    after removing blank 2, or changing reversed to basic)."""
+    wanted = card_variants(card)
+    existing = [row["variant"] for row in connection.execute(
+        "SELECT variant FROM quiz_items WHERE card_id = ?", (card["id"],))]
+    for variant in wanted:
+        if variant not in existing:
+            connection.execute(
+                "INSERT INTO quiz_items (card_id, variant, created_at) VALUES (?, ?, ?)",
+                (card["id"], variant, now_for_saving()),
+            )
+    for variant in existing:
+        if variant not in wanted:
+            connection.execute(
+                "DELETE FROM quiz_items WHERE card_id = ? AND variant = ?", (card["id"], variant)
+            )
+
+
+def item_counts(card_ids):
+    """How many items each card has: { card id: number }."""
+    if not card_ids:
+        return {}
+    connection = get_connection()
+    placeholders = ", ".join("?" for _ in card_ids)
+    rows = connection.execute(
+        f"SELECT card_id, COUNT(*) AS n FROM quiz_items WHERE card_id IN ({placeholders}) GROUP BY card_id",
+        list(card_ids),
+    ).fetchall()
+    connection.close()
+    counts = {card_id: 0 for card_id in card_ids}
+    for row in rows:
+        counts[row["card_id"]] = row["n"]
+    return counts
+
+
+app.add_template_global(card_missing)
+
+
+# The Quiz tab. Which area and filters come from the query string:
+#   ?area=flashcards / blurting     (which area; Flashcards if missing)
+#   ?folder=topic-3 / subtopic-7    (which topic/subtopic)
+#   ?type=basic / reversed / cloze  (which kind of card)
+#   ?q=mitosis                      (search the cards' text)
 @app.route("/subjects/<int:subject_id>/quiz")
 def quiz(subject_id):
-    """Quiz: will be flashcards using the FSRS spaced repetition algorithm."""
-    return render_template(
-        "coming_soon.html",
-        subject=get_subject(subject_id),
-        title="Quiz",
-        description="Flashcards that use FSRS, the same spaced repetition "
-        "algorithm as Anki, with filters and progress charts.",
+    """Show the cards in one area of the Quiz, with filters and search."""
+    subject = get_subject(subject_id)
+    area = request.args.get("area", "flashcards")
+    if area not in QUIZ_AREAS:
+        area = "flashcards"
+
+    sql = (
+        "SELECT quiz_cards.*, subtopics.name AS subtopic_name, topics.name AS topic_name "
+        "FROM quiz_cards "
+        "JOIN subtopics ON quiz_cards.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND quiz_cards.deleted_at IS NULL AND quiz_cards.area = ? "
     )
+    values = [subject_id, area]
+
+    folder = request.args.get("folder", "")
+    kind, _, number = folder.partition("-")
+    if kind == "topic" and number.isdigit():
+        sql += "AND topics.id = ? "
+        values.append(int(number))
+    elif kind == "subtopic" and number.isdigit():
+        sql += "AND subtopics.id = ? "
+        values.append(int(number))
+
+    type_filter = request.args.get("type", "")
+    if type_filter in CARD_TYPES:
+        sql += "AND quiz_cards.card_type = ? "
+        values.append(type_filter)
+
+    # Newest first (higher id first if made in the same second).
+    sql += "ORDER BY quiz_cards.created_at DESC, quiz_cards.id DESC"
+
+    connection = get_connection()
+    cards = connection.execute(sql, values).fetchall()
+    # How many cards are in each area (for the area tabs).
+    area_counts = {
+        row["area"]: row["n"] for row in connection.execute(
+            "SELECT quiz_cards.area, COUNT(*) AS n FROM quiz_cards "
+            "JOIN subtopics ON quiz_cards.subtopic_id = subtopics.id "
+            "JOIN topics ON subtopics.topic_id = topics.id "
+            "WHERE topics.subject_id = ? AND quiz_cards.deleted_at IS NULL "
+            "GROUP BY quiz_cards.area", (subject_id,))
+    }
+    # ?binned=5: card 5 was just moved to the Bin, so offer "Undo".
+    binned_card = None
+    binned_id = request.args.get("binned", type=int)
+    if binned_id:
+        binned_card = connection.execute(
+            "SELECT quiz_cards.id, quiz_cards.front FROM quiz_cards "
+            "JOIN subtopics ON quiz_cards.subtopic_id = subtopics.id "
+            "JOIN topics ON subtopics.topic_id = topics.id "
+            "WHERE quiz_cards.id = ? AND topics.subject_id = ? AND quiz_cards.deleted_at IS NOT NULL",
+            (binned_id, subject_id),
+        ).fetchone()
+    connection.close()
+
+    # The search: keep cards whose front or back text contains the words.
+    # We compare plain text (no HTML tags), ignoring capital letters.
+    search = request.args.get("q", "").strip()
+    if search:
+        needle = search.lower()
+        cards = [c for c in cards
+                 if needle in plain_text(c["front"]).lower() or needle in plain_text(c["back"]).lower()]
+
+    return render_template(
+        "quiz.html",
+        subject=subject,
+        area=area,
+        areas=QUIZ_AREAS,
+        area_counts=area_counts,
+        card_types=CARD_TYPES,
+        cards=cards,
+        items=item_counts([c["id"] for c in cards]),
+        tree=get_folder_tree(subject_id),
+        filters={"folder": folder, "type": type_filter, "q": search},
+        binned_card=binned_card,
+        bin=bin_status(subject_id),
+    )
+
+
+# "+ New card" (and "Add another"): make an empty card, then open it.
+@app.route("/subjects/<int:subject_id>/quiz/new", methods=["POST"])
+def new_quiz_card(subject_id):
+    """Create an empty quiz card in the chosen subtopic, area and type."""
+    get_subject(subject_id)
+    subtopic_id = request.form.get("subtopic_id", type=int) or 0
+    get_subtopic(subject_id, subtopic_id)
+    area = request.form.get("area", "flashcards")
+    card_type = request.form.get("card_type", "basic")
+    if area not in QUIZ_AREAS or card_type not in CARD_TYPES:
+        abort(400)
+    now = now_for_saving()
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO quiz_cards (subtopic_id, area, card_type, created_at, last_edited_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (subtopic_id, area, card_type, now, now),
+    )
+    connection.commit()
+    card_id = cursor.lastrowid
+    connection.close()
+    return redirect(url_for("quiz_card", subject_id=subject_id, card_id=card_id))
+
+
+@app.route("/subjects/<int:subject_id>/quiz/<int:card_id>")
+def quiz_card(subject_id, card_id):
+    """Open a quiz card to write or edit it (everything autosaves)."""
+    subject = get_subject(subject_id)
+    card = get_quiz_card(subject_id, card_id)
+    if card["deleted_at"]:
+        return redirect(url_for("quiz_bin", subject_id=subject_id))
+    return render_template(
+        "quiz_card.html",
+        subject=subject,
+        card=card,
+        items=item_counts([card_id])[card_id],
+        tree=get_folder_tree(subject_id),
+        areas=QUIZ_AREAS,
+        card_types=CARD_TYPES,
+    )
+
+
+# The autosave address for quiz cards (quiz_card.js sends JSON here).
+@app.route("/subjects/<int:subject_id>/quiz/<int:card_id>/save", methods=["POST"])
+def save_quiz_card(subject_id, card_id):
+    """Save a quiz card, then update its items. Replies with JSON."""
+    get_subject(subject_id)
+    card = get_quiz_card(subject_id, card_id)
+    data = request.get_json(silent=True) or {}
+    new = dict(card)
+
+    for field in ("front", "back"):
+        if field in data:
+            new[field] = str(data[field])[:2_000_000]
+    if "area" in data:
+        if data["area"] not in QUIZ_AREAS:
+            return jsonify(saved=False, error="Unknown area."), 400
+        new["area"] = data["area"]
+    if "card_type" in data:
+        if data["card_type"] not in CARD_TYPES:
+            return jsonify(saved=False, error="Unknown card type."), 400
+        new["card_type"] = data["card_type"]
+    if "subtopic_id" in data:
+        subtopic_id = data["subtopic_id"]
+        connection = get_connection()
+        valid = isinstance(subtopic_id, int) and connection.execute(
+            "SELECT 1 FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
+            "WHERE subtopics.id = ? AND topics.subject_id = ?",
+            (subtopic_id, subject_id),
+        ).fetchone()
+        connection.close()
+        if not valid:
+            return jsonify(saved=False, error="Unknown folder."), 400
+        new["subtopic_id"] = subtopic_id
+
+    columns = ["subtopic_id", "area", "card_type", "front", "back"]
+    last_edited = card["last_edited_at"]
+    connection = get_connection()
+    if any(new[c] != card[c] for c in columns):
+        last_edited = now_for_saving()
+        connection.execute(
+            "UPDATE quiz_cards SET subtopic_id = ?, area = ?, card_type = ?, front = ?, back = ?, "
+            "last_edited_at = ? WHERE id = ?",
+            [new[c] for c in columns] + [last_edited, card_id],
+        )
+    # Add or remove items to match the card as it is now.
+    sync_items(connection, new)
+    connection.commit()
+    connection.close()
+
+    return jsonify(
+        saved=True,
+        saved_at=uk_time(now_for_saving()),
+        last_edited=uk_datetime(last_edited),
+        missing=card_missing(new),
+        # How many items it makes, e.g. "Makes 2 cards to review"
+        items=item_counts([card_id])[card_id],
+    )
+
+
+@app.route("/subjects/<int:subject_id>/quiz/<int:card_id>/images", methods=["POST"])
+def upload_quiz_image(subject_id, card_id):
+    """Save an image for a quiz card (the same way as for notes)."""
+    get_subject(subject_id)
+    get_quiz_card(subject_id, card_id)
+    return save_uploaded_image()
+
+
+# --- The Quiz Bin ---
+
+def binned_quiz_cards(subject_id):
+    """The quiz cards in this subject's Bin, most recently deleted first."""
+    connection = get_connection()
+    rows = connection.execute(
+        "SELECT quiz_cards.*, subtopics.name AS subtopic_name, topics.name AS topic_name "
+        "FROM quiz_cards JOIN subtopics ON quiz_cards.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND quiz_cards.deleted_at IS NOT NULL "
+        "ORDER BY quiz_cards.deleted_at DESC",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def delete_quiz_card_forever(connection, card):
+    """Delete one quiz card for good: images in it that nothing else uses,
+    then the card (its items go too, thanks to ON DELETE CASCADE)."""
+    for field in ("front", "back"):
+        remove_unused_images(connection, card[field], card_id=card["id"])
+    connection.execute("DELETE FROM quiz_cards WHERE id = ?", (card["id"],))
+
+
+@app.route("/subjects/<int:subject_id>/quiz/bin")
+def quiz_bin(subject_id):
+    """Show the quiz cards in this subject's Bin."""
+    subject = get_subject(subject_id)
+    return render_template("quiz_bin.html", subject=subject, cards=binned_quiz_cards(subject_id),
+                           bin=bin_status(subject_id), areas=QUIZ_AREAS)
+
+
+@app.route("/subjects/<int:subject_id>/quiz/<int:card_id>/delete", methods=["POST"])
+def delete_quiz_card(subject_id, card_id):
+    """Move a quiz card to the Bin."""
+    get_subject(subject_id)
+    card = get_quiz_card(subject_id, card_id)
+    connection = get_connection()
+    connection.execute("UPDATE quiz_cards SET deleted_at = ? WHERE id = ?", (now_for_saving(), card_id))
+    connection.commit()
+    connection.close()
+    return redirect(url_for("quiz", subject_id=subject_id, area=card["area"], binned=card_id))
+
+
+@app.route("/subjects/<int:subject_id>/quiz/<int:card_id>/restore", methods=["POST"])
+def restore_quiz_card(subject_id, card_id):
+    """Take a quiz card out of the Bin, then open it."""
+    get_subject(subject_id)
+    get_quiz_card(subject_id, card_id)
+    connection = get_connection()
+    connection.execute("UPDATE quiz_cards SET deleted_at = NULL WHERE id = ?", (card_id,))
+    connection.commit()
+    connection.close()
+    return redirect(url_for("quiz_card", subject_id=subject_id, card_id=card_id))
+
+
+@app.route("/subjects/<int:subject_id>/quiz/<int:card_id>/delete-forever", methods=["POST"])
+def delete_quiz_card_for_good(subject_id, card_id):
+    """Delete one quiz card from the Bin for good."""
+    get_subject(subject_id)
+    card = get_quiz_card(subject_id, card_id)
+    if not card["deleted_at"]:
+        abort(400)
+    connection = get_connection()
+    delete_quiz_card_forever(connection, card)
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "quiz")
+
+
+@app.route("/subjects/<int:subject_id>/quiz/bin/empty", methods=["POST"])
+def empty_quiz_bin(subject_id):
+    """Delete every QUIZ CARD in this subject's Bin for good."""
+    get_subject(subject_id)
+    connection = get_connection()
+    for card in binned_quiz_cards(subject_id):
+        delete_quiz_card_forever(connection, card)
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "quiz")
 
 
 # --- Start the app ---------------------------------------------------

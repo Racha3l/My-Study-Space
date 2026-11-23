@@ -84,6 +84,7 @@
                 "topics": ["topic_page", "subtopic_page"],
                 "notes": ["note_page", "notes_combined", "notes_bin"],
                 "error_log": ["error_entry", "error_types", "error_bin"],
+                "quiz": ["quiz_card", "quiz_bin"],
             } %}
             <a href="{{ url_for(endpoint, subject_id=subject['id']) }}"
                class="{{ 'active' if request.endpoint == endpoint

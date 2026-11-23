@@ -9,6 +9,8 @@
      error_form = which form the error belongs to: "rename" or "move"
      notes      = this subtopic's notes, most recently edited first
      entries    = this subtopic's error log entries, newest first
+     cards      = this subtopic's quiz cards, newest first
+     areas      = the Quiz's area names, e.g. {"flashcards": "Flashcards"}
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -133,6 +135,37 @@
     </ul>
     {% else %}
     <p class="muted small">No mistakes logged in this subtopic.</p>
+    {% endif %}
+</div>
+
+{# --- This subtopic's quiz cards --- #}
+<div class="card">
+    <div class="page-header card-header">
+        <h2>Quiz cards</h2>
+        {# "+ New card" makes a Basic flashcard in this subtopic #}
+        <form method="post" action="{{ url_for('new_quiz_card', subject_id=subject['id']) }}">
+            <input type="hidden" name="subtopic_id" value="{{ subtopic['id'] }}">
+            <input type="hidden" name="area" value="flashcards">
+            <input type="hidden" name="card_type" value="basic">
+            <button type="submit" class="button button-secondary">+ New card</button>
+        </form>
+    </div>
+    {% if cards %}
+    <ul class="item-list">
+        {% for c in cards %}
+        <li>
+            <a href="{{ url_for('quiz_card', subject_id=subject['id'], card_id=c['id']) }}">
+                {{ (c["front"] | plain_text | truncate(90, end="…")) or "(Empty card)" }}
+            </a>
+            <span class="item-meta">
+                <span class="chip">{{ areas.get(c["area"], c["area"]) }}</span>
+                {% if card_missing(c) %}<span class="incomplete">⚠ Incomplete</span>{% endif %}
+            </span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted small">No quiz cards in this subtopic.</p>
     {% endif %}
 </div>
 

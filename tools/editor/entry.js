@@ -34,6 +34,10 @@ export { Placeholder } from "@tiptap/extensions";
 // blocks. Our columns block (static/js/columns_extension.js) uses them.
 export { Node, mergeAttributes } from "@tiptap/core";
 
+// Mark: the building block for marking a piece of TEXT (the way bold or a
+// highlight does). Our cloze blanks (static/js/cloze_extension.js) use it.
+export { Mark } from "@tiptap/core";
+
 // Details: Notion-style toggles (click the arrow to show/hide the content).
 // A toggle is made of three parts: the whole toggle (Details), the line you
 // always see (DetailsSummary), and the part that hides (DetailsContent).

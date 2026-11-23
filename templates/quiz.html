@@ -1,0 +1,154 @@
+{# ------------------------------------------------------------------
+   quiz.html: the Quiz tab. Cards in one AREA at a time (Flashcards or
+   Blurting), newest first, with filters and a search box.
+   app.py sends this template:
+     subject     = the subject you're in
+     area        = the area being shown: "flashcards" or "blurting"
+     areas       = {"flashcards": "Flashcards", "blurting": "Blurting"}
+     area_counts = how many cards each area has, e.g. {"flashcards": 12}
+     card_types  = {"basic": "Basic", "reversed": "...", "cloze": "Cloze"}
+     cards       = the cards to show (with topic_name, subtopic_name)
+     items       = how many items each card makes: { card id: number }
+     tree        = topics with their subtopics (for the dropdowns)
+     filters     = the filters chosen: folder, type, q (the search)
+     binned_card = a card just moved to the Bin (or nothing)
+     bin         = what's in the Bin (for the badge and reminder)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Quiz</h1>
+        <p class="muted small">Flashcards for spaced repetition. Blurting cards are kept separate, for when you're at your whiteboard.</p>
+    </div>
+    {# The Quiz Bin, with a red badge when it has cards in it #}
+    <a class="button button-secondary" href="{{ url_for('quiz_bin', subject_id=subject['id']) }}">
+        🗑 Bin
+        {% if bin.quiz %}<span class="notification-badge" aria-label="{{ bin.quiz }} in the Bin">{{ bin.quiz }}</span>{% endif %}
+    </a>
+</div>
+
+{# --- The two areas, as tabs, each with its number of cards --- #}
+<nav class="tabs" aria-label="Quiz areas">
+    {% for value, label in areas.items() %}
+    <a href="{{ url_for('quiz', subject_id=subject['id'], area=value) }}" class="{{ 'active' if area == value }}">
+        {{ "🃏" if value == "flashcards" else "🧑‍🏫" }} {{ label }} <span class="count">{{ area_counts.get(value, 0) }}</span>
+    </a>
+    {% endfor %}
+</nav>
+
+{# --- Messages --- #}
+{% include "bin_reminder.html" %}
+{% if binned_card %}
+<div class="notice">
+    <span>"{{ binned_card["front"] | plain_text | truncate(60, end="…") or "Card" }}" was moved to the Bin.</span>
+    <form method="post" action="{{ url_for('restore_quiz_card', subject_id=subject['id'], card_id=binned_card['id']) }}">
+        <button type="submit" class="button button-secondary button-small">Undo</button>
+    </form>
+</div>
+{% endif %}
+
+{# --- New card: choose where it goes and what kind it is --- #}
+{% set has_subtopics = namespace(value=false) %}
+<form method="post" action="{{ url_for('new_quiz_card', subject_id=subject['id']) }}" class="card inline-form">
+    {# The area comes from the tab you're on #}
+    <input type="hidden" name="area" value="{{ area }}">
+    {# "New flashcard in" or "New blurting card in" #}
+    <label for="new-card-subtopic">{{ "New flashcard in" if area == "flashcards" else "New blurting card in" }}</label>
+    <div class="inline-form-row">
+        <select id="new-card-subtopic" name="subtopic_id" required>
+            {% for item in tree if item.subtopics %}
+            <optgroup label="{{ item.topic['name'] }}">
+                {% for sub in item.subtopics %}
+                {% set has_subtopics.value = true %}
+                <option value="{{ sub.id }}">{{ sub.name }}</option>
+                {% endfor %}
+            </optgroup>
+            {% endfor %}
+        </select>
+        <select name="card_type" class="compact-select" aria-label="Card type">
+            {% for value, label in card_types.items() %}
+            <option value="{{ value }}">{{ label }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="button">+ New card</button>
+    </div>
+    {% if not has_subtopics.value %}
+    <p class="muted small">Cards go inside subtopics, and there aren't any yet.
+        <a href="{{ url_for('topics', subject_id=subject['id']) }}">Add topics and subtopics</a>.</p>
+    {% endif %}
+</form>
+
+{# --- Filters and search (a GET form: the choices go in the address) --- #}
+<form method="get" class="filter-bar" id="quiz-filters">
+    {# Keep the area when filtering #}
+    <input type="hidden" name="area" value="{{ area }}">
+    <select name="folder" class="compact-select" aria-label="Topic or subtopic">
+        <option value="">All topics</option>
+        {% for item in tree %}
+        <option value="topic-{{ item.topic['id'] }}" {{ "selected" if filters.folder == "topic-" ~ item.topic["id"] }}>{{ item.topic["name"] }}</option>
+        {% for sub in item.subtopics %}
+        <option value="subtopic-{{ sub.id }}" {{ "selected" if filters.folder == "subtopic-" ~ sub.id }}>&nbsp;&nbsp;&nbsp;{{ sub.name }}</option>
+        {% endfor %}
+        {% endfor %}
+    </select>
+    <select name="type" class="compact-select" aria-label="Card type">
+        <option value="">All card types</option>
+        {% for value, label in card_types.items() %}
+        <option value="{{ value }}" {{ "selected" if filters.type == value }}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    {# type="search" is a text box with a little clear (x) button #}
+    <input type="search" name="q" value="{{ filters.q }}" placeholder="Search cards…" class="search-box" aria-label="Search cards">
+    <button type="submit" class="button button-secondary button-small">Search</button>
+    {% if filters.folder or filters.type or filters.q %}
+    <a href="{{ url_for('quiz', subject_id=subject['id'], area=area) }}" class="small">Clear</a>
+    {% endif %}
+</form>
+
+{# --- The cards --- #}
+{% if cards %}
+<ul class="card item-list entry-list">
+    {% for c in cards %}
+    {% set missing = card_missing(c) %}
+    <li>
+        <div class="entry-main">
+            {# The front as plain text. Cloze blanks show their words for now. #}
+            <a href="{{ url_for('quiz_card', subject_id=subject['id'], card_id=c['id']) }}">
+                {{ (c["front"] | plain_text | truncate(120, end="…")) or "(Empty card)" }}
+            </a>
+            <div class="entry-meta muted small">
+                {{ c["topic_name"] }} &rsaquo; {{ c["subtopic_name"] }}
+                <span class="chip">{{ card_types[c["card_type"]] }}</span>
+                · Edited {{ c["last_edited_at"] | uk_date }}
+            </div>
+        </div>
+        <span class="entry-status">
+            {% if missing %}
+            <span class="incomplete" title="Still needs: {{ missing | join(', ') }}">⚠ Incomplete</span>
+            {% else %}
+            {# e.g. "2 cards" for a reversed card #}
+            <span class="muted small">{{ items[c["id"]] }} card{{ "" if items[c["id"]] == 1 else "s" }} to review</span>
+            {% endif %}
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% elif filters.folder or filters.type or filters.q %}
+<p class="empty">No cards match. <a href="{{ url_for('quiz', subject_id=subject['id'], area=area) }}">Clear the filters</a></p>
+{% elif area == "blurting" %}
+<p class="empty">No blurting cards yet. When you miss something while blurting on your whiteboard, make a card for it here.</p>
+{% else %}
+<p class="empty">No flashcards yet. Make your first one above.</p>
+{% endif %}
+
+{# Send the filter form as soon as a dropdown changes (the search box
+   waits for Enter or the Search button) #}
+<script>
+  document.getElementById("quiz-filters").addEventListener("change", function (event) {
+    if (event.target.tagName === "SELECT") event.currentTarget.submit();
+  });
+</script>
+{% endblock %}

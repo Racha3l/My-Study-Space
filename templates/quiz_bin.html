@@ -1,0 +1,64 @@
+{# ------------------------------------------------------------------
+   quiz_bin.html: the quiz cards in this subject's Bin.
+   Each can be restored or deleted for good.
+   app.py sends this template:
+     subject = the subject you're in
+     cards   = the cards in the Bin, most recently deleted first
+               (each with topic_name and subtopic_name)
+     bin     = what's in the Bin: notes, errors, quiz, count (total)...
+     areas   = {"flashcards": "Flashcards", "blurting": "Blurting"}
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('quiz', subject_id=subject['id']) }}">Quiz</a> &rsaquo; Quiz Bin</p>
+
+<div class="page-header">
+    <div>
+        <h1>🗑 Quiz Bin</h1>
+        <p class="muted small">
+            {{ bin.quiz }} card{{ "" if bin.quiz == 1 else "s" }}
+            · Cards stay here until you restore them or empty the Bin.
+            <a href="{{ url_for('bin_all', subject_id=subject['id']) }}">See everything in the Bin</a>
+        </p>
+    </div>
+    {% if cards %}
+    <form method="post" action="{{ url_for('empty_quiz_bin', subject_id=subject['id']) }}"
+          data-confirm="Delete all {{ bin.quiz }} quiz cards in the Bin for good? This can't be undone.">
+        <input type="hidden" name="back" value="quiz">
+        <button type="submit" class="button button-danger">Empty Quiz Bin</button>
+    </form>
+    {% endif %}
+</div>
+
+{% if cards %}
+<ul class="card item-list note-list">
+    {% for c in cards %}
+    <li>
+        <span>
+            <span aria-hidden="true">🃏</span>
+            <strong>{{ (c["front"] | plain_text | truncate(100, end="…")) or "(Empty card)" }}</strong>
+            <span class="chip">{{ areas.get(c["area"], c["area"]) }}</span>
+            <span class="muted small note-path">
+                Was in {{ c["topic_name"] }} &rsaquo; {{ c["subtopic_name"] }}
+                · Deleted {{ c["deleted_at"] | uk_datetime }}
+            </span>
+        </span>
+        <span class="header-actions">
+            <form method="post" action="{{ url_for('restore_quiz_card', subject_id=subject['id'], card_id=c['id']) }}">
+                <button type="submit" class="button button-secondary button-small">Restore</button>
+            </form>
+            <form method="post" action="{{ url_for('delete_quiz_card_for_good', subject_id=subject['id'], card_id=c['id']) }}"
+                  data-confirm="Delete this quiz card for good? This can't be undone.">
+                <input type="hidden" name="back" value="quiz">
+                <button type="submit" class="button button-danger button-small">Delete forever</button>
+            </form>
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">The Quiz Bin is empty.</p>
+{% endif %}
+{% endblock %}

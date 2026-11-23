@@ -255,6 +255,65 @@ def create_table():
     #   gap_days     how many days until the next retest, after this one.
     #                The Progress tracker will use this table for accuracy.
 
+    # --- quiz_cards: what you write for the Quiz (like an Anki "note") ---
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS quiz_cards (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            subtopic_id    INTEGER NOT NULL REFERENCES subtopics(id),
+            area           TEXT NOT NULL DEFAULT 'flashcards'
+                           CHECK (area IN ('flashcards', 'blurting', 'meta')),
+            card_type      TEXT NOT NULL DEFAULT 'basic'
+                           CHECK (card_type IN ('basic', 'reversed', 'cloze')),
+            front          TEXT NOT NULL DEFAULT '',
+            back           TEXT NOT NULL DEFAULT '',
+            created_at     TEXT NOT NULL,
+            last_edited_at TEXT NOT NULL,
+            deleted_at     TEXT
+        )
+        """
+    )
+    # What the parts mean:
+    #   subtopic_id   every card is in a subtopic (your subtopics are the "decks")
+    #   area          which part of the Quiz it's in, reviewed separately:
+    #                 'flashcards' (anywhere), 'blurting' (at the whiteboard),
+    #                 'meta' (meta-question cues, added in a later step)
+    #   card_type     'basic'    = front -> back
+    #                 'reversed' = front -> back AND back -> front
+    #                 'cloze'    = fill in the blanks (blanks are marked in
+    #                              "front"; "back" is optional extra info)
+    #   front, back   editor HTML, like notes
+    #   deleted_at    for the Bin. Empty = not in the Bin.
+
+    # --- quiz_items: the individual things you get quizzed on ---
+    # One quiz_card can make several items: a reversed card makes 2
+    # (front->back and back->front); a cloze card makes one per blank number.
+    # Each item gets its OWN review schedule (from Quiz 2), because you might
+    # know one direction or blank better than another.
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS quiz_items (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            card_id          INTEGER NOT NULL REFERENCES quiz_cards(id) ON DELETE CASCADE,
+            variant          TEXT NOT NULL,
+            created_at       TEXT NOT NULL,
+            fsrs_card        TEXT,
+            due_at           TEXT,
+            last_reviewed_at TEXT,
+            UNIQUE (card_id, variant)
+        )
+        """
+    )
+    # What the parts mean:
+    #   card_id ... ON DELETE CASCADE
+    #       which quiz card it comes from. If that card is deleted for good,
+    #       its items go too, automatically.
+    #   variant   which item it is: 'forward', 'reverse', or 'c1', 'c2'...
+    #             for cloze blank 1, blank 2...
+    #   UNIQUE (card_id, variant)  a card can't have the same item twice
+    #   fsrs_card, due_at, last_reviewed_at
+    #       the review schedule, filled in from Quiz 2 (like the error log)
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

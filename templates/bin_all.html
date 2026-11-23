@@ -1,6 +1,6 @@
 {# ------------------------------------------------------------------
    bin_all.html: the OVERALL Bin. Everything deleted in this subject,
-   newest first, labelled by section (Notes / Error log).
+   newest first, labelled by section (Notes / Error log / Quiz).
    app.py sends this template:
      subject = the subject you're in
      items   = the deleted items, all in the same shape:
@@ -14,7 +14,7 @@
 
 {% block content %}
 {# The name shown for each section #}
-{% set section_names = {"notes": "Notes", "errors": "Error log"} %}
+{% set section_names = {"notes": "Notes", "errors": "Error log", "quiz": "Quiz"} %}
 
 <div class="page-header">
     <div>
@@ -25,7 +25,7 @@
     </div>
     {% if bin.count %}
     <form method="post" action="{{ url_for('empty_all_bins', subject_id=subject['id']) }}"
-          data-confirm="Delete all {{ bin.count }} items in the Bin for good (notes AND error log entries)? This can't be undone.">
+          data-confirm="Delete all {{ bin.count }} items in the Bin for good (notes, error log entries AND quiz cards)? This can't be undone.">
         <button type="submit" class="button button-danger">Empty whole Bin</button>
     </form>
     {% endif %}
@@ -36,6 +36,7 @@
     <a href="{{ url_for('bin_all', subject_id=subject['id']) }}" class="{{ 'active' if not section }}">All <span class="count">{{ bin.count }}</span></a>
     <a href="{{ url_for('bin_all', subject_id=subject['id'], section='notes') }}" class="{{ 'active' if section == 'notes' }}">📝 Notes <span class="count">{{ bin.notes }}</span></a>
     <a href="{{ url_for('bin_all', subject_id=subject['id'], section='errors') }}" class="{{ 'active' if section == 'errors' }}">❌ Error log <span class="count">{{ bin.errors }}</span></a>
+    <a href="{{ url_for('bin_all', subject_id=subject['id'], section='quiz') }}" class="{{ 'active' if section == 'quiz' }}">🃏 Quiz <span class="count">{{ bin.quiz }}</span></a>
 </nav>
 
 {% if items %}
