@@ -6,7 +6,8 @@
 //   3. AUTOSAVES: after you stop typing for 1 second, it sends the note
 //      to the server in the background, without reloading the page.
 //   4. (Notes 2) the Insert menu: toggles, columns, maths and images,
-//      plus the extra buttons for columns and images, and the maths box.
+//      plus the extra buttons for columns and images. The maths box and
+//      image uploading live in editor_tools.js (shared with the error log).
 // ------------------------------------------------------------------
 
 // Everything is wrapped in (function () { ... })(); so our variable names
@@ -28,9 +29,9 @@
   // --- 1. Create the editor ------------------------------------------
   const editor = new TipTap.Editor({
     element: document.getElementById("editor"),   // where the editor goes
-    // From editor_setup.js. openMathBox (further down) runs when you
-    // click a formula, so you can edit it.
-    extensions: noteEditorExtensions(false, openMathBox),
+    // From editor_setup.js. Clicking a formula opens the maths box
+    // (from editor_tools.js) so you can edit it.
+    extensions: noteEditorExtensions(false, (kind, node, pos) => EditorTools.openMathBox(editor, kind, node, pos)),
     content: noteData.content,                     // the saved note (HTML)
     // editorProps: extra behaviour for the editing area itself.
     editorProps: {
@@ -53,7 +54,7 @@
       // Pasting: if what you pasted includes images (e.g. a screenshot),
       // upload them instead. "return true" means "we've handled it".
       handlePaste: function (view, event) {
-        const images = imagesIn(event.clipboardData);
+        const images = EditorTools.imagesIn(event.clipboardData);
         if (images.length === 0) return false;   // not images: paste normally
         images.forEach((file) => uploadImage(file, null));
         return true;
@@ -61,7 +62,7 @@
       // Dragging a picture file onto the note: upload it where it was dropped.
       // "moved" is true when you're dragging something already IN the note.
       handleDrop: function (view, event, slice, moved) {
-        const images = imagesIn(event.dataTransfer);
+        const images = EditorTools.imagesIn(event.dataTransfer);
         if (moved || images.length === 0) return false;
         event.preventDefault();
         // posAtCoords turns the mouse position into a place in the note.
@@ -300,9 +301,9 @@
         editor.commands.setTextSelection(row.pos + 3);
       }
     } else if (choice === "mathInline") {
-      openMathBox("inline");
+      EditorTools.openMathBox(editor, "inline");
     } else if (choice === "mathBlock") {
-      openMathBox("block");
+      EditorTools.openMathBox(editor, "block");
     } else if (choice === "image") {
       // Click the hidden "choose a file" box for you.
       imagePicker.click();
@@ -353,40 +354,17 @@
     imagePicker.value = "";   // reset, so the same file can be chosen again
   });
 
-  // From pasted or dropped data, keep only the image files.
-  // Array.from turns the browser's file list into a normal list.
-  function imagesIn(data) {
-    if (!data || !data.files) return [];
-    return Array.from(data.files).filter((file) => file.type.startsWith("image/"));
-  }
-
-  // Send an image to the server, then put it in the note.
+  // Upload an image into this note. The real work is done by
+  // EditorTools.uploadImage (in editor_tools.js, shared with the error log).
   // position: where to put it (a place in the note), or null for "at the cursor".
-  async function uploadImage(file, position) {
-    const maxBytes = 10 * 1024 * 1024;   // 10 MB, the same limit as settings.py
-    if (file.size > maxBytes) {
-      setStatus("That image is too big (the limit is 10 MB).", true);
-      return;
-    }
-    setStatus("Uploading image…");
-    // FormData packages a file the same way a normal HTML form would.
-    const form = new FormData();
-    form.append("image", file);
-    try {
-      const response = await fetch(noteData.image_upload_url, { method: "POST", body: form });
-      const reply = await response.json();
-      if (!response.ok || !reply.saved) throw new Error(reply.error || "Upload failed");
-      // The image block, pointing at the address the server gave back.
-      const imageBlock = { type: "image", attrs: { src: reply.url, size: "medium" } };
-      if (position === null) {
-        editor.chain().focus().insertContent(imageBlock).run();
-      } else {
-        editor.chain().focus().insertContentAt(position, imageBlock).run();
-      }
-      // Inserting changes the note, so the normal autosave takes it from here.
-    } catch (error) {
-      setStatus("Couldn't add the image: " + error.message, true);
-    }
+  function uploadImage(file, position) {
+    return EditorTools.uploadImage({
+      editor: editor,
+      url: noteData.image_upload_url,
+      file: file,
+      position: position,
+      setStatus: setStatus,
+    });
   }
 
 
@@ -437,100 +415,8 @@
   }
 
 
-  // --- The maths box -----------------------------------------------------
-  const mathBox = document.getElementById("math-dialog");
-  const mathInput = document.getElementById("math-input");
-  const mathPreview = document.getElementById("math-preview");
-  const mathSave = document.getElementById("math-save");
-  const mathDelete = document.getElementById("math-delete");
-
-  // What the box is being used for right now:
-  //   kind: "inline" or "block"; editingPos: where the formula being edited
-  //   is in the note, or null if we're inserting a new one.
-  let mathKind = "inline";
-  let editingPos = null;
-
-  // Open the box. For a new formula, only "kind" is given. When you click
-  // an existing formula, editor_setup.js also passes its node and position.
-  // (Declared with "function", so it can be used above, before this line.)
-  function openMathBox(kind, node, pos) {
-    mathKind = kind;
-    editingPos = node ? pos : null;
-    mathInput.value = node ? node.attrs.latex : "";
-    document.getElementById("math-dialog-title").textContent =
-      (node ? "Edit " : "Insert ") + (kind === "inline" ? "maths (in a line)" : "maths (own line)");
-    mathSave.textContent = node ? "Save" : "Insert";
-    mathDelete.hidden = !node;          // only show Delete when editing
-    updateMathPreview();
-    mathBox.showModal();                // open as a pop-up; the page behind is greyed out
-    mathInput.focus();
-  }
-
-  // Draw the formula in the preview area as you type, using KaTeX.
-  function updateMathPreview() {
-    if (mathInput.value.trim() === "") {
-      mathPreview.textContent = "Type a formula above, or use the buttons.";
-      return;
-    }
-    TipTap.katex.render(mathInput.value, mathPreview, {
-      throwOnError: false,               // show mistakes in red instead of failing
-      displayMode: mathKind === "block", // bigger and centred for "own line"
-    });
-  }
-  mathInput.addEventListener("input", updateMathPreview);
-
-  // Symbol buttons: add their LaTeX where the cursor is in the formula box.
-  mathBox.querySelector(".symbol-buttons").addEventListener("click", function (event) {
-    const button = event.target.closest("button[data-latex]");
-    if (!button) return;
-    // selectionStart/End: where the cursor (or selected text) is in the box.
-    const start = mathInput.selectionStart;
-    const end = mathInput.selectionEnd;
-    const text = mathInput.value;
-    let symbol = button.dataset.latex;
-    // A command ending in letters (e.g. \pi or \times) needs a space after
-    // it, or the next letter you type joins on: "\pir" isn't a command,
-    // but "\pi r" is pi times r. The pattern /\\[a-zA-Z]+$/ means
-    // "a backslash then letters, at the very end".
-    if (/\\[a-zA-Z]+$/.test(symbol)) {
-      symbol += " ";
-    }
-    mathInput.value = text.slice(0, start) + symbol + text.slice(end);
-    const after = start + symbol.length;
-    mathInput.focus();
-    mathInput.setSelectionRange(after, after);   // put the cursor after it
-    updateMathPreview();
-  });
-
-  // Insert or Save.
-  function saveMath() {
-    const latex = mathInput.value.trim();
-    if (latex === "") return;
-    // The command names depend on the kind, e.g. insertInlineMath / updateBlockMath.
-    const kindName = mathKind === "inline" ? "InlineMath" : "BlockMath";
-    if (editingPos === null) {
-      editor.chain().focus()["insert" + kindName]({ latex: latex }).run();
-    } else {
-      editor.chain().focus()["update" + kindName]({ latex: latex, pos: editingPos }).run();
-    }
-    mathBox.close();
-  }
-  mathSave.addEventListener("click", saveMath);
-  // Pressing Enter in the formula box also saves.
-  mathInput.addEventListener("keydown", function (event) {
-    if (event.key === "Enter") {
-      event.preventDefault();
-      saveMath();
-    }
-  });
-
-  mathDelete.addEventListener("click", function () {
-    const kindName = mathKind === "inline" ? "InlineMath" : "BlockMath";
-    editor.chain().focus()["delete" + kindName]({ pos: editingPos }).run();
-    mathBox.close();
-  });
-
-  document.getElementById("math-cancel").addEventListener("click", () => mathBox.close());
+  // (The maths box used to be here. It's now in editor_tools.js, so the
+  //  error log's editors can use it too.)
 
   // Make the toolbar match where the cursor is: buttons for things that
   // are switched on (e.g. bold) look pressed, and the dropdowns show the

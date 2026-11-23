@@ -29,8 +29,10 @@ const NoteImage = TipTap.Image.extend({
 // "function" creates a named set of instructions, like "def" in Python.
 //   readOnly    - true on the one-page view, false in the editor
 //   onMathClick - (editor only) what to do when a formula is clicked:
-//                 note_editor.js opens the maths box so you can edit it
-function noteEditorExtensions(readOnly, onMathClick) {
+//                 the page opens the maths box so you can edit it
+//   emptyHint   - (optional) the grey hint shown while the editor is empty.
+//                 If it's not given, it's "Start writing your notes…".
+function noteEditorExtensions(readOnly, onMathClick, emptyHint) {
   // TipTap is the library loaded from static/vendor/tiptap/tiptap.js.
   // TipTap.StarterKit, TipTap.Color etc. are the features it contains.
   const extensions = [
@@ -88,7 +90,8 @@ function noteEditorExtensions(readOnly, onMathClick) {
       showOnlyCurrent: true,
       placeholder: ({ editor, node }) => {
         if (node.type.name === "detailsSummary") return "Toggle heading";
-        return editor.isEmpty ? "Start writing your notes…" : "";
+        // "||" means "or": use emptyHint if it was given, otherwise the default.
+        return editor.isEmpty ? (emptyHint || "Start writing your notes…") : "";
       },
     }));
   }

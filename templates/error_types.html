@@ -1,0 +1,60 @@
+{# ------------------------------------------------------------------
+   error_types.html: add, rename and delete error types.
+   The same list is used by every subject.
+   app.py sends this template:
+     subject     = the subject you're in (for the header and links)
+     error_types = every error type, each with "uses" (how many entries use it)
+     error       = a message if something went wrong (or nothing)
+     error_for   = which form the message belongs to: "add" or a type's id
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('error_log', subject_id=subject['id']) }}">Error log</a> &rsaquo; Error types</p>
+<h1>Error types</h1>
+<p class="muted small">The kinds of mistake you can choose for an entry. They're shared by all your subjects.</p>
+
+{# --- Add a new type --- #}
+<form method="post" class="card inline-form">
+    <input type="hidden" name="action" value="add">
+    <label for="new-type">New error type</label>
+    <div class="inline-form-row">
+        <input type="text" id="new-type" name="name" maxlength="60" placeholder="e.g. Misread the question" required>
+        <button type="submit" class="button">Add</button>
+    </div>
+    {% if error and error_for == "add" %}<p class="error">{{ error }}</p>{% endif %}
+</form>
+
+{# --- Each existing type: rename it, or delete it --- #}
+{% if error_types %}
+<ul class="card item-list type-list">
+    {% for t in error_types %}
+    <li>
+        {# Rename: the box starts with the current name, ready to edit #}
+        <form method="post" class="inline-form-row type-rename">
+            <input type="hidden" name="action" value="rename">
+            <input type="hidden" name="type_id" value="{{ t['id'] }}">
+            <input type="text" name="name" value="{{ t['name'] }}" maxlength="60" aria-label="Name of {{ t['name'] }}" required>
+            <button type="submit" class="button button-secondary button-small">Rename</button>
+        </form>
+        <span class="header-actions">
+            {# How many entries use it, e.g. "Used by 3 entries" #}
+            <span class="muted small">Used by {{ t["uses"] }} entr{{ "y" if t["uses"] == 1 else "ies" }}</span>
+            {# Deleting asks first (confirm.js). If it's in use, it says the
+               entries will be kept, just without a type. #}
+            <form method="post"
+                  data-confirm="Delete the error type &quot;{{ t['name'] }}&quot;?{% if t['uses'] %} The {{ t['uses'] }} entr{{ 'y' if t['uses'] == 1 else 'ies' }} using it will be kept, just with no error type.{% endif %}">
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="type_id" value="{{ t['id'] }}">
+                <button type="submit" class="button button-danger button-small">Delete</button>
+            </form>
+        </span>
+        {% if error and error_for == t["id"] %}<p class="error type-error">{{ error }}</p>{% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">No error types. Add one above.</p>
+{% endif %}
+{% endblock %}

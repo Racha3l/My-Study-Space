@@ -10,9 +10,11 @@
 # datetime and timezone are used to work out "7 days from now".
 from datetime import datetime, timedelta, timezone
 
+# html turns codes like &amp; back into normal characters.
 # os.path helps build file paths; re finds patterns in text (used to find
 # image addresses inside a note); uuid makes long random names, which we
 # use to name uploaded files so two files can never have the same name.
+import html
 import os
 import re
 import uuid
@@ -464,6 +466,12 @@ def subtopic_page(subject_id, subtopic_id):
     all_topics = connection.execute(
         "SELECT * FROM topics WHERE subject_id = ? ORDER BY name", (subject_id,)
     ).fetchall()
+    # This subtopic's error log entries, newest first.
+    subtopic_entries = connection.execute(
+        "SELECT * FROM error_entries WHERE subtopic_id = ? AND deleted_at IS NULL "
+        "ORDER BY created_at DESC, id DESC",
+        (subtopic_id,),
+    ).fetchall()
     # This subtopic's notes, most recently edited first.
     subtopic_notes = connection.execute(
         "SELECT * FROM notes WHERE subtopic_id = ? AND deleted_at IS NULL "
@@ -478,6 +486,7 @@ def subtopic_page(subject_id, subtopic_id):
         subtopic=subtopic,
         topics=all_topics,
         notes=subtopic_notes,
+        entries=subtopic_entries,
         error=error,
         error_form=error_form,
     )
@@ -801,9 +810,15 @@ def upload_note_image(subject_id, note_id):
     """Save an image for a note, and reply with the address to show it from."""
     get_subject(subject_id)
     get_note(subject_id, note_id)
+    return save_uploaded_image()
 
+
+def save_uploaded_image():
+    """Check and save the image sent with this request, and reply (as JSON)
+    with the address to show it from. Used for images in notes AND in error
+    log entries, so both work exactly the same way."""
     # request.files holds files sent with the request. "image" is the name
-    # note_editor.js gives the file.
+    # editor_tools.js gives the file.
     image = request.files.get("image")
     if image is None or not image.filename:
         return jsonify(saved=False, error="No image was sent."), 400
@@ -1014,11 +1029,15 @@ def delete_forever(connection, note):
     #    in the note's HTML, e.g. "/uploads/note-images/3f9c...a1.png", and
     #    keeps the part in brackets: "note-images/3f9c...a1.png".
     for image in set(re.findall(r"/uploads/(note-images/[0-9a-f]+\.\w+)", note["content"] or "")):
-        # Only delete it if no OTHER note (including ones in the Bin) uses it.
-        # (A note copied from another could share an image.)
+        # Only delete it if no OTHER note (including ones in the Bin), and
+        # no error log entry, uses it.
+        # Error log entries can use images too, so check their three
+        # editor fields as well.
         used_elsewhere = connection.execute(
-            "SELECT 1 FROM notes WHERE id != ? AND content LIKE ?",
-            (note["id"], f"%{image}%"),
+            "SELECT 1 FROM notes WHERE id != ? AND content LIKE ? "
+            "UNION SELECT 1 FROM error_entries "
+            "WHERE question LIKE ? OR mark_scheme LIKE ? OR model_answer LIKE ?",
+            (note["id"], f"%{image}%", f"%{image}%", f"%{image}%", f"%{image}%"),
         ).fetchone()
         if not used_elsewhere:
             remove_upload(image)
@@ -1111,17 +1130,331 @@ def notes_combined(subject_id, subtopic_id):
     )
 
 
-# The function is called error_log, not errors, so its name says
-# clearly what it is. Its web address still ends in /errors.
+# --- Error log ---------------------------------------------------------------
+# Exam and practice questions you got wrong. Each entry is in a subtopic
+# (like notes) and has: category, error type, source, marks, the question,
+# the mark scheme answer, your model answer, why you got it wrong, and a
+# trigger. Retesting (with FSRS) comes in Error log 3.
+
+# The two categories, and how to show them.
+ERROR_CATEGORIES = {"exam": "Exam question", "practice": "Practice question"}
+
+
+def get_entry(subject_id, entry_id):
+    """Find an error log entry (plus its subtopic, topic and error type
+    names), but only if it's in this subject. Otherwise "404 Not Found".
+
+    LEFT JOIN for the error type, because an entry might not have one.
+    """
+    connection = get_connection()
+    entry = connection.execute(
+        "SELECT error_entries.*, subtopics.name AS subtopic_name, "
+        "       topics.id AS topic_id, topics.name AS topic_name, "
+        "       error_types.name AS type_name "
+        "FROM error_entries "
+        "JOIN subtopics ON error_entries.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "LEFT JOIN error_types ON error_entries.error_type_id = error_types.id "
+        "WHERE error_entries.id = ? AND topics.subject_id = ?",
+        (entry_id, subject_id),
+    ).fetchone()
+    connection.close()
+    if entry is None:
+        abort(404)
+    return entry
+
+
+def plain_text(content):
+    """Turn editor HTML into plain text, e.g. "<p>Explain <b>why</b></p>"
+    becomes "Explain why". Used for previews in lists.
+
+    re.sub(r"<[^>]+>", " ", ...) swaps every tag (anything between < and >)
+    for a space. html.unescape turns codes like &amp; back into &.
+    " ".join(text.split()) squashes runs of spaces into single spaces.
+    """
+    text = html.unescape(re.sub(r"<[^>]+>", " ", content or ""))
+    return " ".join(text.split())
+
+
+def has_content(content):
+    """True if an editor field has something in it: text, an image or a formula."""
+    return bool(plain_text(content)) or "<img" in (content or "") or "data-latex" in (content or "")
+
+
+def missing_parts(entry):
+    """The required parts an entry still needs, e.g. ["model answer", "trigger"].
+    An empty list means the entry is complete (and can be retested later)."""
+    missing = []
+    if not has_content(entry["question"]):
+        missing.append("question")
+    if not has_content(entry["mark_scheme"]):
+        missing.append("mark scheme answer")
+    if not has_content(entry["model_answer"]):
+        missing.append("model answer")
+    if not entry["trigger_note"].strip():
+        missing.append("trigger")
+    return missing
+
+
+def all_error_types():
+    """Every error type, in alphabetical order, with how many entries use it."""
+    connection = get_connection()
+    types = connection.execute(
+        "SELECT error_types.*, COUNT(error_entries.id) AS uses "
+        "FROM error_types "
+        "LEFT JOIN error_entries ON error_entries.error_type_id = error_types.id "
+        "     AND error_entries.deleted_at IS NULL "
+        "GROUP BY error_types.id ORDER BY error_types.name"
+    ).fetchall()
+    connection.close()
+    return types
+
+
+# Make these usable in templates, e.g. {{ entry["question"] | plain_text }}
+app.add_template_filter(plain_text)
+app.add_template_global(missing_parts)
+
+
+# The Error log tab. Filters come from the query string, e.g.
+#   ?folder=topic-3   or   ?folder=subtopic-7   (which topic/subtopic)
+#   ?type=2           (error type 2)   or   ?type=none   (no type)
+#   ?category=exam    (exam or practice)
+# The GET form at the top of the page builds these for you.
 @app.route("/subjects/<int:subject_id>/errors")
 def error_log(subject_id):
-    """Error log: will store exam and practice questions you got wrong."""
+    """Show the error log entries, with filters."""
+    subject = get_subject(subject_id)
+
+    sql = (
+        "SELECT error_entries.*, subtopics.name AS subtopic_name, topics.name AS topic_name, "
+        "       error_types.name AS type_name "
+        "FROM error_entries "
+        "JOIN subtopics ON error_entries.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "LEFT JOIN error_types ON error_entries.error_type_id = error_types.id "
+        "WHERE topics.subject_id = ? AND error_entries.deleted_at IS NULL "
+    )
+    values = [subject_id]
+
+    # The folder filter: "topic-3" or "subtopic-7". partition("-") splits at
+    # the first dash: "topic-3" becomes "topic", "-", "3". The _ means
+    # "we don't need this part" (the dash itself).
+    folder = request.args.get("folder", "")
+    kind, _, number = folder.partition("-")
+    if kind == "topic" and number.isdigit():
+        sql += "AND topics.id = ? "
+        values.append(int(number))
+    elif kind == "subtopic" and number.isdigit():
+        sql += "AND subtopics.id = ? "
+        values.append(int(number))
+
+    # The error type filter.
+    type_filter = request.args.get("type", "")
+    if type_filter == "none":
+        sql += "AND error_entries.error_type_id IS NULL "
+    elif type_filter.isdigit():
+        sql += "AND error_entries.error_type_id = ? "
+        values.append(int(type_filter))
+
+    # The category filter (only the two real categories are accepted).
+    category = request.args.get("category", "")
+    if category in ERROR_CATEGORIES:
+        sql += "AND error_entries.category = ? "
+        values.append(category)
+
+    # Newest first. If two were logged in the same second, the one created
+    # later (higher id) comes first.
+    sql += "ORDER BY error_entries.created_at DESC, error_entries.id DESC"
+
+    connection = get_connection()
+    entries = connection.execute(sql, values).fetchall()
+    connection.close()
+
     return render_template(
-        "coming_soon.html",
-        subject=get_subject(subject_id),
-        title="Error log",
-        description="Keep the exam and practice questions you got wrong, "
-        "and retest them so the same mistakes don't happen again.",
+        "error_log.html",
+        subject=subject,
+        entries=entries,
+        tree=get_folder_tree(subject_id),
+        error_types=all_error_types(),
+        categories=ERROR_CATEGORIES,
+        # The current filters, so the dropdowns show what's chosen.
+        filters={"folder": folder, "type": type_filter, "category": category},
+    )
+
+
+# "+ Log a mistake": create an empty entry in the chosen subtopic, then open it.
+@app.route("/subjects/<int:subject_id>/errors/new", methods=["POST"])
+def new_error_entry(subject_id):
+    """Create an empty error log entry and open it."""
+    get_subject(subject_id)
+    subtopic_id = request.form.get("subtopic_id", type=int) or 0
+    get_subtopic(subject_id, subtopic_id)   # must be a real subtopic here
+
+    now = now_for_saving()
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO error_entries (subtopic_id, created_at, last_edited_at) VALUES (?, ?, ?)",
+        (subtopic_id, now, now),
+    )
+    connection.commit()
+    entry_id = cursor.lastrowid
+    connection.close()
+    return redirect(url_for("error_entry", subject_id=subject_id, entry_id=entry_id))
+
+
+@app.route("/subjects/<int:subject_id>/errors/<int:entry_id>")
+def error_entry(subject_id, entry_id):
+    """Open an error log entry (everything on the page autosaves)."""
+    subject = get_subject(subject_id)
+    entry = get_entry(subject_id, entry_id)
+    return render_template(
+        "error_entry.html",
+        subject=subject,
+        entry=entry,
+        tree=get_folder_tree(subject_id),
+        error_types=all_error_types(),
+        categories=ERROR_CATEGORIES,
+    )
+
+
+# The autosave address for entries. error_entry.js sends the fields here
+# as JSON (only the ones that exist on the page), like notes do.
+@app.route("/subjects/<int:subject_id>/errors/<int:entry_id>/save", methods=["POST"])
+def save_error_entry(subject_id, entry_id):
+    """Save an error log entry's fields. Replies with JSON."""
+    get_subject(subject_id)
+    entry = get_entry(subject_id, entry_id)
+    data = request.get_json(silent=True) or {}
+
+    # Start from what's saved now, then update each field that was sent.
+    new = dict(entry)
+
+    # Text fields: anything sent is turned into text. [:N] limits the length.
+    for field, limit in [("question", 2_000_000), ("mark_scheme", 2_000_000),
+                         ("model_answer", 2_000_000), ("why_wrong", 20_000),
+                         ("trigger_note", 1_000), ("source", 200)]:
+        if field in data:
+            new[field] = str(data[field])[:limit]
+
+    # Category: only "exam" or "practice".
+    if "category" in data:
+        if data["category"] not in ERROR_CATEGORIES:
+            return jsonify(saved=False, error="Unknown category."), 400
+        new["category"] = data["category"]
+
+    # Error type: a real error type's id, or None (no type).
+    if "error_type_id" in data:
+        type_id = data["error_type_id"]
+        if type_id is not None:
+            connection = get_connection()
+            exists = connection.execute("SELECT 1 FROM error_types WHERE id = ?", (type_id,)).fetchone()
+            connection.close()
+            if not isinstance(type_id, int) or not exists:
+                return jsonify(saved=False, error="Unknown error type."), 400
+        new["error_type_id"] = type_id
+
+    # Marks: whole numbers from 0 upwards, or None (left empty).
+    for field in ("marks_scored", "marks_available"):
+        if field in data:
+            value = data[field]
+            if value is not None and (not isinstance(value, int) or value < 0 or value > 1000):
+                return jsonify(saved=False, error="Marks must be whole numbers."), 400
+            new[field] = value
+
+    # Folder (subtopic): must be a real subtopic in this subject.
+    if "subtopic_id" in data:
+        subtopic_id = data["subtopic_id"]
+        connection = get_connection()
+        valid = isinstance(subtopic_id, int) and connection.execute(
+            "SELECT 1 FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
+            "WHERE subtopics.id = ? AND topics.subject_id = ?",
+            (subtopic_id, subject_id),
+        ).fetchone()
+        connection.close()
+        if not valid:
+            return jsonify(saved=False, error="Unknown folder."), 400
+        new["subtopic_id"] = subtopic_id
+
+    # The columns we save. Only update "last edited" if something changed.
+    columns = ["subtopic_id", "category", "error_type_id", "source", "marks_scored",
+               "marks_available", "question", "mark_scheme", "model_answer",
+               "why_wrong", "trigger_note"]
+    changed = any(new[c] != entry[c] for c in columns)
+    last_edited = entry["last_edited_at"]
+    if changed:
+        last_edited = now_for_saving()
+        connection = get_connection()
+        # Builds "subtopic_id = ?, category = ?, ..." from the list above.
+        # The column names come from our own list, never from the user.
+        assignments = ", ".join(f"{c} = ?" for c in columns)
+        connection.execute(
+            f"UPDATE error_entries SET {assignments}, last_edited_at = ? WHERE id = ?",
+            [new[c] for c in columns] + [last_edited, entry_id],
+        )
+        connection.commit()
+        connection.close()
+
+    return jsonify(
+        saved=True,
+        saved_at=uk_time(now_for_saving()),
+        last_edited=uk_datetime(last_edited),
+        # What's still missing, so the page can update its checklist.
+        missing=missing_parts(new),
+    )
+
+
+# Images in an entry's editors (question, mark scheme, model answer).
+@app.route("/subjects/<int:subject_id>/errors/<int:entry_id>/images", methods=["POST"])
+def upload_entry_image(subject_id, entry_id):
+    """Save an image for an error log entry (the same way as for notes)."""
+    get_subject(subject_id)
+    get_entry(subject_id, entry_id)
+    return save_uploaded_image()
+
+
+# Manage error types: add, rename and delete. Shared by all subjects.
+# Each form sends a hidden "action" saying which one it is.
+@app.route("/subjects/<int:subject_id>/errors/types", methods=["GET", "POST"])
+def error_types(subject_id):
+    """Show the error types, and add / rename / delete them."""
+    subject = get_subject(subject_id)
+    error = None
+    error_for = None   # which form the message belongs to ("add" or a type's id)
+
+    if request.method == "POST":
+        action = request.form.get("action")
+        name = request.form.get("name", "").strip()[:60]
+        type_id = request.form.get("type_id", type=int)
+        connection = get_connection()
+
+        # Is the name already used by a DIFFERENT type? (Capitals don't count.)
+        taken = connection.execute(
+            "SELECT 1 FROM error_types WHERE name = ? AND id != ?", (name, type_id or 0)
+        ).fetchone()
+
+        if action in ("add", "rename") and not name:
+            error, error_for = "Please type a name.", action if action == "add" else type_id
+        elif action in ("add", "rename") and taken:
+            error, error_for = f"There's already an error type called {name}.", action if action == "add" else type_id
+        elif action == "add":
+            connection.execute(
+                "INSERT INTO error_types (name, created_at) VALUES (?, ?)", (name, now_for_saving())
+            )
+        elif action == "rename" and type_id:
+            connection.execute("UPDATE error_types SET name = ? WHERE id = ?", (name, type_id))
+        elif action == "delete" and type_id:
+            # Entries using it keep everything; their type just becomes empty
+            # (ON DELETE SET NULL in database.py does that automatically).
+            connection.execute("DELETE FROM error_types WHERE id = ?", (type_id,))
+
+        connection.commit()
+        connection.close()
+        if error is None:
+            return redirect(url_for("error_types", subject_id=subject_id))
+
+    return render_template(
+        "error_types.html", subject=subject, error_types=all_error_types(),
+        error=error, error_for=error_for,
     )
 
 

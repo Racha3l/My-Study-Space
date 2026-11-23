@@ -1,0 +1,45 @@
+{# ------------------------------------------------------------------
+   math_dialog.html: the maths box (a pop-up for typing a formula, with
+   symbol buttons and a live preview). Included once on each page that
+   has editors. static/js/editor_tools.js makes it work.
+   ------------------------------------------------------------------ #}
+{# dialog is a pop-up box built into HTML #}
+<dialog id="math-dialog" class="dialog">
+    <h2 id="math-dialog-title">Maths formula</h2>
+
+    {# Buttons for common symbols. Each data-latex is the LaTeX code that's
+       added to the formula box when the button is clicked. #}
+    <div class="symbol-buttons">
+        <button type="button" data-latex="\frac{a}{b}" title="Fraction">a/b</button>
+        <button type="button" data-latex="^{2}" title="Power">x²</button>
+        <button type="button" data-latex="_{1}" title="Subscript">x₁</button>
+        <button type="button" data-latex="\sqrt{x}" title="Square root">√</button>
+        <button type="button" data-latex="\pi" title="Pi">π</button>
+        <button type="button" data-latex="\times" title="Times">×</button>
+        <button type="button" data-latex="\div" title="Divide">÷</button>
+        <button type="button" data-latex="\pm" title="Plus or minus">±</button>
+        <button type="button" data-latex="\le" title="Less than or equal to">≤</button>
+        <button type="button" data-latex="\ge" title="Greater than or equal to">≥</button>
+        <button type="button" data-latex="\neq" title="Not equal to">≠</button>
+        <button type="button" data-latex="\rightarrow" title="Arrow">→</button>
+        <button type="button" data-latex="\Delta" title="Delta (change in)">Δ</button>
+        <button type="button" data-latex="\theta" title="Theta (angle)">θ</button>
+        <button type="button" data-latex="\sum" title="Sum">∑</button>
+        <button type="button" data-latex="\infty" title="Infinity">∞</button>
+        <button type="button" data-latex="^{\circ}" title="Degrees">°</button>
+    </div>
+
+    <label for="math-input">Formula (LaTeX)</label>
+    <input type="text" id="math-input" placeholder="e.g. E = mc^2   or   \frac{1}{2}mv^2" autocomplete="off">
+
+    {# The live preview: note_editor.js draws the formula here as you type #}
+    <p class="muted small">Preview</p>
+    <div id="math-preview" class="math-preview"></div>
+
+    <div class="form-actions">
+        <button type="button" class="button" id="math-save">Insert</button>
+        <button type="button" class="button button-secondary" id="math-cancel">Cancel</button>
+        {# Only shown when editing an existing formula #}
+        <button type="button" class="button button-danger" id="math-delete" hidden>Delete formula</button>
+    </div>
+</dialog>

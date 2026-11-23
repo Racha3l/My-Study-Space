@@ -1,0 +1,131 @@
+{# ------------------------------------------------------------------
+   error_log.html: the Error log tab. Exam and practice questions you got
+   wrong, newest first, with filters.
+   app.py sends this template:
+     subject     = the subject you're in
+     entries     = the entries to show (with topic_name, subtopic_name, type_name)
+     tree        = topics with their subtopics (for the dropdowns)
+     error_types = every error type
+     categories  = {"exam": "Exam question", "practice": "Practice question"}
+     filters     = the filters currently chosen: folder, type, category
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Error log</h1>
+        <p class="muted small">Exam and practice questions you got wrong, so you can retest them until they're secure.</p>
+    </div>
+    <a class="button button-secondary" href="{{ url_for('error_types', subject_id=subject['id']) }}">Manage error types</a>
+</div>
+
+{# --- Log a new mistake: choose the subtopic first, so it's never unsorted --- #}
+{% set has_subtopics = namespace(value=false) %}
+<form method="post" action="{{ url_for('new_error_entry', subject_id=subject['id']) }}" class="card inline-form">
+    <label for="new-entry-subtopic">Log a mistake in</label>
+    <div class="inline-form-row">
+        <select id="new-entry-subtopic" name="subtopic_id" required>
+            {% for item in tree if item.subtopics %}
+            <optgroup label="{{ item.topic['name'] }}">
+                {% for sub in item.subtopics %}
+                {% set has_subtopics.value = true %}
+                <option value="{{ sub.id }}">{{ sub.name }}</option>
+                {% endfor %}
+            </optgroup>
+            {% endfor %}
+        </select>
+        <button type="submit" class="button">+ Log a mistake</button>
+    </div>
+    {% if not has_subtopics.value %}
+    <p class="muted small">Entries go inside subtopics, and there aren't any yet.
+        <a href="{{ url_for('topics', subject_id=subject['id']) }}">Add topics and subtopics</a>.</p>
+    {% endif %}
+</form>
+
+{# --- Filters. method="get" puts the choices in the address (e.g.
+     ?category=exam), so a filtered list can be bookmarked or refreshed.
+     error_log_filters (the small script at the bottom) sends the form as
+     soon as a dropdown changes. --- #}
+<form method="get" class="filter-bar" id="error-filters">
+    <select name="folder" class="compact-select" aria-label="Topic or subtopic">
+        <option value="">All topics</option>
+        {% for item in tree %}
+        {# Each topic, then its subtopics indented underneath. The values are
+           like "topic-3" and "subtopic-7"; app.py reads them. #}
+        <option value="topic-{{ item.topic['id'] }}" {{ "selected" if filters.folder == "topic-" ~ item.topic["id"] }}>{{ item.topic["name"] }}</option>
+        {% for sub in item.subtopics %}
+        <option value="subtopic-{{ sub.id }}" {{ "selected" if filters.folder == "subtopic-" ~ sub.id }}>&nbsp;&nbsp;&nbsp;{{ sub.name }}</option>
+        {% endfor %}
+        {% endfor %}
+    </select>
+
+    <select name="type" class="compact-select" aria-label="Error type">
+        <option value="">All error types</option>
+        {% for t in error_types %}
+        {# ~ joins things into text, so the id can be compared with the filter #}
+        <option value="{{ t['id'] }}" {{ "selected" if filters.type == t["id"] ~ "" }}>{{ t["name"] }}</option>
+        {% endfor %}
+        <option value="none" {{ "selected" if filters.type == "none" }}>No error type</option>
+    </select>
+
+    <select name="category" class="compact-select" aria-label="Category">
+        <option value="">Exam and practice</option>
+        {% for value, label in categories.items() %}
+        <option value="{{ value }}" {{ "selected" if filters.category == value }}>{{ label }}</option>
+        {% endfor %}
+    </select>
+
+    {# Only show "Clear filters" when at least one filter is chosen #}
+    {% if filters.folder or filters.type or filters.category %}
+    <a href="{{ url_for('error_log', subject_id=subject['id']) }}" class="small">Clear filters</a>
+    {% endif %}
+    {# A normal button too, in case JavaScript is switched off #}
+    <noscript><button type="submit" class="button button-small">Filter</button></noscript>
+</form>
+
+{# --- The entries --- #}
+{% if entries %}
+<ul class="card item-list entry-list">
+    {% for entry in entries %}
+    {% set missing = missing_parts(entry) %}
+    <li>
+        <div class="entry-main">
+            {# The question, as plain text, cut to 140 characters with "…" #}
+            <a href="{{ url_for('error_entry', subject_id=subject['id'], entry_id=entry['id']) }}">
+                {{ (entry["question"] | plain_text | truncate(140, end="…")) or "(No question written yet)" }}
+            </a>
+            <div class="entry-meta muted small">
+                {{ entry["topic_name"] }} &rsaquo; {{ entry["subtopic_name"] }}
+                {% if entry["type_name"] %}<span class="chip">{{ entry["type_name"] }}</span>{% endif %}
+                · {{ categories[entry["category"]] }}
+                {# Marks, e.g. "2 / 4 marks", only if at least one is filled in #}
+                {% if entry["marks_scored"] is not none or entry["marks_available"] is not none %}
+                · {{ entry["marks_scored"] if entry["marks_scored"] is not none else "?" }} / {{ entry["marks_available"] if entry["marks_available"] is not none else "?" }} marks
+                {% endif %}
+                {% if entry["source"] %} · {{ entry["source"] }}{% endif %}
+                · Logged {{ entry["created_at"] | uk_date }}
+            </div>
+        </div>
+        {# Incomplete entries say what's missing #}
+        {% if missing %}
+        <span class="incomplete" title="Still needs: {{ missing | join(', ') }}">⚠ Incomplete</span>
+        {% endif %}
+    </li>
+    {% endfor %}
+</ul>
+{% elif filters.folder or filters.type or filters.category %}
+<p class="empty">No entries match these filters. <a href="{{ url_for('error_log', subject_id=subject['id']) }}">Clear filters</a></p>
+{% else %}
+<p class="empty">No mistakes logged yet. When you get an exam or practice question wrong, log it above.</p>
+{% endif %}
+
+{# error_log_filters: send the filter form as soon as a dropdown changes,
+   so there's no need for a "Filter" button #}
+<script>
+  document.getElementById("error-filters").addEventListener("change", function (event) {
+    event.currentTarget.submit();
+  });
+</script>
+{% endblock %}

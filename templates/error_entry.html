@@ -1,0 +1,177 @@
+{# ------------------------------------------------------------------
+   error_entry.html: one error log entry. EVERYTHING on this page
+   autosaves (static/js/error_entry.js), like notes.
+   The question, mark scheme answer and model answer each have a small
+   editor (the same editor as notes, so images and maths work).
+   app.py sends this template:
+     subject     = the subject you're in
+     entry       = this entry (plus topic_name, subtopic_name, topic_id, type_name)
+     tree        = topics with their subtopics, for the Folder dropdown
+     error_types = every error type, for the Error type dropdown
+     categories  = {"exam": "Exam question", "practice": "Practice question"}
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{# A small toolbar for one of the editors. A "macro" is like a function
+   inside a template: write it once, then use it three times below with
+   {{ mini_toolbar("question") }}. "field" says which editor it controls. #}
+{% macro mini_toolbar(field) %}
+<div class="toolbar mini-toolbar" data-for="{{ field }}" role="toolbar" aria-label="Formatting">
+    <button type="button" data-command="bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
+    <button type="button" data-command="italic" title="Italic (Ctrl+I)"><em>I</em></button>
+    <button type="button" data-command="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+    <button type="button" data-command="highlight" title="Highlight">🖍</button>
+    <span class="toolbar-divider"></span>
+    <button type="button" data-command="bulletList" title="Bullet list">• List</button>
+    <button type="button" data-command="orderedList" title="Numbered list">1. List</button>
+    <span class="toolbar-divider"></span>
+    <button type="button" data-command="mathInline" title="Maths in a line">∑ Maths</button>
+    <button type="button" data-command="mathBlock" title="Maths on its own line">∑ Own line</button>
+    <button type="button" data-command="image" title="Add an image (or paste / drag one in)">🖼 Image</button>
+</div>
+{% endmacro %}
+
+{% block content %}
+{# Breadcrumb: Error log > topic > subtopic. The ids let error_entry.js
+   update it if the entry is moved to another subtopic. #}
+<p class="breadcrumb">
+    <a href="{{ url_for('error_log', subject_id=subject['id']) }}">Error log</a> &rsaquo;
+    <a id="crumb-topic" href="{{ url_for('error_log', subject_id=subject['id'], folder='topic-' ~ entry['topic_id']) }}">{{ entry["topic_name"] }}</a> &rsaquo;
+    <a id="crumb-subtopic" href="{{ url_for('error_log', subject_id=subject['id'], folder='subtopic-' ~ entry['subtopic_id']) }}">{{ entry["subtopic_name"] }}</a>
+</p>
+
+<div class="note-header">
+    <h1 class="entry-title">Logged mistake</h1>
+    <span id="save-status" class="save-status" aria-live="polite">All changes saved</span>
+</div>
+<p class="muted small">Logged {{ entry["created_at"] | uk_datetime }} · Last edited <span id="last-edited">{{ entry["last_edited_at"] | uk_datetime }}</span></p>
+
+{# --- What's still needed. error_entry.js ticks these off after each save. --- #}
+{% set missing = missing_parts(entry) %}
+<div class="card checklist-card {{ 'is-complete' if not missing }}" id="checklist">
+    <p class="checklist-done" {{ "hidden" if missing }}>✓ <strong>Complete.</strong> This entry is ready for retesting.</p>
+    <div class="checklist-todo" {{ "hidden" if not missing }}>
+        <strong>To finish this entry, add:</strong>
+        <ul class="checklist">
+            {# Each item is ticked (✓, class "done") if it's NOT in the missing list #}
+            {% for part in ["question", "mark scheme answer", "model answer", "trigger"] %}
+            <li data-part="{{ part }}" class="{{ 'done' if part not in missing }}">{{ part | capitalize }}</li>
+            {% endfor %}
+        </ul>
+    </div>
+</div>
+
+{# --- Details: folder, category, error type, source, marks --- #}
+<div class="card">
+    <div class="field-grid">
+        <div>
+            <label for="entry-folder">Folder</label>
+            <select id="entry-folder" data-field="subtopic_id">
+                {% for item in tree if item.subtopics %}
+                <optgroup label="{{ item.topic['name'] }}">
+                    {% for sub in item.subtopics %}
+                    <option value="{{ sub.id }}"
+                            data-topic-name="{{ item.topic['name'] }}"
+                            data-topic-url="{{ url_for('error_log', subject_id=subject['id'], folder='topic-' ~ item.topic['id']) }}"
+                            data-subtopic-url="{{ url_for('error_log', subject_id=subject['id'], folder='subtopic-' ~ sub.id) }}"
+                            {{ "selected" if sub.id == entry["subtopic_id"] }}>{{ sub.name }}</option>
+                    {% endfor %}
+                </optgroup>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="entry-category">Category</label>
+            <select id="entry-category" data-field="category">
+                {% for value, label in categories.items() %}
+                <option value="{{ value }}" {{ "selected" if entry["category"] == value }}>{{ label }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="entry-type">Error type <a class="label-link" href="{{ url_for('error_types', subject_id=subject['id']) }}">Manage</a></label>
+            <select id="entry-type" data-field="error_type_id">
+                <option value="">(No error type)</option>
+                {% for t in error_types %}
+                <option value="{{ t['id'] }}" {{ "selected" if t["id"] == entry["error_type_id"] }}>{{ t["name"] }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div>
+            <label for="entry-source">Source</label>
+            <input type="text" id="entry-source" data-field="source" value="{{ entry['source'] }}"
+                   maxlength="200" placeholder="e.g. 2023 Paper 1 Q4">
+        </div>
+        <div>
+            <label for="entry-marks-scored">Marks</label>
+            {# Two number boxes: marks scored / marks available #}
+            <div class="marks-row">
+                <input type="number" id="entry-marks-scored" data-field="marks_scored" min="0" max="1000"
+                       value="{{ entry['marks_scored'] if entry['marks_scored'] is not none }}" aria-label="Marks scored" placeholder="0">
+                <span>/</span>
+                <input type="number" id="entry-marks-available" data-field="marks_available" min="0" max="1000"
+                       value="{{ entry['marks_available'] if entry['marks_available'] is not none }}" aria-label="Marks available" placeholder="4">
+            </div>
+        </div>
+    </div>
+</div>
+
+{# --- The three editors. Each box with id="editor-..." becomes an editor. --- #}
+<div class="card entry-section">
+    <h2>Question</h2>
+    {{ mini_toolbar("question") }}
+    <div id="editor-question" class="mini-editor"></div>
+</div>
+
+<div class="card entry-section">
+    <h2>Mark scheme answer</h2>
+    {{ mini_toolbar("mark_scheme") }}
+    <div id="editor-mark_scheme" class="mini-editor"></div>
+</div>
+
+<div class="card entry-section">
+    <h2>Model answer</h2>
+    <p class="muted small">Your own improved answer, written so you'd get full marks next time.</p>
+    {{ mini_toolbar("model_answer") }}
+    <div id="editor-model_answer" class="mini-editor"></div>
+</div>
+
+{# --- Why, and the trigger: plain text boxes --- #}
+<div class="card entry-section">
+    <label for="entry-why">Why I got it wrong</label>
+    <textarea id="entry-why" data-field="why_wrong" rows="3"
+              placeholder="e.g. I described the light-dependent stage instead of naming the limiting factor.">{{ entry["why_wrong"] }}</textarea>
+
+    <label for="entry-trigger">Trigger</label>
+    <p class="muted small field-hint">A quick cue to help you remember how to answer this correctly.</p>
+    <input type="text" id="entry-trigger" data-field="trigger_note" value="{{ entry['trigger_note'] }}"
+           maxlength="1000" placeholder="e.g. Limiting factor → name the OTHER factor">
+</div>
+
+{# A hidden "choose a file" box, used by the 🖼 Image buttons #}
+<input type="file" id="image-picker" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+
+{# --- The maths box (shared with notes) --- #}
+{% include "math_dialog.html" %}
+
+{# --- Data for error_entry.js: each editor's saved content, and the
+     addresses to save to and upload images to. tojson makes it safe. --- #}
+<script type="application/json" id="entry-data">
+{{ {
+    "question": entry["question"],
+    "mark_scheme": entry["mark_scheme"],
+    "model_answer": entry["model_answer"],
+    "save_url": url_for("save_error_entry", subject_id=subject["id"], entry_id=entry["id"]),
+    "image_upload_url": url_for("upload_entry_image", subject_id=subject["id"], entry_id=entry["id"])
+} | tojson }}
+</script>
+
+{# The same files the note editor uses, then this page's own script #}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">
+<script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_tools.js') }}"></script>
+<script src="{{ url_for('static', filename='js/error_entry.js') }}"></script>
+{% endblock %}

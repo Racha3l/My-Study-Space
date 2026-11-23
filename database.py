@@ -170,6 +170,57 @@ def create_table():
         """
     )
 
+    # --- error_types: the kinds of mistake (Error log) ---
+    # Shared by every subject. You can add, rename and delete them.
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS error_types (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT NOT NULL UNIQUE COLLATE NOCASE,
+            created_at TEXT NOT NULL
+        )
+        """
+    )
+    add_default_error_types(connection)
+
+    # --- error_entries: exam / practice questions you got wrong ---
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS error_entries (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            subtopic_id     INTEGER NOT NULL REFERENCES subtopics(id),
+            category        TEXT NOT NULL DEFAULT 'exam' CHECK (category IN ('exam', 'practice')),
+            error_type_id   INTEGER REFERENCES error_types(id) ON DELETE SET NULL,
+            source          TEXT NOT NULL DEFAULT '',
+            marks_scored    INTEGER,
+            marks_available INTEGER,
+            question        TEXT NOT NULL DEFAULT '',
+            mark_scheme     TEXT NOT NULL DEFAULT '',
+            model_answer    TEXT NOT NULL DEFAULT '',
+            why_wrong       TEXT NOT NULL DEFAULT '',
+            trigger_note    TEXT NOT NULL DEFAULT '',
+            created_at      TEXT NOT NULL,
+            last_edited_at  TEXT NOT NULL,
+            deleted_at      TEXT
+        )
+        """
+    )
+    # What the parts mean:
+    #   subtopic_id      every entry is in a subtopic, like notes
+    #   category         'exam' or 'practice' (the CHECK refuses anything else)
+    #   error_type_id    which kind of mistake. It CAN be empty.
+    #                    ON DELETE SET NULL: if that error type is deleted,
+    #                    this becomes empty instead of the entry being deleted.
+    #   source           e.g. "2023 Paper 1 Q4" ('' if not filled in)
+    #   marks_scored / marks_available   e.g. 2 and 4 for "2 / 4" (can be empty)
+    #   question, mark_scheme, model_answer
+    #                    saved as HTML from the mini editors, like notes
+    #   why_wrong        plain text: why you got it wrong
+    #   trigger_note     plain text: the cue for answering it correctly.
+    #                    (Not called just "trigger", because TRIGGER is a
+    #                    special word in SQL and can't be a column name.)
+    #   deleted_at       for the Bin (Error log 2). Empty = not in the Bin.
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()
@@ -204,6 +255,29 @@ def create_subtopics_table(connection):
     #       because subtopics from the old version only have a date, no time.
     #   UNIQUE (topic_id, name)
     #       No two subtopics in the same topic can share a name.
+
+
+def add_default_error_types(connection):
+    """Add the starting error types, but only ONCE, ever.
+
+    If we added them whenever the table was empty, deleting all of them
+    would make them come back next time the app starts. So we remember
+    that it's been done, in app_settings.
+    """
+    done = connection.execute(
+        "SELECT 1 FROM app_settings WHERE name = 'default_error_types_added'"
+    ).fetchone()
+    if done:
+        return
+    for name in ["Knowledge gap", "Application error", "Accuracy error"]:
+        # INSERT OR IGNORE: skip it if a type with that name already exists.
+        connection.execute(
+            "INSERT OR IGNORE INTO error_types (name, created_at) VALUES (?, ?)",
+            (name, now_for_saving()),
+        )
+    connection.execute(
+        "INSERT INTO app_settings (name, value) VALUES ('default_error_types_added', 'yes')"
+    )
 
 
 def add_column_if_missing(connection, table, column, column_type):

@@ -155,47 +155,8 @@
    accept="image/*" makes the file picker show only images. #}
 <input type="file" id="image-picker" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
 
-{# --- The maths box. dialog is a pop-up box built into HTML;
-     note_editor.js opens and closes it. --- #}
-<dialog id="math-dialog" class="dialog">
-    <h2 id="math-dialog-title">Maths formula</h2>
-
-    {# Buttons for common symbols. Each data-latex is the LaTeX code that's
-       added to the formula box when the button is clicked. #}
-    <div class="symbol-buttons">
-        <button type="button" data-latex="\frac{a}{b}" title="Fraction">a/b</button>
-        <button type="button" data-latex="^{2}" title="Power">x²</button>
-        <button type="button" data-latex="_{1}" title="Subscript">x₁</button>
-        <button type="button" data-latex="\sqrt{x}" title="Square root">√</button>
-        <button type="button" data-latex="\pi" title="Pi">π</button>
-        <button type="button" data-latex="\times" title="Times">×</button>
-        <button type="button" data-latex="\div" title="Divide">÷</button>
-        <button type="button" data-latex="\pm" title="Plus or minus">±</button>
-        <button type="button" data-latex="\le" title="Less than or equal to">≤</button>
-        <button type="button" data-latex="\ge" title="Greater than or equal to">≥</button>
-        <button type="button" data-latex="\neq" title="Not equal to">≠</button>
-        <button type="button" data-latex="\rightarrow" title="Arrow">→</button>
-        <button type="button" data-latex="\Delta" title="Delta (change in)">Δ</button>
-        <button type="button" data-latex="\theta" title="Theta (angle)">θ</button>
-        <button type="button" data-latex="\sum" title="Sum">∑</button>
-        <button type="button" data-latex="\infty" title="Infinity">∞</button>
-        <button type="button" data-latex="^{\circ}" title="Degrees">°</button>
-    </div>
-
-    <label for="math-input">Formula (LaTeX)</label>
-    <input type="text" id="math-input" placeholder="e.g. E = mc^2   or   \frac{1}{2}mv^2" autocomplete="off">
-
-    {# The live preview: note_editor.js draws the formula here as you type #}
-    <p class="muted small">Preview</p>
-    <div id="math-preview" class="math-preview"></div>
-
-    <div class="form-actions">
-        <button type="button" class="button" id="math-save">Insert</button>
-        <button type="button" class="button button-secondary" id="math-cancel">Cancel</button>
-        {# Only shown when editing an existing formula #}
-        <button type="button" class="button button-danger" id="math-delete" hidden>Delete formula</button>
-    </div>
-</dialog>
+{# --- The maths box: shared with the error log, so it's in its own file --- #}
+{% include "math_dialog.html" %}
 
 {# --- Meta-questions: coming in a later step --- #}
 <div class="card">
@@ -221,5 +182,7 @@
 <script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
 <script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
 <script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
+{# editor_tools.js: the maths box and image uploading (shared with the error log) #}
+<script src="{{ url_for('static', filename='js/editor_tools.js') }}"></script>
 <script src="{{ url_for('static', filename='js/note_editor.js') }}"></script>
 {% endblock %}

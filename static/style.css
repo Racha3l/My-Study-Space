@@ -1170,3 +1170,195 @@ tbody tr:last-child td {
     font-weight: 700;
     line-height: 1;
 }
+
+
+/* ====================================================================
+   ERROR LOG
+   ==================================================================== */
+
+/* The row of filter dropdowns above the list */
+.filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 12px;
+}
+
+/* The list of entries */
+.entry-list {
+    padding: 4px 20px;
+}
+
+/* The left part of an entry row (question + details) can shrink and wrap */
+.entry-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.entry-meta {
+    margin-top: 4px;
+}
+
+/* A small rounded label, e.g. the error type */
+.chip {
+    display: inline-block;
+    padding: 1px 8px;
+    margin: 0 2px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+/* "⚠ Incomplete": amber, so it stands out without looking like an error */
+.incomplete {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #fff6e5;
+    color: #9a5b00;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+/* --- The entry page --- */
+.entry-title {
+    flex: 1;
+    margin: 0;
+}
+
+/* The details (folder, category, type, source, marks) in a tidy grid:
+   as many 200px+ columns as fit, wrapping on smaller screens */
+.field-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 4px 16px;
+}
+
+.field-grid label {
+    margin-top: 0;
+}
+
+.field-grid input, .field-grid select {
+    max-width: none;
+}
+
+/* A small link inside a label, e.g. "Manage" next to "Error type" */
+.label-link {
+    font-weight: 400;
+    font-size: 0.85rem;
+    margin-left: 6px;
+}
+
+/* "2 / 4": two small number boxes with a slash between */
+.marks-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.marks-row input {
+    width: 80px;
+}
+
+/* Each editor section: a heading, a toolbar, then the editor */
+.entry-section h2 {
+    margin-bottom: 8px;
+}
+
+/* The small toolbars: not sticky (there are three on the page) */
+.mini-toolbar {
+    position: static;
+}
+
+/* The editing area under a small toolbar */
+.mini-editor {
+    border: 1px solid var(--border);
+    border-radius: 0 0 var(--radius) var(--radius);
+    padding: 14px 16px;
+}
+
+.mini-editor .ProseMirror {
+    min-height: 120px;
+    outline: none;
+}
+
+textarea {
+    width: 100%;
+    padding: 10px 12px;
+    font-size: 1rem;
+    font-family: inherit;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    resize: vertical;          /* can be made taller by dragging the corner */
+}
+
+.entry-section input[type="text"] {
+    max-width: none;
+}
+
+/* A short explanation under a label */
+.field-hint {
+    margin: -4px 0 6px;
+}
+
+/* --- The "To finish this entry" checklist --- */
+.checklist-card {
+    background: #fff6e5;
+    border-color: #f3d9a4;
+}
+
+/* When everything's done, the card turns green */
+.checklist-card.is-complete {
+    background: #e8f6ef;
+    border-color: #b7e2cb;
+}
+
+.checklist-done {
+    margin: 0;
+    color: var(--green);
+}
+
+.checklist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 20px;
+    list-style: none;
+    padding: 0;
+    margin: 8px 0 0;
+}
+
+/* Each item starts with an empty box... */
+.checklist li::before {
+    content: "☐ ";
+}
+
+/* ...and gets a tick (and turns green) when done */
+.checklist li.done {
+    color: var(--green);
+}
+
+.checklist li.done::before {
+    content: "✓ ";
+}
+
+/* --- Manage error types --- */
+.type-list {
+    padding: 4px 20px;
+}
+
+.type-rename {
+    flex: 1;
+    min-width: 240px;
+}
+
+.type-rename input {
+    max-width: 280px;
+}
+
+.type-error {
+    width: 100%;
+}

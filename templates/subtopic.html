@@ -8,6 +8,7 @@
      error      = a message, only if a form went wrong
      error_form = which form the error belongs to: "rename" or "move"
      notes      = this subtopic's notes, most recently edited first
+     entries    = this subtopic's error log entries, newest first
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -106,12 +107,41 @@
     {% endif %}
 </div>
 
+{# --- This subtopic's error log entries --- #}
+<div class="card">
+    <div class="page-header card-header">
+        <h2>Error log</h2>
+        {# "+ Log a mistake" sends this subtopic's id to new_error_entry() in app.py #}
+        <form method="post" action="{{ url_for('new_error_entry', subject_id=subject['id']) }}">
+            <input type="hidden" name="subtopic_id" value="{{ subtopic['id'] }}">
+            <button type="submit" class="button button-secondary">+ Log a mistake</button>
+        </form>
+    </div>
+    {% if entries %}
+    <ul class="item-list">
+        {% for entry in entries %}
+        <li>
+            <a href="{{ url_for('error_entry', subject_id=subject['id'], entry_id=entry['id']) }}">
+                {{ (entry["question"] | plain_text | truncate(90, end="…")) or "(No question written yet)" }}
+            </a>
+            <span class="item-meta">
+                {% if missing_parts(entry) %}<span class="incomplete">⚠ Incomplete</span>{% endif %}
+                <span class="muted small">Logged {{ entry["created_at"] | uk_date }}</span>
+            </span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted small">No mistakes logged in this subtopic.</p>
+    {% endif %}
+</div>
+
 {# --- Past work: a placeholder for the Subtopic view (Phase 2) --- #}
 <div class="card">
     <h2>Past work</h2>
     <p class="muted">
-        Everything you do in this subtopic (flashcards, error log entries,
-        sessions and more) will appear here, most recent first, as those sections are built.
+        Everything you do in this subtopic (flashcards, sessions and more)
+        will appear here, most recent first, as those sections are built.
     </p>
 </div>
 {% endblock %}
