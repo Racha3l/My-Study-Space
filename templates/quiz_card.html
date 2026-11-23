@@ -12,6 +12,9 @@
      tree       = topics with their subtopics, for the Folder dropdown
      areas      = {"flashcards": "Flashcards", "blurting": "Blurting"}
      card_types = {"basic": "Basic", "reversed": "...", "cloze": "Cloze"}
+     card_items = its review items: label, status, due_at
+     history    = every answer for this card, newest first
+     item_label / seconds_text = helper functions from app.py / scheduling.py
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -107,6 +110,40 @@
     {# A short explanation of the chosen type (quiz_card.js changes it) #}
     <p class="muted small type-help" id="type-help"></p>
 </div>
+
+{# --- Reviewing: each item's status, and the history of answers.
+     (Only once it's ready and has items.) --- #}
+{% if card_items %}
+<div class="card">
+    <h2>Reviewing</h2>
+    <ul class="item-list">
+        {% for i in card_items %}
+        <li>
+            <span>{{ i.label }}</span>
+            <span class="item-meta">
+                <span class="status status-{{ i.status }}">{{ i.status | capitalize }}</span>
+                {% if i.due_at %}<span class="muted small">Next review {{ i.due_at | uk_date }}</span>{% endif %}
+            </span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% if history %}
+    <table class="history-table">
+        <thead><tr><th>Reviewed</th><th>Which</th><th>Result</th><th>Next gap</th></tr></thead>
+        <tbody>
+            {% for h in history %}
+            <tr>
+                <td>{{ h["reviewed_at"] | uk_datetime }}</td>
+                <td class="muted">{{ item_label(card["card_type"], h["variant"]) }}</td>
+                <td>{% if h["correct"] %}<span class="result-correct">✓ Correct</span>{% else %}<span class="result-incorrect">✗ Incorrect</span>{% endif %}</td>
+                <td class="muted">{{ seconds_text(h["gap_seconds"]) }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% endif %}
+</div>
+{% endif %}
 
 {# --- The two editors. quiz_card.js changes the headings for cloze. --- #}
 <div class="card entry-section">

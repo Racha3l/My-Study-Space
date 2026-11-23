@@ -1605,3 +1605,30 @@ textarea {
     gap: 16px;
     margin-bottom: 24px;
 }
+
+
+/* ====================================================================
+   QUIZ REVIEWING (Quiz 2)
+   ==================================================================== */
+
+/* More status colours (Due, Learning and Secured are in the Error log part) */
+.status-new   { background: #fff6e5; color: #9a5b00; }   /* amber: not started */
+.status-known { background: #e8f6ef; color: var(--green); }   /* green: well known */
+
+/* In a review, the blank being tested: [...] or the revealed words */
+.review-content .cloze {
+    background: #fff3a3;
+    border: none;
+    padding: 0 4px;
+    font-weight: 700;
+}
+
+/* No number badge on blanks during a review */
+.review-content .cloze::before {
+    display: none;
+}
+
+/* Space above the Show answer button */
+.review-show {
+    margin-top: 16px;
+}

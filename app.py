@@ -38,7 +38,8 @@ from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
 import scheduling
 from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_DAYS,
                       FIRST_REVIEW_GAP, MAX_NOTE_FILE_MB, MAX_REQUEST_MB, MAX_UPLOAD_MB,
-                      NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, REVIEW_GAPS, UPLOAD_FOLDER)
+                      NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, REVIEW_GAPS,
+                      UPLOAD_FOLDER)
 
 
 # --- Set up the app -------------------------------------------------
@@ -2088,6 +2089,15 @@ def quiz(subject_id):
         ).fetchone()
     connection.close()
 
+    # Each card's status (New / Learning / Due / Known), and the Status filter.
+    statuses = card_statuses(subject_id, [c["id"] for c in cards])
+    status_filter = request.args.get("status", "")
+    if status_filter in ("new", "learning", "due", "known", "incomplete"):
+        cards = [c for c in cards if statuses[c["id"]] == status_filter]
+
+    # What's ready to review in this area now (for the review box).
+    due_now, new_now = quiz_queue(subject_id, area)
+
     # The search: keep cards whose front or back text contains the words.
     # We compare plain text (no HTML tags), ignoring capital letters.
     search = request.args.get("q", "").strip()
@@ -2106,7 +2116,10 @@ def quiz(subject_id):
         cards=cards,
         items=item_counts([c["id"] for c in cards]),
         tree=get_folder_tree(subject_id),
-        filters={"folder": folder, "type": type_filter, "q": search},
+        filters={"folder": folder, "type": type_filter, "q": search, "status": status_filter},
+        statuses=statuses,
+        due_count=len(due_now),
+        new_count=len(new_now),
         binned_card=binned_card,
         bin=bin_status(subject_id),
     )
@@ -2143,8 +2156,29 @@ def quiz_card(subject_id, card_id):
     card = get_quiz_card(subject_id, card_id)
     if card["deleted_at"]:
         return redirect(url_for("quiz_bin", subject_id=subject_id))
+
+    # Its review items, each with a friendly label and status.
+    card_items = [
+        {"label": item_label(card["card_type"], i["variant"]),
+         "status": scheduling.quiz_item_status(i), "due_at": i["due_at"]}
+        for i in quiz_items_for(subject_id, card_ids=[card_id])
+    ]
+    # Every answer given for this card, newest first.
+    connection = get_connection()
+    history = connection.execute(
+        "SELECT quiz_reviews.*, quiz_items.variant FROM quiz_reviews "
+        "JOIN quiz_items ON quiz_reviews.item_id = quiz_items.id "
+        "WHERE quiz_items.card_id = ? ORDER BY quiz_reviews.reviewed_at DESC, quiz_reviews.id DESC",
+        (card_id,),
+    ).fetchall()
+    connection.close()
+
     return render_template(
         "quiz_card.html",
+        card_items=card_items,
+        history=history,
+        item_label=item_label,
+        seconds_text=scheduling.seconds_text,
         subject=subject,
         card=card,
         items=item_counts([card_id])[card_id],
@@ -2218,6 +2252,167 @@ def upload_quiz_image(subject_id, card_id):
     get_subject(subject_id)
     get_quiz_card(subject_id, card_id)
     return save_uploaded_image()
+
+
+# --- Quiz reviewing (Quiz 2) ------------------------------------------------
+
+def item_label(card_type, variant):
+    """A friendly name for one review item, e.g. "Front → back", "Blank 2"."""
+    if variant == "forward":
+        return "Card" if card_type == "basic" else "Front → back"
+    if variant == "reverse":
+        return "Back → front"
+    return "Blank " + variant[1:]   # "c2" -> "Blank 2"
+
+
+def quiz_items_for(subject_id, area=None, card_ids=None):
+    """Quiz items (with their card's details) in this subject, not in the Bin.
+    Optionally only one area, or only some cards."""
+    sql = (
+        "SELECT quiz_items.*, quiz_cards.card_type, quiz_cards.front, quiz_cards.back, "
+        "       quiz_cards.area, quiz_cards.created_at AS card_created_at, "
+        "       subtopics.name AS subtopic_name, topics.name AS topic_name "
+        "FROM quiz_items "
+        "JOIN quiz_cards ON quiz_items.card_id = quiz_cards.id "
+        "JOIN subtopics ON quiz_cards.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND quiz_cards.deleted_at IS NULL "
+    )
+    values = [subject_id]
+    if area:
+        sql += "AND quiz_cards.area = ? "
+        values.append(area)
+    if card_ids is not None:
+        if not card_ids:
+            return []
+        sql += f"AND quiz_items.card_id IN ({', '.join('?' for _ in card_ids)}) "
+        values += list(card_ids)
+    sql += "ORDER BY quiz_items.id"
+    connection = get_connection()
+    rows = connection.execute(sql, values).fetchall()
+    connection.close()
+    return rows
+
+
+def new_started_today(subject_id, area):
+    """How many NEW items in this area were started (first reviewed) today."""
+    today = today_uk()
+    return sum(1 for item in quiz_items_for(subject_id, area)
+               if item["introduced_at"] and
+               datetime.fromisoformat(item["introduced_at"]).astimezone(scheduling.UK).date() == today)
+
+
+def quiz_queue(subject_id, area):
+    """What to review now in one area: (due items, new items).
+    Due items come first (most overdue first). New items are limited by
+    NEW_CARDS_PER_DAY, minus any already started today."""
+    items = quiz_items_for(subject_id, area)
+    due = sorted((i for i in items if i["fsrs_card"] and scheduling.is_due(i["due_at"])),
+                 key=lambda i: i["due_at"])
+    remaining = max(NEW_CARDS_PER_DAY.get(area, 0) - new_started_today(subject_id, area), 0)
+    # New items in the order their cards were made (then item order).
+    new = sorted((i for i in items if not i["fsrs_card"]),
+                 key=lambda i: (i["card_created_at"], i["id"]))[:remaining]
+    return due, new
+
+
+def card_statuses(subject_id, card_ids):
+    """Each card's overall status, from its items: { card id: status }.
+    One card can have several items (e.g. a reversed card has 2), so:
+    Due if any item is due, else New if any is new, else Learning if any
+    is learning, else Known. A card with no items isn't ready yet."""
+    by_card = {card_id: [] for card_id in card_ids}
+    for item in quiz_items_for(subject_id, card_ids=list(card_ids)):
+        by_card[item["card_id"]].append(scheduling.quiz_item_status(item))
+    statuses = {}
+    for card_id, item_statuses in by_card.items():
+        for status in ("due", "new", "learning", "known"):
+            if status in item_statuses:
+                statuses[card_id] = status
+                break
+        else:
+            # "for ... else": runs when the loop found nothing (no items)
+            statuses[card_id] = "incomplete"
+    return statuses
+
+
+def queue_entry(subject_id, item):
+    """Everything the review screen needs for one item, ready for JSON."""
+    preview = scheduling.quiz_preview(item["fsrs_card"])
+    return {
+        "id": item["id"],
+        "variant": item["variant"],
+        "card_type": item["card_type"],
+        "front": item["front"],
+        "back": item["back"],
+        "label": item_label(item["card_type"], item["variant"]),
+        "where": f"{item['topic_name']} › {item['subtopic_name']}",
+        "is_new": not item["fsrs_card"],
+        "if_correct": preview["correct"],
+        "if_incorrect": preview["incorrect"],
+        "review_url": url_for("record_quiz_review", subject_id=subject_id, item_id=item["id"]),
+        "card_url": url_for("quiz_card", subject_id=subject_id, card_id=item["card_id"]),
+    }
+
+
+# The review screen for one area: ?area=flashcards or ?area=blurting.
+@app.route("/subjects/<int:subject_id>/quiz/review")
+def quiz_review_page(subject_id):
+    """Start reviewing one area: due cards first, then new ones."""
+    subject = get_subject(subject_id)
+    area = request.args.get("area", "flashcards")
+    if area not in QUIZ_AREAS:
+        area = "flashcards"
+    due, new = quiz_queue(subject_id, area)
+    queue = [queue_entry(subject_id, item) for item in due + new]
+    return render_template("quiz_review.html", subject=subject, area=area, areas=QUIZ_AREAS, queue=queue)
+
+
+# The Correct / Incorrect buttons send the answer here (as JSON).
+@app.route("/subjects/<int:subject_id>/quiz/items/<int:item_id>/review", methods=["POST"])
+def record_quiz_review(subject_id, item_id):
+    """Save one quiz answer, update the item's FSRS schedule, and reply with
+    when it's due next (and its new button previews, in case it comes back
+    in this same review)."""
+    get_subject(subject_id)
+    found = [i for i in quiz_items_for(subject_id) if i["id"] == item_id]
+    if not found:
+        abort(404)
+    item = found[0]
+    data = request.get_json(silent=True) or {}
+    correct = data.get("correct")
+    if not isinstance(correct, bool):
+        return jsonify(saved=False, error="Missing answer."), 400
+
+    now = datetime.now(timezone.utc)
+    card_json, due_at, gap_seconds = scheduling.quiz_review(item["fsrs_card"], correct, now)
+    reviewed_at = now.isoformat(timespec="seconds")
+
+    connection = get_connection()
+    # COALESCE keeps introduced_at if it's already set (only the FIRST
+    # review counts as "introducing" a new card).
+    connection.execute(
+        "UPDATE quiz_items SET fsrs_card = ?, due_at = ?, last_reviewed_at = ?, "
+        "introduced_at = COALESCE(introduced_at, ?) WHERE id = ?",
+        (card_json, due_at, reviewed_at, reviewed_at, item_id),
+    )
+    connection.execute(
+        "INSERT INTO quiz_reviews (item_id, correct, reviewed_at, gap_seconds) VALUES (?, ?, ?, ?)",
+        (item_id, int(correct), reviewed_at, gap_seconds),
+    )
+    connection.commit()
+    connection.close()
+
+    preview = scheduling.quiz_preview(card_json)
+    return jsonify(
+        saved=True,
+        gap=scheduling.seconds_text(gap_seconds),
+        # True if it's due again within this review (e.g. 10 minutes after
+        # a wrong answer), so the page puts it back at the end of the queue.
+        again_soon=gap_seconds < 86400,
+        if_correct=preview["correct"],
+        if_incorrect=preview["incorrect"],
+    )
 
 
 # --- The Quiz Bin ---

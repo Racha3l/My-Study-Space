@@ -10,7 +10,11 @@
      cards       = the cards to show (with topic_name, subtopic_name)
      items       = how many items each card makes: { card id: number }
      tree        = topics with their subtopics (for the dropdowns)
-     filters     = the filters chosen: folder, type, q (the search)
+     filters     = the filters chosen: folder, type, q (the search), status
+     statuses    = each card's status: { card id: "new" / "learning" / "due" /
+                   "known" / "incomplete" }
+     due_count   = how many items in this area are due now
+     new_count   = how many new items this area can start today
      binned_card = a card just moved to the Bin (or nothing)
      bin         = what's in the Bin (for the badge and reminder)
    ------------------------------------------------------------------ #}
@@ -49,6 +53,21 @@
     </form>
 </div>
 {% endif %}
+
+{# --- What's ready to review in this area --- #}
+<div class="card review-banner {{ 'has-due' if due_count or new_count }}">
+    {% if due_count or new_count %}
+    <span>
+        <strong>{{ due_count }} due · {{ new_count }} new</strong>
+        {% if area == "blurting" %}
+        <span class="muted small">· have your whiteboard ready</span>
+        {% endif %}
+    </span>
+    <a class="button" href="{{ url_for('quiz_review_page', subject_id=subject['id'], area=area) }}">Start review</a>
+    {% else %}
+    <span class="muted">✓ Nothing to review in {{ areas[area] }} right now.</span>
+    {% endif %}
+</div>
 
 {# --- New card: choose where it goes and what kind it is --- #}
 {% set has_subtopics = namespace(value=false) %}
@@ -100,10 +119,16 @@
         <option value="{{ value }}" {{ "selected" if filters.type == value }}>{{ label }}</option>
         {% endfor %}
     </select>
+    <select name="status" class="compact-select" aria-label="Status">
+        <option value="">Any status</option>
+        {% for value, label in [("due", "Due"), ("new", "New"), ("learning", "Learning"), ("known", "Known"), ("incomplete", "Incomplete")] %}
+        <option value="{{ value }}" {{ "selected" if filters.status == value }}>{{ label }}</option>
+        {% endfor %}
+    </select>
     {# type="search" is a text box with a little clear (x) button #}
     <input type="search" name="q" value="{{ filters.q }}" placeholder="Search cards…" class="search-box" aria-label="Search cards">
     <button type="submit" class="button button-secondary button-small">Search</button>
-    {% if filters.folder or filters.type or filters.q %}
+    {% if filters.folder or filters.type or filters.q or filters.status %}
     <a href="{{ url_for('quiz', subject_id=subject['id'], area=area) }}" class="small">Clear</a>
     {% endif %}
 </form>
@@ -129,14 +154,17 @@
             {% if missing %}
             <span class="incomplete" title="Still needs: {{ missing | join(', ') }}">⚠ Incomplete</span>
             {% else %}
+            {# The card's status, e.g. Due / New / Learning / Known #}
+            {% set st = statuses[c["id"]] %}
+            <span class="status status-{{ st }}">{{ st | capitalize }}</span>
             {# e.g. "2 cards" for a reversed card #}
-            <span class="muted small">{{ items[c["id"]] }} card{{ "" if items[c["id"]] == 1 else "s" }} to review</span>
+            <span class="muted small">{{ items[c["id"]] }} card{{ "" if items[c["id"]] == 1 else "s" }}</span>
             {% endif %}
         </span>
     </li>
     {% endfor %}
 </ul>
-{% elif filters.folder or filters.type or filters.q %}
+{% elif filters.folder or filters.type or filters.q or filters.status %}
 <p class="empty">No cards match. <a href="{{ url_for('quiz', subject_id=subject['id'], area=area) }}">Clear the filters</a></p>
 {% elif area == "blurting" %}
 <p class="empty">No blurting cards yet. When you miss something while blurting on your whiteboard, make a card for it here.</p>

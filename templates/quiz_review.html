@@ -1,0 +1,80 @@
+{# ------------------------------------------------------------------
+   quiz_review.html: reviewing one Quiz area (Flashcards or Blurting).
+   One card at a time: see the question side, Show answer, then
+   Correct / Incorrect. A card you get wrong comes back at the end of this
+   review (about 10 minutes later), like Anki. Each answer is saved
+   straight away; static/js/quiz_review.js does the work.
+   app.py sends this template:
+     subject = the subject you're in
+     area    = "flashcards" or "blurting"
+     areas   = the area names
+     queue   = the items to review: due first, then new (see queue_entry
+               in app.py for what each one contains)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('quiz', subject_id=subject['id'], area=area) }}">Quiz · {{ areas[area] }}</a> &rsaquo; Review</p>
+
+{% if not queue %}
+<h1>Review</h1>
+<div class="card">
+    <p>✓ Nothing to review in {{ areas[area] }} right now.</p>
+    <p><a class="button button-secondary" href="{{ url_for('quiz', subject_id=subject['id'], area=area) }}">&larr; Back to the Quiz</a></p>
+</div>
+{% else %}
+
+<div id="review-area">
+    <div class="page-header">
+        <h1>{{ areas[area] }} review</h1>
+        <a href="{{ url_for('quiz', subject_id=subject['id'], area=area) }}">Finish for now</a>
+    </div>
+    {% if area == "blurting" %}
+    <p class="notice">🧑‍🏫 Blurt the answer on your whiteboard first, then check it.</p>
+    {% endif %}
+
+    {# "12 left" and a progress bar #}
+    <p class="muted small"><span id="progress-text"></span></p>
+    <progress id="progress-bar" class="review-progress" value="0" max="1"></progress>
+
+    <div class="card review-card">
+        {# e.g. "Cells › Mitosis · Back → front · New" #}
+        <p class="muted small" id="card-meta"></p>
+
+        {# The question side (for cloze: the text with [...]) #}
+        <div id="view-prompt" class="review-content"></div>
+
+        <button type="button" class="button review-show" id="show-answer">Show answer</button>
+
+        {# The answer side: hidden until "Show answer" #}
+        <div id="answer-area" hidden>
+            <h2 id="answer-heading">Answer</h2>
+            <div id="view-answer" class="review-content"></div>
+
+            <div class="rate-buttons">
+                <button type="button" class="button rate-incorrect" id="rate-incorrect">✗ Incorrect</button>
+                <button type="button" class="button rate-correct" id="rate-correct">✓ Correct</button>
+            </div>
+            <p id="review-status" class="error" hidden></p>
+        </div>
+    </div>
+</div>
+
+<div id="summary" class="card" hidden>
+    <h1>Review complete</h1>
+    <p id="summary-text"></p>
+    <p><a class="button" href="{{ url_for('quiz', subject_id=subject['id'], area=area) }}">Back to the Quiz</a></p>
+</div>
+
+{# The cards to review, as JSON for quiz_review.js #}
+<script type="application/json" id="review-data">{{ queue | tojson }}</script>
+
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">
+<script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
+<script src="{{ url_for('static', filename='js/cloze_extension.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
+<script src="{{ url_for('static', filename='js/quiz_review.js') }}"></script>
+{% endif %}
+{% endblock %}

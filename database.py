@@ -314,6 +314,29 @@ def create_table():
     #   fsrs_card, due_at, last_reviewed_at
     #       the review schedule, filled in from Quiz 2 (like the error log)
 
+    # --- Quiz 2: one more column on quiz_items, and the review history ---
+    #   introduced_at  when the item was first reviewed (so we can count
+    #                  how many NEW cards have been started today)
+    add_column_if_missing(connection, "quiz_items", "introduced_at", "TEXT")
+
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS quiz_reviews (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            item_id     INTEGER NOT NULL REFERENCES quiz_items(id) ON DELETE CASCADE,
+            correct     INTEGER NOT NULL CHECK (correct IN (0, 1)),
+            reviewed_at TEXT NOT NULL,
+            gap_seconds INTEGER NOT NULL
+        )
+        """
+    )
+    # Every quiz answer you give (like error_reviews, but for quiz items):
+    #   item_id ... ON DELETE CASCADE  which item; deleted along with it
+    #   correct       1 = right, 0 = wrong
+    #   reviewed_at   when (UTC)
+    #   gap_seconds   how long until it's due again, in seconds (quiz cards
+    #                 can come back in minutes, so days aren't precise enough)
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

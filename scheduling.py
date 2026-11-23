@@ -22,7 +22,8 @@ from datetime import datetime, timedelta, timezone
 from fsrs import Card, Rating, Scheduler
 
 from dates import UK, today_uk
-from settings import ERROR_LOG_RETENTION, SECURED_CORRECT_IN_A_ROW, SECURED_MIN_GAP_DAYS
+from settings import (ERROR_LOG_RETENTION, QUIZ_KNOWN_DAYS, QUIZ_RELEARN_MINUTES, QUIZ_RETENTION,
+                      SECURED_CORRECT_IN_A_ROW, SECURED_MIN_GAP_DAYS)
 
 # The scheduler for error log questions.
 #   desired_retention: 0.95 (from settings.py)
@@ -111,3 +112,65 @@ def is_secured(results, due_at, last_reviewed_at):
         return False
     gap = datetime.fromisoformat(due_at) - datetime.fromisoformat(last_reviewed_at)
     return gap.days > SECURED_MIN_GAP_DAYS
+
+
+# =====================================================================
+# Quiz cards (added in Quiz 2)
+# =====================================================================
+
+# The scheduler for quiz cards: 90% target retention, and Anki-style
+# "learning steps": a new or forgotten card you get WRONG comes back
+# QUIZ_RELEARN_MINUTES (10) minutes later, in the same review, until you
+# get it right. Then it's scheduled in days, like any other card.
+QUIZ_SCHEDULER = Scheduler(
+    desired_retention=QUIZ_RETENTION,
+    learning_steps=(timedelta(minutes=QUIZ_RELEARN_MINUTES),),
+    relearning_steps=(timedelta(minutes=QUIZ_RELEARN_MINUTES),),
+)
+
+
+def quiz_review(card_json, correct, now=None):
+    """Record one quiz answer. card_json can be None for a NEW item (never
+    reviewed): a fresh card is made first.
+    Returns (new card JSON, new due time text, seconds until it's due)."""
+    now = now or datetime.now(timezone.utc)
+    card = Card.from_json(card_json) if card_json else Card(due=now)
+    rating = Rating.Good if correct else Rating.Again
+    card, _ = QUIZ_SCHEDULER.review_card(card, rating, now)
+    gap_seconds = max(int((card.due - now).total_seconds()), 60)
+    return card.to_json(), card.due.isoformat(timespec="seconds"), gap_seconds
+
+
+def quiz_preview(card_json, now=None):
+    """What each button would do, without saving: e.g.
+    {"correct": "3 days", "incorrect": "10 min"}."""
+    now = now or datetime.now(timezone.utc)
+    return {
+        "correct": seconds_text(quiz_review(card_json, True, now)[2]),
+        "incorrect": seconds_text(quiz_review(card_json, False, now)[2]),
+    }
+
+
+def seconds_text(seconds):
+    """A gap in seconds, in friendly words: "10 min", "5 hours", "3 days"..."""
+    if seconds < 3600:
+        return f"{max(round(seconds / 60), 1)} min"
+    if seconds < 86400:
+        hours = round(seconds / 3600)
+        return f"{hours} hour" + ("" if hours == 1 else "s")
+    return gap_text(round(seconds / 86400))
+
+
+def quiz_item_status(item):
+    """One quiz item's status:
+      "new"      - never reviewed
+      "due"      - due today or earlier
+      "learning" - being learned: wrong recently, or its gap is still short
+      "known"    - its gap between reviews is QUIZ_KNOWN_DAYS (21) or more
+    item needs fsrs_card, due_at and last_reviewed_at."""
+    if not item["fsrs_card"]:
+        return "new"
+    if is_due(item["due_at"]):
+        return "due"
+    gap = datetime.fromisoformat(item["due_at"]) - datetime.fromisoformat(item["last_reviewed_at"])
+    return "known" if gap.days >= QUIZ_KNOWN_DAYS else "learning"

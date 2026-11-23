@@ -100,3 +100,21 @@ ERROR_LOG_RETENTION = 0.95
 # many days. Secured questions still come back now and then, at long gaps.
 SECURED_CORRECT_IN_A_ROW = 3
 SECURED_MIN_GAP_DAYS = 30
+
+# --- Quiz reviewing (added in Quiz 2) -------------------------------------
+
+# Target retention for quiz cards: 0.90 = 90% (Anki's default). Separate
+# from the error log's 95%, because flashcards are quicker, smaller facts.
+QUIZ_RETENTION = 0.90
+
+# A card you get WRONG comes back this many minutes later, in the same
+# review (like Anki), until you get it right.
+QUIZ_RELEARN_MINUTES = 10
+
+# How many NEW cards each area introduces per day, so making lots of
+# cards at once doesn't swamp you. Blurting takes longer (whiteboard).
+NEW_CARDS_PER_DAY = {"flashcards": 20, "blurting": 10}
+
+# A card counts as "Known" once its gap between reviews is at least this
+# many days (Anki calls these "mature" cards).
+QUIZ_KNOWN_DAYS = 21
