@@ -58,6 +58,13 @@
     </span>
     {# id="last-edited": note_editor.js updates this after each save #}
     <span class="muted small">Last edited <span id="last-edited">{{ note["last_edited_at"] | uk_datetime }}</span></span>
+    {# Pushes the button to the right-hand end of the row #}
+    <span class="spacer"></span>
+    {# Moves the note to the Bin. Any unsaved typing is still sent first:
+       leaving the page triggers note_editor.js's last-chance save. #}
+    <form method="post" action="{{ url_for('delete_note', subject_id=subject['id'], note_id=note['id']) }}">
+        <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
+    </form>
 </div>
 
 {# --- The formatting toolbar. Each button has a data-action saying what it

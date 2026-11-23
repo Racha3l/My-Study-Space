@@ -188,7 +188,12 @@
   titleInput.addEventListener("keydown", function (event) {
     if (event.key === "Enter") {
       event.preventDefault();
+      // focus("start") puts the cursor at the start of the note, but TipTap
+      // only moves the keyboard there on the next screen refresh, so fast
+      // typing could still land in the title. view.focus() moves the
+      // keyboard into the note immediately.
       editor.commands.focus("start");
+      editor.view.focus();
     }
   });
 

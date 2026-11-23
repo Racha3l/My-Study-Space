@@ -147,6 +147,29 @@ def create_table():
     #                  "edited" when it's created.
     #   All times are saved in UTC (see dates.py).
 
+    # --- Notes 3: two more columns on notes ---
+    # CREATE TABLE IF NOT EXISTS (above) doesn't change a table that already
+    # exists, so for databases made by an older version we add the new
+    # columns here, only if they're missing. Existing notes aren't touched.
+    #   deleted_at  when the note was moved to the Bin. Empty (NULL) means
+    #               it's NOT in the Bin.
+    #   file_size   for uploaded files: the size in bytes.
+    add_column_if_missing(connection, "notes", "deleted_at", "TEXT")
+    add_column_if_missing(connection, "notes", "file_size", "INTEGER")
+
+    # --- app_settings: small things the app needs to remember ---
+    # Each row is a name and a value, e.g.
+    #   "bin_reminder_snoozed_until:1" -> "2026-11-30T14:05:00+00:00"
+    # (when the "Bin is getting full" reminder for subject 1 may show again).
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS app_settings (
+            name  TEXT PRIMARY KEY,
+            value TEXT
+        )
+        """
+    )
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()
@@ -181,6 +204,18 @@ def create_subtopics_table(connection):
     #       because subtopics from the old version only have a date, no time.
     #   UNIQUE (topic_id, name)
     #       No two subtopics in the same topic can share a name.
+
+
+def add_column_if_missing(connection, table, column, column_type):
+    """Add a column to a table, but only if the table doesn't have it yet.
+
+    PRAGMA table_info lists a table's columns. ALTER TABLE ... ADD COLUMN
+    adds a new, empty column to every existing row. The table and column
+    names here are always typed by us in this file, never by the user.
+    """
+    existing = [row["name"] for row in connection.execute(f"PRAGMA table_info({table})")]
+    if column not in existing:
+        connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {column_type}")
 
 
 def has_old_subtopics_table(connection):

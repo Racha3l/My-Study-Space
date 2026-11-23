@@ -39,7 +39,8 @@ Subject -> Topic -> Subtopic and help the user finish what they started.
 - Other sections are "Coming soon" placeholders (coming_soon.html).
 - Phase 1 order (user's choice): Notes, then Error log, then Flashcards (FSRS), then Meta-questions.
   - Notes 2 DONE: toggles (TipTap Details, persist open state, new toggles start open), columns (our own extension in static/js/columns_extension.js: 2 or 3 columns, data-divider line/none, no nesting), maths (InlineMath/BlockMath + KaTeX, maths box with live preview and symbol buttons), images (upload route saves to uploads/note-images/ with random names; paste, drag, Insert menu; sizes small/medium/full). KaTeX CSS + woff2 fonts in static/vendor/katex. KaTeX is pinned to 0.18.x (the maths extension's limit).
-  - NEXT: Notes 3 = upload files as notes + a Bin (restore / delete for good).
+  - Notes 3 DONE: uploaded files as notes (kind='file', stored in uploads/note-files/ with random names; types and limits in settings.py NOTE_FILE_TYPES / MAX_NOTE_FILE_MB; PDF/image/text shown in page, Word/PowerPoint download). note_file.html + static/js/note_file.js (title/folder autosave). Bin: notes.deleted_at (NULL = not binned) - EVERY notes query must filter `deleted_at IS NULL` unless it's the Bin. Restore / delete forever (also removes the file and unshared images) / empty Bin. "Bin is getting full" banner (BIN_REMINDER_* in settings.py; snooze saved in app_settings). confirm.js: forms with data-confirm ask first.
+  - NEXT: Error log (plan it first; each question needs its own review due date - see docs/SPEC.md).
   - The meta-questions area on notes is built with the Meta-questions section.
 - Flashcards will use FSRS via the `fsrs` library (decided).
 

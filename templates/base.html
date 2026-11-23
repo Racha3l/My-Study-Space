@@ -75,7 +75,7 @@
                .get(endpoint, []) gives that tab's list, or [] if it has none. #}
             {% set sub_pages = {
                 "topics": ["topic_page", "subtopic_page"],
-                "notes": ["note_page", "notes_combined"],
+                "notes": ["note_page", "notes_combined", "notes_bin"],
             } %}
             <a href="{{ url_for(endpoint, subject_id=subject['id']) }}"
                class="{{ 'active' if request.endpoint == endpoint
@@ -91,5 +91,8 @@
     <main class="container">
         {% block content %}{% endblock %}
     </main>
+
+    {# confirm.js: any form with data-confirm="..." asks "Are you sure?" first #}
+    <script src="{{ url_for('static', filename='js/confirm.js') }}"></script>
 </body>
 </html>

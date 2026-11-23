@@ -7,7 +7,12 @@
      notes             = the notes in the chosen folder, newest edit first
      selected_topic    = the topic being viewed (or nothing)
      selected_subtopic = the subtopic being viewed (or nothing)
-   If neither is set, you're looking at "All notes".
+     skipped           = how many uploaded files were skipped (or nothing)
+     binned_note       = a note that was just moved to the Bin (or nothing)
+     bin               = how full the Bin is: count, bytes, remind
+     max_file_mb       = the biggest file that can be uploaded, in MB
+   If neither selected_topic nor selected_subtopic is set, you're looking
+   at "All notes".
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -44,10 +49,49 @@
         {# "for ... else": shown when the loop has nothing to go through #}
         <p class="muted small">No topics yet. <a href="{{ url_for('topics', subject_id=subject['id']) }}">Add topics</a>.</p>
         {% endfor %}
+
+        {# The Bin, at the bottom of the folder list, with how many notes are in it #}
+        <a class="folder-link bin-link" href="{{ url_for('notes_bin', subject_id=subject['id']) }}">
+            🗑 Bin <span class="count">{{ bin.count }}</span>
+        </a>
     </aside>
 
     {# ============ RIGHT: the notes in the chosen folder ============ #}
     <section>
+        {# --- Messages at the top (each only shows when it applies) --- #}
+
+        {# The Bin is getting full (see BIN_REMINDER_... in settings.py) #}
+        {% if bin.remind %}
+        <div class="notice notice-warning">
+            <span>🗑 <strong>Your Bin is getting full</strong>: {{ bin.count }} note{{ "" if bin.count == 1 else "s" }}
+                {% if bin.bytes %}({{ bin.bytes | readable_size }}){% endif %}. Have a look and empty what you don't need.</span>
+            <span class="header-actions">
+                <a class="button button-small" href="{{ url_for('notes_bin', subject_id=subject['id']) }}">Review Bin</a>
+                <form method="post" action="{{ url_for('snooze_bin_reminder', subject_id=subject['id']) }}">
+                    <button type="submit" class="button button-secondary button-small">Remind me later</button>
+                </form>
+            </span>
+        </div>
+        {% endif %}
+
+        {# A note was just moved to the Bin: offer to undo it #}
+        {% if binned_note %}
+        <div class="notice">
+            <span>"{{ binned_note["title"] }}" was moved to the Bin.</span>
+            <form method="post" action="{{ url_for('restore_note', subject_id=subject['id'], note_id=binned_note['id']) }}">
+                <button type="submit" class="button button-secondary button-small">Undo</button>
+            </form>
+        </div>
+        {% endif %}
+
+        {# Some uploaded files weren't allowed #}
+        {% if skipped %}
+        <div class="notice notice-warning">
+            <span>{{ skipped }} file{{ "" if skipped == 1 else "s" }} couldn't be uploaded. You can upload PDF, Word,
+                PowerPoint, image and text files, up to {{ max_file_mb }} MB each.</span>
+        </div>
+        {% endif %}
+
         <div class="page-header">
             {# The heading says which folder you're in #}
             {% if selected_subtopic %}
@@ -66,9 +110,16 @@
             <div class="header-actions">
                 <a class="button button-secondary"
                    href="{{ url_for('notes_combined', subject_id=subject['id'], subtopic_id=selected_subtopic['id']) }}">View as one page</a>
-                <form method="post" action="{{ url_for('new_note', subject_id=subject['id']) }}">
+                {# One form, two buttons: "+ New note" sends it to new_note(); "Upload
+                   files" (with notes_upload.js) sends the chosen files to
+                   upload_note_files() instead. enctype="multipart/form-data" is
+                   needed for a form to be able to send files. #}
+                <form method="post" action="{{ url_for('new_note', subject_id=subject['id']) }}"
+                      enctype="multipart/form-data" class="header-actions"
+                      data-upload-url="{{ url_for('upload_note_files', subject_id=subject['id']) }}">
                     {# hidden: sends the subtopic's id without showing a box #}
                     <input type="hidden" name="subtopic_id" value="{{ selected_subtopic['id'] }}">
+                    {% include "upload_button.html" %}
                     <button type="submit" class="button">+ New note</button>
                 </form>
             </div>
@@ -80,8 +131,10 @@
            so a note can never end up unsorted. Only list the subtopics in
            the folder being viewed (one topic, or every topic). #}
         {% set has_subtopics = namespace(value=false) %}
-        <form method="post" action="{{ url_for('new_note', subject_id=subject['id']) }}" class="card inline-form">
-            <label for="new-note-subtopic">New note in</label>
+        <form method="post" action="{{ url_for('new_note', subject_id=subject['id']) }}" class="card inline-form"
+              enctype="multipart/form-data"
+              data-upload-url="{{ url_for('upload_note_files', subject_id=subject['id']) }}">
+            <label for="new-note-subtopic">New note or file in</label>
             <div class="inline-form-row">
                 <select id="new-note-subtopic" name="subtopic_id" required>
                     {% for item in tree if not selected_topic or item.topic["id"] == selected_topic["id"] %}
@@ -97,6 +150,7 @@
                     {% endfor %}
                 </select>
                 <button type="submit" class="button">+ New note</button>
+                {% include "upload_button.html" %}
             </div>
         </form>
         {# namespace lets a value set inside a loop be read after it.
@@ -123,7 +177,8 @@
             <ul class="card item-list note-list">
                 {% for note in group.list %}
                 <li>
-                    <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">{{ note["title"] }}</a>
+                    {# note_icon.html adds the file-type icon for uploaded files #}
+                    <span>{% include "note_icon.html" %}<a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">{{ note["title"] }}</a></span>
                     <span class="muted small">Edited {{ note["last_edited_at"] | uk_datetime }}</span>
                 </li>
                 {% endfor %}
@@ -134,7 +189,7 @@
                 {% for note in notes %}
                 <li>
                     <span>
-                        <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">{{ note["title"] }}</a>
+                        {% include "note_icon.html" %}<a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">{{ note["title"] }}</a>
                         {# In "All notes", also show which folder each note is in #}
                         {% if not selected_subtopic %}
                         <span class="muted small note-path">{{ note["topic_name"] }} &rsaquo; {{ note["subtopic_name"] }}</span>
@@ -150,4 +205,6 @@
         {% endif %}
     </section>
 </div>
+{# notes_upload.js makes the "Upload files" buttons work #}
+<script src="{{ url_for('static', filename='js/notes_upload.js') }}"></script>
 {% endblock %}

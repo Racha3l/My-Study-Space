@@ -32,16 +32,26 @@
         <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">Edit</a>
     </div>
     <p class="muted small">Created {{ note["created_at"] | uk_datetime }} · Last edited {{ note["last_edited_at"] | uk_datetime }}</p>
-    {# note_viewer.js fills each of these boxes with one note, in order #}
+    {% if note["kind"] == "file" %}
+    {# An uploaded file: show what it is, with a link to open it #}
+    <p class="combined-file">
+        <span aria-hidden="true">{{ file_type(note["file_name"])[1] }}</span> {{ note["file_name"] }}
+        <span class="muted small">· {{ note["file_size"] | readable_size }}</span>
+        · <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">Open</a>
+    </p>
+    {% else %}
+    {# note_viewer.js fills each of these boxes with one written note, in order #}
     <div class="note-content"></div>
+    {% endif %}
 </article>
 {% else %}
 <p class="empty">No notes in this subtopic yet.</p>
 {% endfor %}
 
-{# The notes' contents as a JSON list, for note_viewer.js.
-   map(attribute="content") picks out just the content of each note. #}
-<script type="application/json" id="notes-data">{{ notes | map(attribute="content") | list | tojson }}</script>
+{# The WRITTEN notes' contents as a JSON list, for note_viewer.js.
+   selectattr keeps only notes whose kind is "text" (uploaded files have no
+   boxes to fill); map(attribute="content") then picks out their content. #}
+<script type="application/json" id="notes-data">{{ notes | selectattr("kind", "equalto", "text") | map(attribute="content") | list | tojson }}</script>
 
 {# The same files as the note editor, so toggles, columns and maths look the same #}
 <link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">

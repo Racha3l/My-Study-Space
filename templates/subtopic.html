@@ -96,7 +96,7 @@
     <ul class="item-list">
         {% for note in notes %}
         <li>
-            <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">{{ note["title"] }}</a>
+            <span>{% include "note_icon.html" %}<a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">{{ note["title"] }}</a></span>
             <span class="muted small">Edited {{ note["last_edited_at"] | uk_datetime }}</span>
         </li>
         {% endfor %}

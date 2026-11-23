@@ -7,11 +7,14 @@
 # --- Imports: load the tools this file needs -----------------------
 
 # timedelta = an amount of time, e.g. "1 day", which we can add to a date.
-from datetime import timedelta
+# datetime and timezone are used to work out "7 days from now".
+from datetime import datetime, timedelta, timezone
 
-# os.path helps build file paths; uuid makes long random names, which we
+# os.path helps build file paths; re finds patterns in text (used to find
+# image addresses inside a note); uuid makes long random names, which we
 # use to name uploaded files so two files can never have the same name.
 import os
+import re
 import uuid
 
 # Tools from Flask:
@@ -29,8 +32,9 @@ from flask import (Flask, abort, jsonify, redirect, render_template, request,
 # Our own functions and settings, from our other files.
 from database import create_table, get_connection
 from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
-from settings import (FIRST_REVIEW_GAP, MAX_UPLOAD_MB, NOTE_IMAGE_TYPES, REVIEW_GAPS,
-                      UPLOAD_FOLDER)
+from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_DAYS,
+                      FIRST_REVIEW_GAP, MAX_NOTE_FILE_MB, MAX_REQUEST_MB, MAX_UPLOAD_MB,
+                      NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, REVIEW_GAPS, UPLOAD_FOLDER)
 
 
 # --- Set up the app -------------------------------------------------
@@ -45,19 +49,57 @@ app = Flask(__name__)
 app.add_template_filter(uk_date)
 app.add_template_filter(uk_datetime)
 
-# The biggest upload Flask will accept, in bytes (1 MB = 1024 * 1024 bytes).
-# Anything bigger is refused before it's even saved.
-app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+# The biggest upload Flask will accept in one go, in bytes
+# (1 MB = 1024 * 1024 bytes). Anything bigger is refused before it's saved.
+# Each kind of upload also checks its own, smaller limit per file.
+app.config["MAX_CONTENT_LENGTH"] = MAX_REQUEST_MB * 1024 * 1024
+
+
+def readable_size(size):
+    """Turn a number of bytes into something readable, e.g. "2.3 MB".
+    Used in templates like this:  {{ note["file_size"] | readable_size }}
+    """
+    if not size:
+        return ""
+    if size < 1024 * 1024:
+        # // divides and drops the decimals; max(..., 1) never shows "0 KB"
+        return f"{max(size // 1024, 1)} KB"
+    # :.1f shows one decimal place, e.g. 2.3
+    return f"{size / (1024 * 1024):.1f} MB"
+
+
+def file_type(file_name):
+    """Look up a file's type from the end of its name, using NOTE_FILE_TYPES
+    in settings.py. Returns (name, icon, can_show_in_page), e.g.
+    ("PDF", "📕", True). Unknown types get a plain file icon."""
+    ending = (file_name or "").rsplit(".", 1)[-1].lower()
+    return NOTE_FILE_TYPES.get(ending, ("File", "📄", False))
+
+
+app.add_template_filter(readable_size)
+# add_template_global makes a function usable inside every template,
+# e.g.  {{ file_type(note["file_name"])[1] }}  gives the file's icon.
+app.add_template_global(file_type)
 
 # Make sure the database tables exist before anyone loads a page.
 create_table()
 
 
 # If an upload is too big, Flask stops with error 413 ("too large").
-# This sends a clear message back instead, as JSON, which the note editor shows.
+# This sends a clear message back instead. Images in notes are sent by
+# JavaScript, which expects JSON; other uploads get a normal page.
 @app.errorhandler(413)
 def upload_too_large(error):
-    return jsonify(saved=False, error=f"That file is too big (the limit is {MAX_UPLOAD_MB} MB)."), 413
+    message = "That upload is too big."
+    if request.path.endswith("/images"):
+        return jsonify(saved=False, error=f"That file is too big (the limit is {MAX_UPLOAD_MB} MB)."), 413
+    return render_template(
+        "message.html",
+        title="Upload too big",
+        message=f"{message} Each file can be up to {MAX_NOTE_FILE_MB} MB, and one upload "
+                f"can be up to {MAX_REQUEST_MB} MB in total. Try fewer files at once.",
+        back_url=request.referrer,
+    ), 413
 
 
 # --- Helper ---------------------------------------------------------
@@ -424,7 +466,8 @@ def subtopic_page(subject_id, subtopic_id):
     ).fetchall()
     # This subtopic's notes, most recently edited first.
     subtopic_notes = connection.execute(
-        "SELECT * FROM notes WHERE subtopic_id = ? ORDER BY last_edited_at DESC",
+        "SELECT * FROM notes WHERE subtopic_id = ? AND deleted_at IS NULL "
+        "ORDER BY last_edited_at DESC",
         (subtopic_id,),
     ).fetchall()
     connection.close()
@@ -518,14 +561,15 @@ def get_folder_tree(subject_id):
         "SELECT * FROM topics WHERE subject_id = ? ORDER BY name", (subject_id,)
     ).fetchall()
     # LEFT JOIN keeps subtopics that have NO notes (a normal JOIN would
-    # drop them). COUNT(notes.id) counts each subtopic's notes, and
-    # GROUP BY makes one result row per subtopic.
+    # drop them). "deleted_at IS NULL" skips notes in the Bin.
+    # COUNT(notes.id) counts each subtopic's notes, and GROUP BY makes one
+    # result row per subtopic.
     subtopics = connection.execute(
         "SELECT subtopics.id, subtopics.name, subtopics.topic_id, "
         "       COUNT(notes.id) AS note_count "
         "FROM subtopics "
         "JOIN topics ON subtopics.topic_id = topics.id "
-        "LEFT JOIN notes ON notes.subtopic_id = subtopics.id "
+        "LEFT JOIN notes ON notes.subtopic_id = subtopics.id AND notes.deleted_at IS NULL "
         "WHERE topics.subject_id = ? "
         "GROUP BY subtopics.id ORDER BY subtopics.name",
         (subject_id,),
@@ -564,11 +608,12 @@ def notes(subject_id):
     # The basic question: every note in this subject, with its folder names.
     sql = (
         "SELECT notes.id, notes.title, notes.last_edited_at, notes.subtopic_id, "
+        "       notes.kind, notes.file_name, "
         "       subtopics.name AS subtopic_name, topics.name AS topic_name "
         "FROM notes "
         "JOIN subtopics ON notes.subtopic_id = subtopics.id "
         "JOIN topics ON subtopics.topic_id = topics.id "
-        "WHERE topics.subject_id = ? "
+        "WHERE topics.subject_id = ? AND notes.deleted_at IS NULL "
     )
     values = [subject_id]
     # These say which folder is selected; only one is set at a time.
@@ -592,6 +637,23 @@ def notes(subject_id):
     note_rows = [dict(row) for row in connection.execute(sql, values).fetchall()]
     connection.close()
 
+    # Messages to show at the top, passed in the address after a redirect:
+    #   ?skipped=2  -> 2 uploaded files weren't allowed and were skipped
+    #   ?binned=14  -> note 14 was just moved to the Bin (offer "Undo")
+    skipped = request.args.get("skipped", type=int)
+    binned_note = None
+    binned_id = request.args.get("binned", type=int)
+    if binned_id:
+        connection = get_connection()
+        binned_note = connection.execute(
+            "SELECT notes.id, notes.title FROM notes "
+            "JOIN subtopics ON notes.subtopic_id = subtopics.id "
+            "JOIN topics ON subtopics.topic_id = topics.id "
+            "WHERE notes.id = ? AND topics.subject_id = ? AND notes.deleted_at IS NOT NULL",
+            (binned_id, subject_id),
+        ).fetchone()
+        connection.close()
+
     return render_template(
         "notes.html",
         subject=subject,
@@ -599,6 +661,10 @@ def notes(subject_id):
         notes=note_rows,
         selected_topic=selected_topic,
         selected_subtopic=selected_subtopic,
+        skipped=skipped,
+        binned_note=binned_note,
+        bin=bin_status(subject_id),
+        max_file_mb=MAX_NOTE_FILE_MB,
     )
 
 
@@ -629,9 +695,14 @@ def new_note(subject_id):
 
 @app.route("/subjects/<int:subject_id>/notes/<int:note_id>")
 def note_page(subject_id, note_id):
-    """Open a note in the editor."""
+    """Open a note: written notes in the editor, uploaded files in the file viewer."""
     subject = get_subject(subject_id)
     note = get_note(subject_id, note_id)
+
+    # A note in the Bin can't be opened; show the Bin instead, where it
+    # can be restored.
+    if note["deleted_at"]:
+        return redirect(url_for("notes_bin", subject_id=subject_id))
 
     # Remember when this note was opened BEFORE now, to show on the page,
     # then save "now" as the new last-opened time.
@@ -644,12 +715,25 @@ def note_page(subject_id, note_id):
     connection.commit()
     connection.close()
 
+    # Uploaded files use their own page (no editor), written notes the editor.
+    template = "note_file.html" if note["kind"] == "file" else "note.html"
+    # For text files, read the text so the page can show it. errors="replace"
+    # swaps any characters that can't be read for a ? instead of crashing.
+    # [:1_000_000] shows at most the first million characters.
+    file_text = None
+    if note["kind"] == "file" and file_type(note["file_name"])[0] == "Text":
+        path = os.path.join(UPLOAD_FOLDER, note["stored_file"])
+        if os.path.exists(path):
+            with open(path, encoding="utf-8", errors="replace") as text_file:
+                file_text = text_file.read(1_000_000)
+
     return render_template(
-        "note.html",
+        template,
         subject=subject,
         note=note,
         tree=get_folder_tree(subject_id),
         previously_opened=previously_opened,
+        file_text=file_text,
     )
 
 
@@ -724,16 +808,18 @@ def upload_note_image(subject_id, note_id):
     if image is None or not image.filename:
         return jsonify(saved=False, error="No image was sent."), 400
 
-    # The file type is the part of the name after the last dot, e.g. "png".
+    # The file's ending is the part of the name after the last dot, e.g. "png".
     # rsplit(".", 1) splits once, from the right; [-1] takes the last piece.
-    file_type = image.filename.rsplit(".", 1)[-1].lower()
-    if file_type not in NOTE_IMAGE_TYPES or not image.mimetype.startswith("image/"):
+    ending = image.filename.rsplit(".", 1)[-1].lower()
+    if ending not in NOTE_IMAGE_TYPES or not image.mimetype.startswith("image/"):
         return jsonify(saved=False, error="Please use a PNG, JPG, GIF or WebP image."), 400
+    if file_size_of(image) > MAX_UPLOAD_MB * 1024 * 1024:
+        return jsonify(saved=False, error=f"That file is too big (the limit is {MAX_UPLOAD_MB} MB)."), 413
 
     # Save it under a new random name (e.g. "3f9c...a1.png"), never the name
     # it came with. That way two images called "screenshot.png" can't
     # overwrite each other, and odd file names can't cause problems.
-    stored_name = f"{uuid.uuid4().hex}.{file_type}"
+    stored_name = f"{uuid.uuid4().hex}.{ending}"
     folder = os.path.join(UPLOAD_FOLDER, "note-images")
     # exist_ok=True: create the folder if needed, and don't complain if it's there.
     os.makedirs(folder, exist_ok=True)
@@ -752,6 +838,256 @@ def uploaded_file(filename):
     return send_from_directory(UPLOAD_FOLDER, filename)
 
 
+# --- Uploaded files as notes (Notes 3) -----------------------------------
+
+def file_size_of(uploaded_file):
+    """Return the size of an uploaded file in bytes, without reading it all.
+
+    seek(0, 2) jumps to the END of the file; tell() says how far in we are
+    (which is the size); seek(0) jumps back to the start so it can be saved.
+    """
+    uploaded_file.seek(0, 2)
+    size = uploaded_file.tell()
+    uploaded_file.seek(0)
+    return size
+
+
+# The "Upload file" button sends one or more files here, with the subtopic.
+@app.route("/subjects/<int:subject_id>/notes/upload", methods=["POST"])
+def upload_note_files(subject_id):
+    """Save each uploaded file as a note in the chosen subtopic."""
+    get_subject(subject_id)
+    subtopic_id = request.form.get("subtopic_id", type=int) or 0
+    get_subtopic(subject_id, subtopic_id)   # must be a real subtopic here
+
+    # getlist gives ALL the files sent under the name "files".
+    files = [f for f in request.files.getlist("files") if f and f.filename]
+    folder = os.path.join(UPLOAD_FOLDER, "note-files")
+    os.makedirs(folder, exist_ok=True)
+
+    new_ids = []      # the ids of the notes we create
+    skipped = 0       # how many files weren't allowed
+    connection = get_connection()
+    for uploaded in files:
+        # os.path.basename removes any folder part a browser might send,
+        # leaving just the name, e.g. "Cell biology.pdf".
+        original_name = os.path.basename(uploaded.filename)
+        ending = original_name.rsplit(".", 1)[-1].lower() if "." in original_name else ""
+        size = file_size_of(uploaded)
+        if ending not in NOTE_FILE_TYPES or size > MAX_NOTE_FILE_MB * 1024 * 1024:
+            skipped += 1
+            continue   # skip this file and carry on with the next
+
+        # Saved under a random name (see upload_note_image for why).
+        stored_name = f"note-files/{uuid.uuid4().hex}.{ending}"
+        uploaded.save(os.path.join(UPLOAD_FOLDER, stored_name))
+
+        # The note's title is the file name without its ending, e.g.
+        # "Cell biology". rsplit(".", 1)[0] keeps everything before the last dot.
+        title = original_name.rsplit(".", 1)[0][:200] or "Untitled file"
+        now = now_for_saving()
+        cursor = connection.execute(
+            "INSERT INTO notes (subtopic_id, title, kind, file_name, stored_file, "
+            "                   file_size, created_at, last_edited_at) "
+            "VALUES (?, ?, 'file', ?, ?, ?, ?, ?)",
+            (subtopic_id, title, original_name, stored_name, size, now, now),
+        )
+        new_ids.append(cursor.lastrowid)
+    connection.commit()
+    connection.close()
+
+    # One file uploaded and nothing skipped: open it. Otherwise show the
+    # subtopic's notes, with a message if any files were skipped.
+    if len(new_ids) == 1 and skipped == 0:
+        return redirect(url_for("note_page", subject_id=subject_id, note_id=new_ids[0]))
+    return redirect(url_for("notes", subject_id=subject_id, subtopic=subtopic_id,
+                            skipped=skipped or None))
+
+
+# Sends an uploaded file note's file. Used by the PDF/image viewer on the
+# file page, and by the Download button (which adds ?download=1).
+@app.route("/subjects/<int:subject_id>/notes/<int:note_id>/file")
+def note_file(subject_id, note_id):
+    """Send the file of an uploaded file note."""
+    get_subject(subject_id)
+    note = get_note(subject_id, note_id)
+    if note["kind"] != "file":
+        abort(404)
+    return send_from_directory(
+        UPLOAD_FOLDER,
+        note["stored_file"],
+        # download_name: the name the file is saved as, i.e. its ORIGINAL name.
+        download_name=note["file_name"],
+        # as_attachment=True makes the browser download it instead of showing it.
+        as_attachment=request.args.get("download") == "1",
+    )
+
+
+# --- The Bin (Notes 3) --------------------------------------------------------
+
+def bin_status(subject_id):
+    """How full this subject's Bin is, and whether to show the reminder.
+
+    Returns a dictionary like:
+      {"count": 23, "bytes": 180000000, "remind": True}
+    """
+    connection = get_connection()
+    # COUNT(*) counts the notes; SUM(...) adds up their file sizes.
+    # COALESCE(x, 0) means "x, or 0 if x is empty" (written notes have no size).
+    row = connection.execute(
+        "SELECT COUNT(*) AS count, COALESCE(SUM(notes.file_size), 0) AS bytes "
+        "FROM notes JOIN subtopics ON notes.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND notes.deleted_at IS NOT NULL",
+        (subject_id,),
+    ).fetchone()
+    # When "Remind me later" was last pressed, it saved a time until which
+    # the reminder stays hidden. Look it up (it may not exist).
+    snoozed = connection.execute(
+        "SELECT value FROM app_settings WHERE name = ?",
+        (f"bin_reminder_snoozed_until:{subject_id}",),
+    ).fetchone()
+    connection.close()
+
+    is_full = (row["count"] >= BIN_REMINDER_NOTES
+               or row["bytes"] >= BIN_REMINDER_MB * 1024 * 1024)
+    # Saved times are UTC text, which sorts in time order, so comparing the
+    # text works: "is the snooze time still in the future?"
+    is_snoozed = snoozed is not None and snoozed["value"] > now_for_saving()
+    return {"count": row["count"], "bytes": row["bytes"], "remind": is_full and not is_snoozed}
+
+
+@app.route("/subjects/<int:subject_id>/notes/bin")
+def notes_bin(subject_id):
+    """Show the notes in this subject's Bin, most recently deleted first."""
+    subject = get_subject(subject_id)
+    connection = get_connection()
+    binned = connection.execute(
+        "SELECT notes.*, subtopics.name AS subtopic_name, topics.name AS topic_name "
+        "FROM notes JOIN subtopics ON notes.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND notes.deleted_at IS NOT NULL "
+        "ORDER BY notes.deleted_at DESC",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+    return render_template("bin.html", subject=subject, notes=binned, bin=bin_status(subject_id))
+
+
+@app.route("/subjects/<int:subject_id>/notes/<int:note_id>/delete", methods=["POST"])
+def delete_note(subject_id, note_id):
+    """Move a note to the Bin (it can be restored from there)."""
+    get_subject(subject_id)
+    note = get_note(subject_id, note_id)
+    connection = get_connection()
+    connection.execute(
+        "UPDATE notes SET deleted_at = ? WHERE id = ?", (now_for_saving(), note_id)
+    )
+    connection.commit()
+    connection.close()
+    # Back to the folder it was in, with an "Undo" message at the top.
+    return redirect(url_for("notes", subject_id=subject_id,
+                            subtopic=note["subtopic_id"], binned=note_id))
+
+
+@app.route("/subjects/<int:subject_id>/notes/<int:note_id>/restore", methods=["POST"])
+def restore_note(subject_id, note_id):
+    """Take a note out of the Bin, back into its folder, then open it."""
+    get_subject(subject_id)
+    get_note(subject_id, note_id)
+    connection = get_connection()
+    # Setting deleted_at back to NULL (empty) is all it takes.
+    connection.execute("UPDATE notes SET deleted_at = NULL WHERE id = ?", (note_id,))
+    connection.commit()
+    connection.close()
+    return redirect(url_for("note_page", subject_id=subject_id, note_id=note_id))
+
+
+def delete_forever(connection, note):
+    """Delete one note for good: its uploaded file, any images inside it that
+    no other note uses, and finally the note itself."""
+    # 1. An uploaded file note: delete its file.
+    if note["stored_file"]:
+        remove_upload(note["stored_file"])
+
+    # 2. Images inside a written note. re.findall finds every image address
+    #    in the note's HTML, e.g. "/uploads/note-images/3f9c...a1.png", and
+    #    keeps the part in brackets: "note-images/3f9c...a1.png".
+    for image in set(re.findall(r"/uploads/(note-images/[0-9a-f]+\.\w+)", note["content"] or "")):
+        # Only delete it if no OTHER note (including ones in the Bin) uses it.
+        # (A note copied from another could share an image.)
+        used_elsewhere = connection.execute(
+            "SELECT 1 FROM notes WHERE id != ? AND content LIKE ?",
+            (note["id"], f"%{image}%"),
+        ).fetchone()
+        if not used_elsewhere:
+            remove_upload(image)
+
+    # 3. The note itself.
+    connection.execute("DELETE FROM notes WHERE id = ?", (note["id"],))
+
+
+def remove_upload(stored_name):
+    """Delete one file from the uploads folder, if it's there.
+
+    os.path.realpath works out the real, full path. Checking it starts with
+    the uploads folder means a strange stored name can never delete a file
+    anywhere else on your computer.
+    """
+    path = os.path.realpath(os.path.join(UPLOAD_FOLDER, stored_name))
+    if path.startswith(os.path.realpath(UPLOAD_FOLDER) + os.sep) and os.path.isfile(path):
+        os.remove(path)
+
+
+@app.route("/subjects/<int:subject_id>/notes/<int:note_id>/delete-forever", methods=["POST"])
+def delete_note_forever(subject_id, note_id):
+    """Delete one note from the Bin for good."""
+    get_subject(subject_id)
+    note = get_note(subject_id, note_id)
+    # Only notes already in the Bin can be deleted for good.
+    if not note["deleted_at"]:
+        abort(400)
+    connection = get_connection()
+    delete_forever(connection, note)
+    connection.commit()
+    connection.close()
+    return redirect(url_for("notes_bin", subject_id=subject_id))
+
+
+@app.route("/subjects/<int:subject_id>/notes/bin/empty", methods=["POST"])
+def empty_bin(subject_id):
+    """Delete every note in this subject's Bin for good."""
+    get_subject(subject_id)
+    connection = get_connection()
+    binned = connection.execute(
+        "SELECT notes.* FROM notes JOIN subtopics ON notes.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND notes.deleted_at IS NOT NULL",
+        (subject_id,),
+    ).fetchall()
+    for note in binned:
+        delete_forever(connection, note)
+    connection.commit()
+    connection.close()
+    return redirect(url_for("notes_bin", subject_id=subject_id))
+
+
+@app.route("/subjects/<int:subject_id>/notes/bin/remind-later", methods=["POST"])
+def snooze_bin_reminder(subject_id):
+    """Hide the "Bin is getting full" reminder for a few days."""
+    get_subject(subject_id)
+    until = datetime.now(timezone.utc) + timedelta(days=BIN_REMINDER_SNOOZE_DAYS)
+    connection = get_connection()
+    # INSERT OR REPLACE: add the setting, or overwrite it if it's already there.
+    connection.execute(
+        "INSERT OR REPLACE INTO app_settings (name, value) VALUES (?, ?)",
+        (f"bin_reminder_snoozed_until:{subject_id}", until.isoformat(timespec="seconds")),
+    )
+    connection.commit()
+    connection.close()
+    return redirect(url_for("notes", subject_id=subject_id))
+
+
 @app.route("/subjects/<int:subject_id>/subtopics/<int:subtopic_id>/notes")
 def notes_combined(subject_id, subtopic_id):
     """Show all of a subtopic's notes together, as one long page."""
@@ -761,7 +1097,8 @@ def notes_combined(subject_id, subtopic_id):
     connection = get_connection()
     # Oldest first, so the page reads in the order you wrote the notes.
     subtopic_notes = connection.execute(
-        "SELECT * FROM notes WHERE subtopic_id = ? ORDER BY created_at",
+        "SELECT * FROM notes WHERE subtopic_id = ? AND deleted_at IS NULL "
+        "ORDER BY created_at",
         (subtopic_id,),
     ).fetchall()
     connection.close()

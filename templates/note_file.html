@@ -1,0 +1,100 @@
+{# ------------------------------------------------------------------
+   note_file.html: an UPLOADED file note (PDF, image, text, Word,
+   PowerPoint). The title and folder autosave, like written notes
+   (static/js/note_file.js). The file is shown in the page when the
+   browser can display it; otherwise there's a Download / open button.
+   app.py sends this template:
+     subject           = the subject you're in
+     note              = this note (plus topic_name, subtopic_name, topic_id)
+     tree              = topics with their subtopics, for the Folder dropdown
+     previously_opened = when it was opened before this visit (or nothing)
+     file_text         = the text of a .txt file (only for text files)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{# file_type(...) gives (type name, icon, can it be shown in the page) #}
+{% set kind_name, icon, can_show = file_type(note["file_name"]) %}
+{% set file_url = url_for('note_file', subject_id=subject['id'], note_id=note['id']) %}
+
+{# Breadcrumb, with ids so note_file.js can update it after a move #}
+<p class="breadcrumb">
+    <a href="{{ url_for('notes', subject_id=subject['id']) }}">Notes</a> &rsaquo;
+    <a id="crumb-topic" href="{{ url_for('notes', subject_id=subject['id'], topic=note['topic_id']) }}">{{ note["topic_name"] }}</a> &rsaquo;
+    <a id="crumb-subtopic" href="{{ url_for('notes', subject_id=subject['id'], subtopic=note['subtopic_id']) }}">{{ note["subtopic_name"] }}</a>
+</p>
+
+{# --- Title (renamed in place) and save status: the same as written notes --- #}
+<div class="note-header">
+    <input type="text" id="note-title" class="note-title" value="{{ note['title'] }}"
+           placeholder="Untitled file" aria-label="File title" maxlength="200">
+    <span id="save-status" class="save-status" aria-live="polite">All changes saved</span>
+</div>
+
+{# --- Folder, dates and the Move to Bin button --- #}
+<div class="note-meta">
+    <label for="note-folder" class="inline-label">Folder</label>
+    <select id="note-folder" class="compact-select">
+        {% for item in tree %}
+        {% if item.subtopics %}
+        <optgroup label="{{ item.topic['name'] }}">
+            {% for sub in item.subtopics %}
+            <option value="{{ sub.id }}"
+                    data-topic-name="{{ item.topic['name'] }}"
+                    data-topic-url="{{ url_for('notes', subject_id=subject['id'], topic=item.topic['id']) }}"
+                    data-subtopic-url="{{ url_for('notes', subject_id=subject['id'], subtopic=sub.id) }}"
+                    {{ "selected" if sub.id == note["subtopic_id"] }}>{{ sub.name }}</option>
+            {% endfor %}
+        </optgroup>
+        {% endif %}
+        {% endfor %}
+    </select>
+    <span class="muted small">Uploaded {{ note["created_at"] | uk_datetime }}</span>
+    <span class="muted small">
+        Last opened {{ previously_opened | uk_datetime if previously_opened else "never (first time)" }}
+    </span>
+    <span class="muted small">Last edited <span id="last-edited">{{ note["last_edited_at"] | uk_datetime }}</span></span>
+    {# Pushes the button to the right-hand end of the row #}
+    <span class="spacer"></span>
+    <form method="post" action="{{ url_for('delete_note', subject_id=subject['id'], note_id=note['id']) }}">
+        <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
+    </form>
+</div>
+
+{# --- The file itself --- #}
+<div class="card file-card">
+    <div class="page-header card-header">
+        {# e.g. "📕 Cell biology.pdf · PDF · 2.3 MB" #}
+        <span><span aria-hidden="true">{{ icon }}</span> <strong>{{ note["file_name"] }}</strong>
+            <span class="muted small">· {{ kind_name }} · {{ note["file_size"] | readable_size }}</span></span>
+        {# ?download=1 asks app.py to send it as a download #}
+        <a class="button button-secondary button-small" href="{{ file_url }}?download=1">⬇ Download</a>
+    </div>
+
+    {% if kind_name == "PDF" %}
+    {# iframe shows another page inside this one: here, the browser's own
+       PDF viewer (with its own scroll, zoom and search). #}
+    <iframe class="file-viewer" src="{{ file_url }}" title="{{ note['file_name'] }}"></iframe>
+    {% elif kind_name == "Image" %}
+    <img class="file-image" src="{{ file_url }}" alt="{{ note['title'] }}">
+    {% elif kind_name == "Text" %}
+    {# pre keeps the text's own line breaks and spacing #}
+    <pre class="file-text">{{ file_text if file_text is not none else "This file couldn't be found." }}</pre>
+    {% else %}
+    {# Word and PowerPoint: browsers can't show these in a page #}
+    <div class="file-placeholder">
+        <p class="file-placeholder-icon" aria-hidden="true">{{ icon }}</p>
+        <p>{{ kind_name }} files can't be shown inside the browser.</p>
+        <p><a class="button" href="{{ file_url }}?download=1">Download and open in {{ kind_name }}</a></p>
+        <p class="muted small">Tip: save it as a PDF in {{ kind_name }} and upload that instead, and it will show right here.</p>
+    </div>
+    {% endif %}
+</div>
+
+{# Data for note_file.js: where to send autosaves #}
+<script type="application/json" id="note-data">
+{{ {"save_url": url_for("save_note", subject_id=subject["id"], note_id=note["id"])} | tojson }}
+</script>
+<script src="{{ url_for('static', filename='js/note_file.js') }}"></script>
+{% endblock %}

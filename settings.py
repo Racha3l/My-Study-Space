@@ -49,3 +49,40 @@ NOTE_IMAGE_TYPES = {"png", "jpg", "jpeg", "gif", "webp"}
 
 # The biggest file that can be uploaded, in megabytes (MB).
 MAX_UPLOAD_MB = 10
+
+# --- Uploaded files as notes (added in Notes 3) -------------------------
+
+# The kinds of file that can be uploaded as a note. For each file ending:
+#   (a name to show, an icon, whether the browser can show it in the page)
+# PDFs, images and text show in the page. Word and PowerPoint can't be
+# shown by a browser, so those get a Download / open button instead.
+NOTE_FILE_TYPES = {
+    "pdf":  ("PDF", "📕", True),
+    "docx": ("Word", "📘", False),
+    "doc":  ("Word", "📘", False),
+    "pptx": ("PowerPoint", "📙", False),
+    "ppt":  ("PowerPoint", "📙", False),
+    "png":  ("Image", "🖼", True),
+    "jpg":  ("Image", "🖼", True),
+    "jpeg": ("Image", "🖼", True),
+    "gif":  ("Image", "🖼", True),
+    "webp": ("Image", "🖼", True),
+    "txt":  ("Text", "📄", True),
+}
+
+# The biggest file that can be uploaded as a note, in MB.
+# (Images INSIDE notes keep their own, smaller limit: MAX_UPLOAD_MB above.)
+MAX_NOTE_FILE_MB = 50
+
+# The most that can be sent in ONE upload (e.g. several files at once), in MB.
+MAX_REQUEST_MB = 200
+
+# --- The Bin (added in Notes 3) -----------------------------------------
+
+# Show a "Your Bin is getting full" reminder on the Notes tab when the Bin
+# has at least this many notes, OR at least this many MB of uploaded files.
+BIN_REMINDER_NOTES = 20
+BIN_REMINDER_MB = 200
+
+# "Remind me later" hides the reminder for this many days.
+BIN_REMINDER_SNOOZE_DAYS = 7

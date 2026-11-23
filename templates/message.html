@@ -1,0 +1,21 @@
+{# ------------------------------------------------------------------
+   message.html: a simple page that shows one message, e.g. when an
+   upload is too big.
+   app.py sends this template:
+     title    = the heading
+     message  = what happened
+     back_url = the page to go back to (or nothing)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<h1>{{ title }}</h1>
+<div class="card">
+    <p>{{ message }}</p>
+    {# Only show the link if we know where "back" is #}
+    {% if back_url %}
+    <p><a class="button button-secondary" href="{{ back_url }}">&larr; Go back</a></p>
+    {% endif %}
+</div>
+{% endblock %}

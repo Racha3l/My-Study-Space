@@ -1,0 +1,64 @@
+{# ------------------------------------------------------------------
+   bin.html: the notes in this subject's Bin.
+   Each can be restored (back to its folder) or deleted for good.
+   app.py sends this template:
+     subject = the subject you're in
+     notes   = the notes in the Bin, most recently deleted first
+               (each with topic_name and subtopic_name)
+     bin     = how full the Bin is: count, bytes, remind
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('notes', subject_id=subject['id']) }}">Notes</a> &rsaquo; Bin</p>
+
+<div class="page-header">
+    <div>
+        <h1>🗑 Bin</h1>
+        <p class="muted small">
+            {# e.g. "3 notes · 12.4 MB of files". The if/else picks "note" or "notes". #}
+            {{ bin.count }} note{{ "" if bin.count == 1 else "s" }}
+            {% if bin.bytes %} · {{ bin.bytes | readable_size }} of files{% endif %}
+            · Notes stay here until you restore them or empty the Bin.
+        </p>
+    </div>
+    {% if notes %}
+    {# data-confirm: confirm.js asks "Are you sure?" with this text before sending #}
+    <form method="post" action="{{ url_for('empty_bin', subject_id=subject['id']) }}"
+          data-confirm="Delete all {{ bin.count }} notes in the Bin for good? This can't be undone.">
+        <button type="submit" class="button button-danger">Empty Bin</button>
+    </form>
+    {% endif %}
+</div>
+
+{% if notes %}
+<ul class="card item-list note-list">
+    {% for note in notes %}
+    <li>
+        <span>
+            {# The icon: a file type icon for uploads, a page for written notes #}
+            <span aria-hidden="true">{{ file_type(note["file_name"])[1] if note["kind"] == "file" else "📝" }}</span>
+            <strong>{{ note["title"] }}</strong>
+            <span class="muted small note-path">
+                Was in {{ note["topic_name"] }} &rsaquo; {{ note["subtopic_name"] }}
+                · Deleted {{ note["deleted_at"] | uk_datetime }}
+                {% if note["file_size"] %} · {{ note["file_size"] | readable_size }}{% endif %}
+            </span>
+        </span>
+        <span class="header-actions">
+            <form method="post" action="{{ url_for('restore_note', subject_id=subject['id'], note_id=note['id']) }}">
+                <button type="submit" class="button button-secondary button-small">Restore</button>
+            </form>
+            <form method="post" action="{{ url_for('delete_note_forever', subject_id=subject['id'], note_id=note['id']) }}"
+                  data-confirm="Delete &quot;{{ note['title'] }}&quot; for good? This can't be undone.">
+                <button type="submit" class="button button-danger button-small">Delete forever</button>
+            </form>
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">The Bin is empty.</p>
+{% endif %}
+{% endblock %}

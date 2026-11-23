@@ -1,0 +1,12 @@
+{# ------------------------------------------------------------------
+   upload_button.html: the "Upload files" button, shared by every form
+   that has one. "include" pastes this file into the page where it's used.
+   The real file picker is hidden (it can't be styled nicely);
+   notes_upload.js opens it when the button is clicked, checks the files,
+   then sends the form to the upload address.
+   accept lists the file endings the picker shows; multiple allows
+   choosing several files at once.
+   ------------------------------------------------------------------ #}
+<input type="file" name="files" multiple hidden class="upload-input"
+       accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.webp,.txt">
+<button type="button" class="button button-secondary upload-button">⬆ Upload files</button>
