@@ -111,6 +111,42 @@ def create_table():
     else:
         create_subtopics_table(connection)
 
+    # --- notes: each note belongs to one subtopic ---
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS notes (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            subtopic_id    INTEGER NOT NULL REFERENCES subtopics(id),
+            title          TEXT NOT NULL,
+            content        TEXT NOT NULL DEFAULT '',
+            kind           TEXT NOT NULL DEFAULT 'text' CHECK (kind IN ('text', 'file')),
+            file_name      TEXT,
+            stored_file    TEXT,
+            created_at     TEXT NOT NULL,
+            last_opened_at TEXT,
+            last_edited_at TEXT NOT NULL
+        )
+        """
+    )
+    # What the parts mean:
+    #   subtopic_id ... NOT NULL REFERENCES subtopics(id)
+    #       Every note MUST be in a subtopic. Its topic and subject come
+    #       from the subtopic, so we don't store them again here: that way,
+    #       moving a note to another subtopic can never leave it with the
+    #       wrong topic.
+    #   content        the note's text, saved as HTML (the same language
+    #                  as web pages, so headings, bold, colours etc. are kept)
+    #   DEFAULT ''     if no content is given, start with an empty note
+    #   kind           'text' for notes written in the app. 'file' is ready
+    #                  for uploaded files (Notes 3), which will also use
+    #                  file_name (the original name, e.g. "Cells.pdf") and
+    #                  stored_file (the name it's saved under on disk).
+    #   created_at     when the note was created
+    #   last_opened_at when the note was last opened (empty until then)
+    #   last_edited_at when the note was last changed. A new note counts as
+    #                  "edited" when it's created.
+    #   All times are saved in UTC (see dates.py).
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

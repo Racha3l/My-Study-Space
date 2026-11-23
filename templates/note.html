@@ -1,0 +1,137 @@
+{# ------------------------------------------------------------------
+   note.html: the note editor. Everything on this page autosaves.
+   The editing itself is done by JavaScript: static/js/note_editor.js
+   (which uses the TipTap library in static/vendor/tiptap/).
+   app.py sends this template:
+     subject           = the subject you're in
+     note              = this note (plus topic_name, subtopic_name, topic_id)
+     tree              = topics with their subtopics, for the Folder dropdown
+     previously_opened = when the note was opened before this visit (or nothing)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{# Breadcrumb: Notes > topic > subtopic. Each part is a link back to that
+   folder. The ids let note_editor.js update them if the note is moved. #}
+<p class="breadcrumb">
+    <a href="{{ url_for('notes', subject_id=subject['id']) }}">Notes</a> &rsaquo;
+    <a id="crumb-topic" href="{{ url_for('notes', subject_id=subject['id'], topic=note['topic_id']) }}">{{ note["topic_name"] }}</a> &rsaquo;
+    <a id="crumb-subtopic" href="{{ url_for('notes', subject_id=subject['id'], subtopic=note['subtopic_id']) }}">{{ note["subtopic_name"] }}</a>
+</p>
+
+{# --- Title (edited in place) and the save status --- #}
+<div class="note-header">
+    {# aria-label names the box for screen readers, since it has no visible label #}
+    <input type="text" id="note-title" class="note-title" value="{{ note['title'] }}"
+           placeholder="Untitled note" aria-label="Note title" maxlength="200">
+    {# note_editor.js changes this text: "Saving…", "Saved 14:05", etc.
+       aria-live="polite" makes screen readers announce the changes. #}
+    <span id="save-status" class="save-status" aria-live="polite">All changes saved</span>
+</div>
+
+{# --- Folder and dates --- #}
+<div class="note-meta">
+    <label for="note-folder" class="inline-label">Folder</label>
+    {# Changing this moves the note (and autosaves). Only subtopics can be
+       chosen; the topics are bold headings (optgroup). Each option also
+       carries the names and links note_editor.js needs to update the breadcrumb. #}
+    <select id="note-folder" class="compact-select">
+        {% for item in tree %}
+        {% if item.subtopics %}
+        <optgroup label="{{ item.topic['name'] }}">
+            {% for sub in item.subtopics %}
+            <option value="{{ sub.id }}"
+                    data-topic-name="{{ item.topic['name'] }}"
+                    data-topic-url="{{ url_for('notes', subject_id=subject['id'], topic=item.topic['id']) }}"
+                    data-subtopic-url="{{ url_for('notes', subject_id=subject['id'], subtopic=sub.id) }}"
+                    {{ "selected" if sub.id == note["subtopic_id"] }}>{{ sub.name }}</option>
+            {% endfor %}
+        </optgroup>
+        {% endif %}
+        {% endfor %}
+    </select>
+
+    <span class="muted small">Created {{ note["created_at"] | uk_datetime }}</span>
+    <span class="muted small">
+        Last opened {{ previously_opened | uk_datetime if previously_opened else "never (first time)" }}
+    </span>
+    {# id="last-edited": note_editor.js updates this after each save #}
+    <span class="muted small">Last edited <span id="last-edited">{{ note["last_edited_at"] | uk_datetime }}</span></span>
+</div>
+
+{# --- The formatting toolbar. Each button has a data-action saying what it
+     does; note_editor.js reads it when the button is clicked. title="..." is
+     the tooltip you see when you hover over a button. --- #}
+<div id="toolbar" class="toolbar" role="toolbar" aria-label="Formatting">
+    <select data-action="block" class="compact-select" aria-label="Text style">
+        <option value="paragraph">Normal text</option>
+        <option value="1">Heading 1</option>
+        <option value="2">Heading 2</option>
+        <option value="3">Heading 3</option>
+    </select>
+
+    <span class="toolbar-divider"></span>
+    <button type="button" data-action="bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
+    <button type="button" data-action="italic" title="Italic (Ctrl+I)"><em>I</em></button>
+    <button type="button" data-action="underline" title="Underline (Ctrl+U)"><u>U</u></button>
+    <button type="button" data-action="strike" title="Strikethrough"><s>S</s></button>
+
+    <span class="toolbar-divider"></span>
+    {# Text colour and highlight: the value is the colour code to use;
+       an empty value means "remove the colour". #}
+    <select data-action="color" class="compact-select" aria-label="Text colour" title="Text colour">
+        <option value="">Text colour</option>
+        <option value="#d64545">Red</option>
+        <option value="#e08a00">Orange</option>
+        <option value="#2f9e6e">Green</option>
+        <option value="#4f6bed">Blue</option>
+        <option value="#8b5cf6">Purple</option>
+        <option value="#6b7280">Grey</option>
+    </select>
+    <select data-action="highlight" class="compact-select" aria-label="Highlight" title="Highlight">
+        <option value="">Highlight</option>
+        <option value="#fff3a3">Yellow</option>
+        <option value="#c9f2d9">Green</option>
+        <option value="#d6e0ff">Blue</option>
+        <option value="#fbd5e6">Pink</option>
+        <option value="#ffe0c2">Orange</option>
+    </select>
+
+    <span class="toolbar-divider"></span>
+    <button type="button" data-action="bulletList" title="Bullet list">• List</button>
+    <button type="button" data-action="orderedList" title="Numbered list">1. List</button>
+    <button type="button" data-action="blockquote" title="Quote">❝ Quote</button>
+    <button type="button" data-action="horizontalRule" title="Dividing line">― Line</button>
+    <button type="button" data-action="link" title="Add or remove a link">🔗 Link</button>
+
+    <span class="toolbar-divider"></span>
+    <button type="button" data-action="undo" title="Undo (Ctrl+Z)">↶</button>
+    <button type="button" data-action="redo" title="Redo (Ctrl+Y)">↷</button>
+</div>
+
+{# --- The writing area. note_editor.js turns this empty box into the editor. --- #}
+<div id="editor" class="card editor"></div>
+
+{# --- Meta-questions: coming in a later step --- #}
+<div class="card">
+    <h2>Meta-questions</h2>
+    <p class="muted small">Questions about this note (e.g. "Why does this happen?") will go here.
+        <span class="badge">Coming soon</span></p>
+</div>
+
+{# --- Data for the JavaScript. "tojson" turns the values into JSON and
+     makes them safe to put inside the page. note_editor.js reads this block. --- #}
+<script type="application/json" id="note-data">
+{{ {
+    "content": note["content"],
+    "save_url": url_for("save_note", subject_id=subject["id"], note_id=note["id"])
+} | tojson }}
+</script>
+
+{# Load the editor library first, then our shared editor settings,
+   then the script that runs this page. #}
+<script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
+<script src="{{ url_for('static', filename='js/note_editor.js') }}"></script>
+{% endblock %}

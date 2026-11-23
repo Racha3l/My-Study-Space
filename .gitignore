@@ -14,3 +14,6 @@ __pycache__/
 
 # Database backups made before upgrades
 *-backup-*.db
+
+# Tools for building the editor (node_modules is recreated by npm install)
+node_modules/

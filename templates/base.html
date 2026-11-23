@@ -69,11 +69,17 @@
             {% for endpoint, label in sections %}
             {# request.endpoint is the name of the function that made this page.
                If it matches this link, add the class "active" so the CSS can
-               highlight it. A topic's page and a subtopic's page count as
-               part of the Topics tab. #}
+               highlight it. Some tabs also cover other pages: e.g. a single
+               note's page is part of the Notes tab. "sub_pages" lists those
+               extra pages for each tab ({} is an empty dictionary to start).
+               .get(endpoint, []) gives that tab's list, or [] if it has none. #}
+            {% set sub_pages = {
+                "topics": ["topic_page", "subtopic_page"],
+                "notes": ["note_page", "notes_combined"],
+            } %}
             <a href="{{ url_for(endpoint, subject_id=subject['id']) }}"
                class="{{ 'active' if request.endpoint == endpoint
-                         or (endpoint == 'topics' and request.endpoint in ['topic_page', 'subtopic_page']) }}">
+                         or request.endpoint in sub_pages.get(endpoint, []) }}">
                 {{ label }}
             </a>
             {% endfor %}

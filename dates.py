@@ -67,3 +67,12 @@ def uk_datetime(value):
     if len(value) == 10:
         return uk_date(value)
     return datetime.fromisoformat(value).astimezone(UK).strftime("%d/%m/%Y %H:%M")
+
+
+def uk_time(value):
+    """Show just the time of a saved date-and-time, e.g. "14:05", in UK time.
+    Used for the "Saved 14:05" message on the note editor.
+    """
+    if not value:
+        return ""
+    return datetime.fromisoformat(value).astimezone(UK).strftime("%H:%M")

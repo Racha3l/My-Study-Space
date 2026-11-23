@@ -16,11 +16,12 @@ from datetime import timedelta
 #   request         - holds what the browser sent us (e.g. form answers)
 #   redirect        - sends the browser to a different page
 #   url_for         - works out the web address of one of our pages
-from flask import Flask, abort, redirect, render_template, request, url_for
+#   jsonify         - turns Python data into JSON, a text format JavaScript understands
+from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
 
 # Our own functions and settings, from our other files.
 from database import create_table, get_connection
-from dates import now_for_saving, today_uk, uk_date, uk_datetime
+from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
 from settings import FIRST_REVIEW_GAP, REVIEW_GAPS
 
 
@@ -402,6 +403,11 @@ def subtopic_page(subject_id, subtopic_id):
     all_topics = connection.execute(
         "SELECT * FROM topics WHERE subject_id = ? ORDER BY name", (subject_id,)
     ).fetchall()
+    # This subtopic's notes, most recently edited first.
+    subtopic_notes = connection.execute(
+        "SELECT * FROM notes WHERE subtopic_id = ? ORDER BY last_edited_at DESC",
+        (subtopic_id,),
+    ).fetchall()
     connection.close()
 
     return render_template(
@@ -409,6 +415,7 @@ def subtopic_page(subject_id, subtopic_id):
         subject=subject,
         subtopic=subtopic,
         topics=all_topics,
+        notes=subtopic_notes,
         error=error,
         error_form=error_form,
     )
@@ -449,15 +456,259 @@ def blurt(subject_id):
     )
 
 
+# --- Notes ---------------------------------------------------------------
+# Every note is inside a subtopic. The Notes tab shows folders (topics,
+# with their subtopics inside) on the left, and the notes in the chosen
+# folder on the right.
+
+
+def get_note(subject_id, note_id):
+    """Find a note (plus its subtopic and topic names), but only if it's in
+    this subject. Otherwise show "404 Not Found".
+
+    The note only stores its subtopic_id, so we JOIN twice:
+    note -> its subtopic -> that subtopic's topic (which has the subject_id).
+    """
+    connection = get_connection()
+    note = connection.execute(
+        "SELECT notes.*, subtopics.name AS subtopic_name, "
+        "       topics.id AS topic_id, topics.name AS topic_name "
+        "FROM notes "
+        "JOIN subtopics ON notes.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE notes.id = ? AND topics.subject_id = ?",
+        (note_id, subject_id),
+    ).fetchone()
+    connection.close()
+    if note is None:
+        abort(404)
+    return note
+
+
+def get_folder_tree(subject_id):
+    """Return this subject's topics, each with its subtopics and how many
+    notes are in them. Used for the folder list and the "Folder" dropdowns.
+
+    The result is a list like:
+      [ {"topic": <Cells>, "note_count": 3,
+         "subtopics": [ {"id": 1, "name": "Mitosis", "note_count": 2}, ... ]},
+        ... ]
+    """
+    connection = get_connection()
+    topics = connection.execute(
+        "SELECT * FROM topics WHERE subject_id = ? ORDER BY name", (subject_id,)
+    ).fetchall()
+    # LEFT JOIN keeps subtopics that have NO notes (a normal JOIN would
+    # drop them). COUNT(notes.id) counts each subtopic's notes, and
+    # GROUP BY makes one result row per subtopic.
+    subtopics = connection.execute(
+        "SELECT subtopics.id, subtopics.name, subtopics.topic_id, "
+        "       COUNT(notes.id) AS note_count "
+        "FROM subtopics "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "LEFT JOIN notes ON notes.subtopic_id = subtopics.id "
+        "WHERE topics.subject_id = ? "
+        "GROUP BY subtopics.id ORDER BY subtopics.name",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+
+    # Build the list described above. dict(...) turns a database row into
+    # a normal Python dictionary, which we can add things to.
+    tree = []
+    for topic in topics:
+        topic_subtopics = [dict(s) for s in subtopics if s["topic_id"] == topic["id"]]
+        tree.append({
+            "topic": topic,
+            "subtopics": topic_subtopics,
+            # sum(...) adds up the note counts of this topic's subtopics
+            "note_count": sum(s["note_count"] for s in topic_subtopics),
+        })
+    return tree
+
+
+# The Notes tab. Which folder to show comes from the end of the address:
+#   /subjects/1/notes              -> all notes
+#   /subjects/1/notes?topic=3      -> topic 3 (all its subtopics' notes)
+#   /subjects/1/notes?subtopic=7   -> just subtopic 7
+# The part after "?" is called a "query string". request.args reads it.
 @app.route("/subjects/<int:subject_id>/notes")
 def notes(subject_id):
-    """Notes: will store your notes, organised by topic and subtopic."""
+    """Show the folder list and the notes in the chosen folder."""
+    subject = get_subject(subject_id)
+    tree = get_folder_tree(subject_id)
+
+    # type=int turns "3" into the number 3 (or None if it's missing or not a number).
+    topic_id = request.args.get("topic", type=int)
+    subtopic_id = request.args.get("subtopic", type=int)
+
+    # The basic question: every note in this subject, with its folder names.
+    sql = (
+        "SELECT notes.id, notes.title, notes.last_edited_at, notes.subtopic_id, "
+        "       subtopics.name AS subtopic_name, topics.name AS topic_name "
+        "FROM notes "
+        "JOIN subtopics ON notes.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? "
+    )
+    values = [subject_id]
+    # These say which folder is selected; only one is set at a time.
+    selected_topic = None
+    selected_subtopic = None
+
+    if subtopic_id:
+        # Check the subtopic is in this subject (404 if not), then narrow down.
+        selected_subtopic = get_subtopic(subject_id, subtopic_id)
+        sql += "AND subtopics.id = ? "
+        values.append(subtopic_id)
+    elif topic_id:
+        selected_topic = get_topic(subject_id, topic_id)
+        sql += "AND topics.id = ? "
+        values.append(topic_id)
+
+    # Most recently edited first.
+    sql += "ORDER BY notes.last_edited_at DESC"
+
+    connection = get_connection()
+    note_rows = [dict(row) for row in connection.execute(sql, values).fetchall()]
+    connection.close()
+
     return render_template(
-        "coming_soon.html",
-        subject=get_subject(subject_id),
-        title="Notes",
-        description="Create and upload notes, organised in folders by "
-        "topic and subtopic.",
+        "notes.html",
+        subject=subject,
+        tree=tree,
+        notes=note_rows,
+        selected_topic=selected_topic,
+        selected_subtopic=selected_subtopic,
+    )
+
+
+# Only POST: this address is used by the "New note" button, never visited.
+@app.route("/subjects/<int:subject_id>/notes/new", methods=["POST"])
+def new_note(subject_id):
+    """Create an empty note in the chosen subtopic, then open it."""
+    get_subject(subject_id)
+    # The subtopic comes from the form. get_subtopic checks it's in this
+    # subject, and shows "Not Found" if not, so a note can never be unsorted.
+    subtopic_id = request.form.get("subtopic_id", type=int) or 0
+    get_subtopic(subject_id, subtopic_id)
+
+    now = now_for_saving()
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO notes (subtopic_id, title, created_at, last_edited_at) "
+        "VALUES (?, ?, ?, ?)",
+        (subtopic_id, "Untitled note", now, now),
+    )
+    connection.commit()
+    # .lastrowid is the id the database just gave the new note.
+    note_id = cursor.lastrowid
+    connection.close()
+
+    return redirect(url_for("note_page", subject_id=subject_id, note_id=note_id))
+
+
+@app.route("/subjects/<int:subject_id>/notes/<int:note_id>")
+def note_page(subject_id, note_id):
+    """Open a note in the editor."""
+    subject = get_subject(subject_id)
+    note = get_note(subject_id, note_id)
+
+    # Remember when this note was opened BEFORE now, to show on the page,
+    # then save "now" as the new last-opened time.
+    previously_opened = note["last_opened_at"]
+    connection = get_connection()
+    connection.execute(
+        "UPDATE notes SET last_opened_at = ? WHERE id = ?",
+        (now_for_saving(), note_id),
+    )
+    connection.commit()
+    connection.close()
+
+    return render_template(
+        "note.html",
+        subject=subject,
+        note=note,
+        tree=get_folder_tree(subject_id),
+        previously_opened=previously_opened,
+    )
+
+
+# The autosave address. note_editor.js sends the note here in the background
+# (using fetch), as JSON, without reloading the page. JSON is a text format
+# for data, e.g. {"title": "Cells", "content": "<p>...</p>", "subtopic_id": 7}.
+@app.route("/subjects/<int:subject_id>/notes/<int:note_id>/save", methods=["POST"])
+def save_note(subject_id, note_id):
+    """Save a note's title, content and folder. Replies with JSON."""
+    get_subject(subject_id)
+    note = get_note(subject_id, note_id)
+
+    # Read the JSON the browser sent. silent=True means "give None instead
+    # of crashing if it isn't JSON"; "or {}" then uses an empty dictionary.
+    data = request.get_json(silent=True) or {}
+
+    # Use what was sent, or keep the current value if something is missing.
+    # An empty title becomes "Untitled note"; [:200] cuts very long titles.
+    title = str(data.get("title", note["title"])).strip()[:200] or "Untitled note"
+    content = str(data.get("content", note["content"]))
+    subtopic_id = data.get("subtopic_id", note["subtopic_id"])
+
+    # The folder must be a real subtopic in this subject. If it isn't,
+    # reply with an error (status 400 = "bad request") and save nothing.
+    if not isinstance(subtopic_id, int):
+        return jsonify(saved=False, error="Unknown folder."), 400
+    connection = get_connection()
+    valid_folder = connection.execute(
+        "SELECT 1 FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE subtopics.id = ? AND topics.subject_id = ?",
+        (subtopic_id, subject_id),
+    ).fetchone()
+    if not valid_folder:
+        connection.close()
+        return jsonify(saved=False, error="Unknown folder."), 400
+
+    # Only update "last edited" if something actually changed.
+    changed = (title != note["title"] or content != note["content"]
+               or subtopic_id != note["subtopic_id"])
+    last_edited = note["last_edited_at"]
+    if changed:
+        last_edited = now_for_saving()
+        connection.execute(
+            "UPDATE notes SET title = ?, content = ?, subtopic_id = ?, "
+            "last_edited_at = ? WHERE id = ?",
+            (title, content, subtopic_id, last_edited, note_id),
+        )
+        connection.commit()
+    connection.close()
+
+    # jsonify turns a Python dictionary into a JSON reply for the browser.
+    # The page uses these to show "Saved 14:05" and the new "Last edited".
+    return jsonify(
+        saved=True,
+        saved_at=uk_time(now_for_saving()),
+        last_edited=uk_datetime(last_edited),
+    )
+
+
+@app.route("/subjects/<int:subject_id>/subtopics/<int:subtopic_id>/notes")
+def notes_combined(subject_id, subtopic_id):
+    """Show all of a subtopic's notes together, as one long page."""
+    subject = get_subject(subject_id)
+    subtopic = get_subtopic(subject_id, subtopic_id)
+
+    connection = get_connection()
+    # Oldest first, so the page reads in the order you wrote the notes.
+    subtopic_notes = connection.execute(
+        "SELECT * FROM notes WHERE subtopic_id = ? ORDER BY created_at",
+        (subtopic_id,),
+    ).fetchall()
+    connection.close()
+
+    return render_template(
+        "notes_combined.html",
+        subject=subject,
+        subtopic=subtopic,
+        notes=subtopic_notes,
     )
 
 

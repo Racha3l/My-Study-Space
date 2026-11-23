@@ -31,8 +31,12 @@ The owner is a beginner who is learning from this code.
   - Deleting topics/subtopics is NOT built yet (needs rules for what happens to linked work).
 - dates.py: save times with now_for_saving() (UTC); show them with the uk_date / uk_datetime template filters; use today_uk() for "today".
 - Progress tracker (/subjects/<id>/tracker) still shows the OLD Red/Amber/Green table (now with a Topic column). Per the spec it will become accuracy tracking, and the R/A/G table will move to Blurting / Subtopic review.
+- Notes 1 DONE: notes table (each note has a required subtopic_id). Notes tab (/subjects/<id>/notes, ?topic= / ?subtopic=), editor page with autosave (static/js/note_editor.js -> POST .../notes/<id>/save as JSON), "View as one page" per subtopic (read-only, static/js/note_viewer.js). Editor = TipTap, bundled once with esbuild from tools/editor into static/vendor/tiptap/tiptap.js; shared extension list in static/js/editor_setup.js. Note content is HTML and is only ever passed to pages via `tojson` and drawn by TipTap (never `|safe`).
 - Other sections are "Coming soon" placeholders (coming_soon.html).
-- NEXT: Phase 1 (core content). Ask the user which section to start with.
+- Phase 1 order (user's choice): Notes, then Error log, then Flashcards (FSRS), then Meta-questions.
+  - NEXT: Notes 2 = editor extras: Notion-style toggles, columns (2 or 3, visible or invisible divider; custom TipTap extension), maths formulas (KaTeX), images in notes. Rebuild the bundle in tools/editor.
+  - Then Notes 3 = upload files as notes + a Bin (restore / delete for good).
+  - The meta-questions area on notes is built with the Meta-questions section.
 - Flashcards will use FSRS via the `fsrs` library (decided).
 
 ## Build order (see docs/SPEC.md for details)

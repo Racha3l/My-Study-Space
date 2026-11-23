@@ -1,0 +1,49 @@
+{# ------------------------------------------------------------------
+   notes_combined.html: "View as one page". All of a subtopic's notes
+   shown together, one after another, read-only, oldest first.
+   The notes are drawn by static/js/note_viewer.js, using the same editor
+   library as the note editor, so they look exactly as you wrote them.
+   app.py sends this template:
+     subject  = the subject you're in
+     subtopic = the subtopic (plus topic_name)
+     notes    = its notes, oldest first
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb">
+    <a href="{{ url_for('notes', subject_id=subject['id']) }}">Notes</a> &rsaquo;
+    <a href="{{ url_for('notes', subject_id=subject['id'], topic=subtopic['topic_id']) }}">{{ subtopic["topic_name"] }}</a> &rsaquo;
+    <a href="{{ url_for('notes', subject_id=subject['id'], subtopic=subtopic['id']) }}">{{ subtopic["name"] }}</a> &rsaquo;
+    One page
+</p>
+
+<h1>{{ subtopic["name"] }}</h1>
+{# length counts the notes; the if/else picks "note" or "notes" #}
+<p class="muted">All {{ notes | length }} note{{ "" if notes | length == 1 else "s" }} in this subtopic, oldest first.</p>
+
+{% for note in notes %}
+{# article = one self-contained piece of content: here, one note #}
+<article class="card combined-note">
+    <div class="page-header card-header">
+        <h2>{{ note["title"] }}</h2>
+        {# A link to open this note in the editor #}
+        <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">Edit</a>
+    </div>
+    <p class="muted small">Created {{ note["created_at"] | uk_datetime }} · Last edited {{ note["last_edited_at"] | uk_datetime }}</p>
+    {# note_viewer.js fills each of these boxes with one note, in order #}
+    <div class="note-content"></div>
+</article>
+{% else %}
+<p class="empty">No notes in this subtopic yet.</p>
+{% endfor %}
+
+{# The notes' contents as a JSON list, for note_viewer.js.
+   map(attribute="content") picks out just the content of each note. #}
+<script type="application/json" id="notes-data">{{ notes | map(attribute="content") | list | tojson }}</script>
+
+<script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
+<script src="{{ url_for('static', filename='js/note_viewer.js') }}"></script>
+{% endblock %}

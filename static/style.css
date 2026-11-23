@@ -497,3 +497,266 @@ tbody tr:last-child td {
 .details dd {
     margin: 0;                    /* remove the browser's default indent */
 }
+
+
+/* ====================================================================
+   NOTES
+   ==================================================================== */
+
+/* --- The Notes tab: folders on the left, notes on the right ----------- */
+.notes-layout {
+    display: grid;
+    grid-template-columns: 240px 1fr;   /* a 240px folder column, the rest for notes */
+    gap: 20px;
+    align-items: start;                 /* don't stretch the folder panel to full height */
+}
+
+/* On narrow screens (phones), stack the folders above the notes.
+   @media only applies these rules when the screen is 700px wide or less. */
+@media (max-width: 700px) {
+    .notes-layout {
+        grid-template-columns: 1fr;
+    }
+}
+
+.folder-panel {
+    padding: 8px;
+}
+
+/* One folder in the list */
+.folder-link {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 6px;
+    color: var(--text);
+    text-decoration: none;
+}
+
+.folder-link:hover {
+    background: var(--bg);
+}
+
+/* The folder you're looking at */
+.folder-link.active {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-weight: 600;
+}
+
+.topic-link {
+    margin-top: 4px;
+    font-weight: 600;
+}
+
+/* Subtopics are indented under their topic */
+.subtopic-link {
+    padding-left: 30px;
+    font-size: 0.95rem;
+}
+
+/* The small number on the right of each folder */
+.count {
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 400;
+}
+
+/* Buttons side by side in a header, e.g. "View as one page" + "New note" */
+.header-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* A header row inside a card (heading + buttons) needs less space below */
+.card-header {
+    margin-bottom: 8px;
+}
+
+/* The subtopic headings when a topic's notes are grouped */
+.group-heading {
+    font-size: 1rem;
+    color: var(--muted);
+    margin: 20px 0 8px;
+}
+
+/* A list of notes inside a card */
+.note-list {
+    padding: 4px 20px;
+}
+
+/* "Cells › Mitosis" under a note's title in "All notes" */
+.note-path {
+    display: block;
+}
+
+
+/* --- The note editor page ------------------------------------------- */
+
+/* The title row: big title box on the left, save status on the right */
+.note-header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+/* The title looks like a heading, not a box, until you hover or click it */
+.note-title {
+    flex: 1;
+    max-width: none;
+    font-size: 1.75rem;
+    font-weight: 700;
+    border: 1px solid transparent;
+    background: transparent;
+    padding: 4px 8px;
+    margin-left: -8px;    /* line the text up with everything else */
+}
+
+.note-title:hover {
+    border-color: var(--border);
+}
+
+/* "Saved 14:05" etc. */
+.save-status {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+/* When a save fails, show the message in red */
+.save-status.save-error {
+    color: var(--red);
+    font-weight: 600;
+}
+
+/* The row with the Folder dropdown and the dates */
+.note-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    margin: 4px 0 16px;
+}
+
+/* A label that sits on the same line as its box */
+.inline-label {
+    display: inline;
+    margin: 0;
+}
+
+/* Smaller dropdowns, for the toolbar and the Folder picker */
+.compact-select {
+    width: auto;
+    padding: 6px 8px;
+    font-size: 0.9rem;
+}
+
+
+/* --- The formatting toolbar ----------------------------------------- */
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-bottom: none;
+    border-radius: var(--radius) var(--radius) 0 0;  /* round the top corners only */
+    /* "sticky": the toolbar stays at the top of the screen as you scroll a long note */
+    position: sticky;
+    top: 0;
+    z-index: 1;           /* keep it in front of the note when they overlap */
+}
+
+.toolbar button {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 6px 9px;
+    font-size: 0.9rem;
+    font-family: inherit;
+    color: var(--text);
+    cursor: pointer;
+}
+
+.toolbar button:hover {
+    background: var(--bg);
+}
+
+/* A button that's switched "on" where the cursor is (e.g. Bold) */
+.toolbar button[aria-pressed="true"] {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    border-color: var(--accent-soft);
+}
+
+/* A thin vertical line between groups of buttons */
+.toolbar-divider {
+    width: 1px;
+    height: 22px;
+    background: var(--border);
+    margin: 0 4px;
+}
+
+
+/* --- The writing area ------------------------------------------------ */
+
+/* The card under the toolbar: square top corners so they join up */
+.editor {
+    border-radius: 0 0 var(--radius) var(--radius);
+    padding: 24px 28px;
+}
+
+/* .ProseMirror is the box TipTap creates for the text itself */
+.editor .ProseMirror {
+    min-height: 420px;    /* a good-sized page to write on, even when empty */
+    outline: none;        /* no blue outline while typing */
+}
+
+/* Styles for the note's content, in the editor AND on the one-page view */
+.ProseMirror h1 { font-size: 1.6rem; margin: 1.2em 0 0.4em; }
+.ProseMirror h2 { font-size: 1.3rem; margin: 1.1em 0 0.4em; }
+.ProseMirror h3 { font-size: 1.1rem; margin: 1em 0 0.3em; }
+.ProseMirror p  { margin: 0 0 0.6em; }
+.ProseMirror > :first-child { margin-top: 0; }   /* no gap above the very first line */
+
+.ProseMirror blockquote {
+    border-left: 3px solid var(--accent);
+    margin: 0.8em 0;
+    padding: 2px 0 2px 14px;
+    color: var(--muted);
+}
+
+.ProseMirror hr {
+    border: none;
+    border-top: 2px solid var(--border);
+    margin: 1.4em 0;
+}
+
+/* Highlighted text: rounded slightly so it looks like a highlighter */
+.ProseMirror mark {
+    border-radius: 3px;
+    padding: 0 2px;
+}
+
+/* The grey "Start writing your notes…" hint. TipTap adds the class
+   is-editor-empty to the empty first line, and the hint text in
+   data-placeholder; ::before shows that text before the line. */
+.ProseMirror p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    float: left;
+    height: 0;
+    color: var(--muted);
+    pointer-events: none;   /* clicks go through the hint to the line */
+}
+
+
+/* --- "View as one page" ---------------------------------------------- */
+.combined-note .note-content {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}

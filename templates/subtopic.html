@@ -7,6 +7,7 @@
      topics     = every topic in this subject, for the "Move to" dropdown
      error      = a message, only if a form went wrong
      error_form = which form the error belongs to: "rename" or "move"
+     notes      = this subtopic's notes, most recently edited first
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -76,12 +77,41 @@
     {% endif %}
 </form>
 
+{# --- This subtopic's notes --- #}
+<div class="card">
+    <div class="page-header card-header">
+        <h2>Notes</h2>
+        <div class="header-actions">
+            {% if notes %}
+            <a class="button button-secondary" href="{{ url_for('notes_combined', subject_id=subject['id'], subtopic_id=subtopic['id']) }}">View as one page</a>
+            {% endif %}
+            {# The "New note" button sends this subtopic's id to new_note() in app.py #}
+            <form method="post" action="{{ url_for('new_note', subject_id=subject['id']) }}">
+                <input type="hidden" name="subtopic_id" value="{{ subtopic['id'] }}">
+                <button type="submit" class="button">+ New note</button>
+            </form>
+        </div>
+    </div>
+    {% if notes %}
+    <ul class="item-list">
+        {% for note in notes %}
+        <li>
+            <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">{{ note["title"] }}</a>
+            <span class="muted small">Edited {{ note["last_edited_at"] | uk_datetime }}</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted small">No notes in this subtopic yet.</p>
+    {% endif %}
+</div>
+
 {# --- Past work: a placeholder for the Subtopic view (Phase 2) --- #}
 <div class="card">
     <h2>Past work</h2>
     <p class="muted">
-        Everything you do in this subtopic (notes, flashcards, error log entries
-        and sessions) will appear here, most recent first, as those sections are built.
+        Everything you do in this subtopic (flashcards, error log entries,
+        sessions and more) will appear here, most recent first, as those sections are built.
     </p>
 </div>
 {% endblock %}

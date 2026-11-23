@@ -1,0 +1,153 @@
+{# ------------------------------------------------------------------
+   notes.html: the Notes tab. Folders on the left, notes on the right.
+   app.py sends this template:
+     subject           = the subject you're in
+     tree              = topics, each with its subtopics and note counts
+                         (see get_folder_tree in app.py)
+     notes             = the notes in the chosen folder, newest edit first
+     selected_topic    = the topic being viewed (or nothing)
+     selected_subtopic = the subtopic being viewed (or nothing)
+   If neither is set, you're looking at "All notes".
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{# Add up the note counts of every topic, for "All notes (6)".
+   map(attribute=...) picks out one value from each item; sum adds them. #}
+{% set total_notes = tree | map(attribute="note_count") | sum %}
+
+<div class="notes-layout">
+
+    {# ============ LEFT: the folder list ============ #}
+    <aside class="card folder-panel">
+        {# "active" highlights the folder you're looking at #}
+        <a class="folder-link {{ 'active' if not selected_topic and not selected_subtopic }}"
+           href="{{ url_for('notes', subject_id=subject['id']) }}">
+            All notes <span class="count">{{ total_notes }}</span>
+        </a>
+
+        {% for item in tree %}
+        {# A topic folder. The ?topic=... part tells app.py which folder to show. #}
+        <a class="folder-link topic-link {{ 'active' if selected_topic and selected_topic['id'] == item.topic['id'] }}"
+           href="{{ url_for('notes', subject_id=subject['id'], topic=item.topic['id']) }}">
+            📁 {{ item.topic["name"] }} <span class="count">{{ item.note_count }}</span>
+        </a>
+        {# Its subtopics, indented underneath #}
+        {% for sub in item.subtopics %}
+        <a class="folder-link subtopic-link {{ 'active' if selected_subtopic and selected_subtopic['id'] == sub.id }}"
+           href="{{ url_for('notes', subject_id=subject['id'], subtopic=sub.id) }}">
+            {{ sub.name }} <span class="count">{{ sub.note_count }}</span>
+        </a>
+        {% endfor %}
+        {% else %}
+        {# "for ... else": shown when the loop has nothing to go through #}
+        <p class="muted small">No topics yet. <a href="{{ url_for('topics', subject_id=subject['id']) }}">Add topics</a>.</p>
+        {% endfor %}
+    </aside>
+
+    {# ============ RIGHT: the notes in the chosen folder ============ #}
+    <section>
+        <div class="page-header">
+            {# The heading says which folder you're in #}
+            {% if selected_subtopic %}
+            <div>
+                <p class="breadcrumb">{{ selected_subtopic["topic_name"] }}</p>
+                <h1>{{ selected_subtopic["name"] }}</h1>
+            </div>
+            {% elif selected_topic %}
+            <h1>{{ selected_topic["name"] }}</h1>
+            {% else %}
+            <h1>All notes</h1>
+            {% endif %}
+
+            {% if selected_subtopic %}
+            {# In a subtopic: the new note goes straight into it #}
+            <div class="header-actions">
+                <a class="button button-secondary"
+                   href="{{ url_for('notes_combined', subject_id=subject['id'], subtopic_id=selected_subtopic['id']) }}">View as one page</a>
+                <form method="post" action="{{ url_for('new_note', subject_id=subject['id']) }}">
+                    {# hidden: sends the subtopic's id without showing a box #}
+                    <input type="hidden" name="subtopic_id" value="{{ selected_subtopic['id'] }}">
+                    <button type="submit" class="button">+ New note</button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+
+        {% if not selected_subtopic %}
+        {# Not in a subtopic: ask which subtopic the new note goes in,
+           so a note can never end up unsorted. Only list the subtopics in
+           the folder being viewed (one topic, or every topic). #}
+        {% set has_subtopics = namespace(value=false) %}
+        <form method="post" action="{{ url_for('new_note', subject_id=subject['id']) }}" class="card inline-form">
+            <label for="new-note-subtopic">New note in</label>
+            <div class="inline-form-row">
+                <select id="new-note-subtopic" name="subtopic_id" required>
+                    {% for item in tree if not selected_topic or item.topic["id"] == selected_topic["id"] %}
+                    {% if item.subtopics %}
+                    {# optgroup puts a bold, unselectable heading (the topic) in the dropdown #}
+                    <optgroup label="{{ item.topic['name'] }}">
+                        {% for sub in item.subtopics %}
+                        {% set has_subtopics.value = true %}
+                        <option value="{{ sub.id }}">{{ sub.name }}</option>
+                        {% endfor %}
+                    </optgroup>
+                    {% endif %}
+                    {% endfor %}
+                </select>
+                <button type="submit" class="button">+ New note</button>
+            </div>
+        </form>
+        {# namespace lets a value set inside a loop be read after it.
+           If no subtopics were found, explain how to add one. #}
+        {% if not has_subtopics.value %}
+        <p class="muted small">
+            Notes go inside subtopics, and there aren't any here yet.
+            {% if selected_topic %}
+            <a href="{{ url_for('topic_page', subject_id=subject['id'], topic_id=selected_topic['id']) }}#add-subtopic">Add a subtopic to {{ selected_topic["name"] }}</a>.
+            {% else %}
+            <a href="{{ url_for('topics', subject_id=subject['id']) }}">Add topics and subtopics</a>.
+            {% endif %}
+        </p>
+        {% endif %}
+        {% endif %}
+
+        {# --- The list of notes --- #}
+        {% if notes %}
+            {% if selected_topic %}
+            {# In a topic: group the notes by subtopic. groupby makes one group
+               per subtopic name; each group has a name ("grouper") and its notes. #}
+            {% for group in notes | groupby("subtopic_name") %}
+            <h2 class="group-heading">{{ group.grouper }}</h2>
+            <ul class="card item-list note-list">
+                {% for note in group.list %}
+                <li>
+                    <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">{{ note["title"] }}</a>
+                    <span class="muted small">Edited {{ note["last_edited_at"] | uk_datetime }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% endfor %}
+            {% else %}
+            <ul class="card item-list note-list">
+                {% for note in notes %}
+                <li>
+                    <span>
+                        <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">{{ note["title"] }}</a>
+                        {# In "All notes", also show which folder each note is in #}
+                        {% if not selected_subtopic %}
+                        <span class="muted small note-path">{{ note["topic_name"] }} &rsaquo; {{ note["subtopic_name"] }}</span>
+                        {% endif %}
+                    </span>
+                    <span class="muted small">Edited {{ note["last_edited_at"] | uk_datetime }}</span>
+                </li>
+                {% endfor %}
+            </ul>
+            {% endif %}
+        {% else %}
+        <p class="empty">No notes here yet.</p>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

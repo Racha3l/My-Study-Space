@@ -1,0 +1,16 @@
+{
+  "name": "my-study-space-editor",
+  "private": true,
+  "description": "Builds static/vendor/tiptap/tiptap.js, the note editor library. Only needed when changing which editor extensions are included.",
+  "scripts": {
+    "build": "esbuild entry.js --bundle --minify --format=iife --global-name=TipTap --outfile=../../static/vendor/tiptap/tiptap.js"
+  },
+  "devDependencies": {
+    "@tiptap/core": "3.35.0",
+    "@tiptap/starter-kit": "3.35.0",
+    "@tiptap/extension-text-style": "3.35.0",
+    "@tiptap/extension-highlight": "3.35.0",
+    "@tiptap/extensions": "3.35.0",
+    "esbuild": "0.28.2"
+  }
+}
