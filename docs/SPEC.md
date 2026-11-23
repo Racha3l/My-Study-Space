@@ -112,6 +112,15 @@ Per question added:
 - **Unplanned sessions:** if the user clicks the start session button and decides to create a session, they can do it in that view. A pop-up lets them create the session, then start it now or schedule it.
 - When viewing sessions (past, future, or in progress: started but not finished), make it clear what each task was and what was done. The user should be able to see, for example, the notes and resources opened, the sets of questions completed from a resource (including which were correct and incorrect), the mark total, the cues, the meta-questions, etc.
 
+### Upcoming tasks list (added later by the owner)
+
+- When creating a session, show a list of **upcoming tasks and their due dates**, sorted with the **earliest due date first**.
+- The user can pick tasks from this list and **schedule them as tasks in the session** (with a duration, like any other session task).
+- Open questions to settle when building sessions:
+  - Where do upcoming tasks come from: tasks the user types in (e.g. homework, deadlines), things the app knows are due (flashcards, subtopic reviews, error log retests), or both?
+  - What happens to a task once it's scheduled or completed (marked done, removed from the list, or kept with its session)?
+  - Should overdue tasks be highlighted?
+
 ## Schedule and planning section
 
 - See the sessions planned for each day, like a schedule, including timings. Sessions are timeboxes.
