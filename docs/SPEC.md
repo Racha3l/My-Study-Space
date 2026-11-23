@@ -62,6 +62,8 @@ It describes the finished version 1. We build it in small steps (see "Build orde
 
 A snapshot of a question and answer from a question set resource is added to a database set up to make sure previously incorrect questions are recalled accurately again and again.
 
+Each question has its own **review due date**, so due error log questions can appear as a task when planning a session (see "Upcoming tasks list").
+
 Per question added:
 - error tag (the type of error)
 - trigger (a quick note to help the user remember how to answer the question correctly)
@@ -116,8 +118,13 @@ Per question added:
 
 - When creating a session, show a list of **upcoming tasks and their due dates**, sorted with the **earliest due date first**.
 - The user can pick tasks from this list and **schedule them as tasks in the session** (with a duration, like any other session task).
+- **Where the tasks come from** (decided): things the app already knows are due, for example:
+  - **Subtopic reviews** due (one task per subtopic, with its review date)
+  - **Error log reviews** due that day, shown as one task with the **number of questions to review** (e.g. "Error log: 6 questions")
+  - **Quiz (flashcard) reviews** due that day, shown as one task with the **number of cards to review** (e.g. "Quiz: 24 cards")
+  - This means the **error log needs its own review schedule** (a due date for each question), not just a list.
 - Open questions to settle when building sessions:
-  - Where do upcoming tasks come from: tasks the user types in (e.g. homework, deadlines), things the app knows are due (flashcards, subtopic reviews, error log retests), or both?
+  - Should the user also be able to type in their own tasks (e.g. homework, coursework deadlines)?
   - What happens to a task once it's scheduled or completed (marked done, removed from the list, or kept with its session)?
   - Should overdue tasks be highlighted?
 
