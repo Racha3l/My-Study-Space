@@ -38,8 +38,8 @@ Subject -> Topic -> Subtopic and help the user finish what they started.
 - Notes 1 DONE: notes table (each note has a required subtopic_id). Notes tab (/subjects/<id>/notes, ?topic= / ?subtopic=), editor page with autosave (static/js/note_editor.js -> POST .../notes/<id>/save as JSON), "View as one page" per subtopic (read-only, static/js/note_viewer.js). Editor = TipTap, bundled once with esbuild from tools/editor into static/vendor/tiptap/tiptap.js; shared extension list in static/js/editor_setup.js. Note content is HTML and is only ever passed to pages via `tojson` and drawn by TipTap (never `|safe`).
 - Other sections are "Coming soon" placeholders (coming_soon.html).
 - Phase 1 order (user's choice): Notes, then Error log, then Flashcards (FSRS), then Meta-questions.
-  - NEXT: Notes 2 = editor extras: Notion-style toggles, columns (2 or 3, visible or invisible divider; custom TipTap extension), maths formulas (KaTeX), images in notes. Rebuild the bundle in tools/editor.
-  - Then Notes 3 = upload files as notes + a Bin (restore / delete for good).
+  - Notes 2 DONE: toggles (TipTap Details, persist open state, new toggles start open), columns (our own extension in static/js/columns_extension.js: 2 or 3 columns, data-divider line/none, no nesting), maths (InlineMath/BlockMath + KaTeX, maths box with live preview and symbol buttons), images (upload route saves to uploads/note-images/ with random names; paste, drag, Insert menu; sizes small/medium/full). KaTeX CSS + woff2 fonts in static/vendor/katex. KaTeX is pinned to 0.18.x (the maths extension's limit).
+  - NEXT: Notes 3 = upload files as notes + a Bin (restore / delete for good).
   - The meta-questions area on notes is built with the Meta-questions section.
 - Flashcards will use FSRS via the `fsrs` library (decided).
 

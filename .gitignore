@@ -17,3 +17,6 @@ __pycache__/
 
 # Tools for building the editor (node_modules is recreated by npm install)
 node_modules/
+
+# Your uploaded files (images in notes etc.)
+uploads/

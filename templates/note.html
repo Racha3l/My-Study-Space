@@ -106,12 +106,89 @@
     <button type="button" data-action="link" title="Add or remove a link">🔗 Link</button>
 
     <span class="toolbar-divider"></span>
+    {# The Insert menu. After you pick something, note_editor.js inserts it
+       and sets the menu back to "Insert". #}
+    <select data-action="insert" class="compact-select" aria-label="Insert" title="Insert a block">
+        <option value="">+ Insert</option>
+        <option value="toggle">▸ Toggle</option>
+        <option value="columns2">▥ 2 columns</option>
+        <option value="columns3">▥ 3 columns</option>
+        <option value="mathInline">∑ Maths (in a line)</option>
+        <option value="mathBlock">∑ Maths (own line)</option>
+        <option value="image">🖼 Image</option>
+    </select>
+
+    <span class="toolbar-divider"></span>
     <button type="button" data-action="undo" title="Undo (Ctrl+Z)">↶</button>
     <button type="button" data-action="redo" title="Redo (Ctrl+Y)">↷</button>
 </div>
 
+{# --- Extra buttons that only appear when they're useful: when the cursor
+     is inside columns, or an image is selected. "hidden" hides them until
+     note_editor.js shows them. --- #}
+<div id="context-bar" class="context-bar" hidden>
+    <span id="columns-controls" hidden>
+        <span class="muted small">Columns:</span>
+        <button type="button" data-context="divider-line">Divider: line</button>
+        <button type="button" data-context="divider-none">Divider: invisible</button>
+        <button type="button" data-context="remove-columns">Remove columns</button>
+    </span>
+    <span id="image-controls" hidden>
+        <span class="muted small">Image size:</span>
+        <button type="button" data-context="size-small">Small</button>
+        <button type="button" data-context="size-medium">Medium</button>
+        <button type="button" data-context="size-full">Full width</button>
+    </span>
+</div>
+
 {# --- The writing area. note_editor.js turns this empty box into the editor. --- #}
 <div id="editor" class="card editor"></div>
+
+{# A hidden "choose a file" box. The Insert > Image option clicks it for you.
+   accept="image/*" makes the file picker show only images. #}
+<input type="file" id="image-picker" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+
+{# --- The maths box. dialog is a pop-up box built into HTML;
+     note_editor.js opens and closes it. --- #}
+<dialog id="math-dialog" class="dialog">
+    <h2 id="math-dialog-title">Maths formula</h2>
+
+    {# Buttons for common symbols. Each data-latex is the LaTeX code that's
+       added to the formula box when the button is clicked. #}
+    <div class="symbol-buttons">
+        <button type="button" data-latex="\frac{a}{b}" title="Fraction">a/b</button>
+        <button type="button" data-latex="^{2}" title="Power">x²</button>
+        <button type="button" data-latex="_{1}" title="Subscript">x₁</button>
+        <button type="button" data-latex="\sqrt{x}" title="Square root">√</button>
+        <button type="button" data-latex="\pi" title="Pi">π</button>
+        <button type="button" data-latex="\times" title="Times">×</button>
+        <button type="button" data-latex="\div" title="Divide">÷</button>
+        <button type="button" data-latex="\pm" title="Plus or minus">±</button>
+        <button type="button" data-latex="\le" title="Less than or equal to">≤</button>
+        <button type="button" data-latex="\ge" title="Greater than or equal to">≥</button>
+        <button type="button" data-latex="\neq" title="Not equal to">≠</button>
+        <button type="button" data-latex="\rightarrow" title="Arrow">→</button>
+        <button type="button" data-latex="\Delta" title="Delta (change in)">Δ</button>
+        <button type="button" data-latex="\theta" title="Theta (angle)">θ</button>
+        <button type="button" data-latex="\sum" title="Sum">∑</button>
+        <button type="button" data-latex="\infty" title="Infinity">∞</button>
+        <button type="button" data-latex="^{\circ}" title="Degrees">°</button>
+    </div>
+
+    <label for="math-input">Formula (LaTeX)</label>
+    <input type="text" id="math-input" placeholder="e.g. E = mc^2   or   \frac{1}{2}mv^2" autocomplete="off">
+
+    {# The live preview: note_editor.js draws the formula here as you type #}
+    <p class="muted small">Preview</p>
+    <div id="math-preview" class="math-preview"></div>
+
+    <div class="form-actions">
+        <button type="button" class="button" id="math-save">Insert</button>
+        <button type="button" class="button button-secondary" id="math-cancel">Cancel</button>
+        {# Only shown when editing an existing formula #}
+        <button type="button" class="button button-danger" id="math-delete" hidden>Delete formula</button>
+    </div>
+</dialog>
 
 {# --- Meta-questions: coming in a later step --- #}
 <div class="card">
@@ -125,13 +202,17 @@
 <script type="application/json" id="note-data">
 {{ {
     "content": note["content"],
-    "save_url": url_for("save_note", subject_id=subject["id"], note_id=note["id"])
+    "save_url": url_for("save_note", subject_id=subject["id"], note_id=note["id"]),
+    "image_upload_url": url_for("upload_note_image", subject_id=subject["id"], note_id=note["id"])
 } | tojson }}
 </script>
 
-{# Load the editor library first, then our shared editor settings,
-   then the script that runs this page. #}
+{# Load the editor library first, then our columns block and shared editor
+   settings, then the script that runs this page. katex.min.css styles
+   the maths formulas. #}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">
 <script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
 <script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
 <script src="{{ url_for('static', filename='js/note_editor.js') }}"></script>
 {% endblock %}

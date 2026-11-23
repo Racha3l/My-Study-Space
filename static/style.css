@@ -38,6 +38,13 @@
     box-sizing: border-box;
 }
 
+/* Anything with the "hidden" setting must stay hidden, even if another rule
+   gives it a display value (e.g. buttons are display: inline-block).
+   !important makes this rule win over all the others. */
+[hidden] {
+    display: none !important;
+}
+
 body {
     margin: 0;               /* remove the browser's default gap around the page */
     /* system-ui uses your computer's own font (e.g. Segoe UI on Windows);
@@ -742,10 +749,10 @@ tbody tr:last-child td {
     padding: 0 2px;
 }
 
-/* The grey "Start writing your notes…" hint. TipTap adds the class
-   is-editor-empty to the empty first line, and the hint text in
-   data-placeholder; ::before shows that text before the line. */
-.ProseMirror p.is-editor-empty:first-child::before {
+/* The grey hint text in an empty line ("Start writing your notes…",
+   "Toggle heading"). TipTap adds the class is-empty to the empty line
+   and puts the hint in data-placeholder; ::before shows that text. */
+.ProseMirror .is-empty::before {
     content: attr(data-placeholder);
     float: left;
     height: 0;
@@ -759,4 +766,281 @@ tbody tr:last-child td {
     margin-top: 12px;
     padding-top: 12px;
     border-top: 1px solid var(--border);
+}
+
+
+/* ====================================================================
+   NOTES 2: toggles, columns, maths, images, and their controls
+   ==================================================================== */
+
+/* --- Toggles ----------------------------------------------------------
+   TipTap draws a toggle as:
+     div[data-type="details"]          the whole toggle (class is-open when open)
+       button                          the arrow you click
+       div                             holds the heading line and the hidden part
+         summary                       the heading line you always see
+         div[data-type="detailsContent"]  the part that shows/hides */
+.ProseMirror [data-type="details"] {
+    display: flex;          /* arrow on the left, text on the right */
+    gap: 4px;
+    margin: 0.4em 0;
+}
+
+/* The arrow button */
+.ProseMirror [data-type="details"] > button {
+    flex-shrink: 0;         /* never squash the arrow */
+    width: 24px;
+    height: 24px;
+    margin-top: 1px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    cursor: pointer;
+    color: var(--muted);
+}
+
+.ProseMirror [data-type="details"] > button:hover {
+    background: var(--bg);
+}
+
+/* Draw the arrow: ▸ when closed... */
+.ProseMirror [data-type="details"] > button::before {
+    content: "▸";
+    font-size: 1rem;
+}
+
+/* ...and ▾ when open */
+.ProseMirror [data-type="details"].is-open > button::before {
+    content: "▾";
+}
+
+/* The text side takes up the rest of the width */
+.ProseMirror [data-type="details"] > div {
+    flex: 1;
+    min-width: 0;
+}
+
+/* The heading line: a little bolder so it stands out */
+.ProseMirror [data-type="details"] summary {
+    font-weight: 600;
+    list-style: none;       /* no browser arrow: we draw our own */
+}
+
+/* The part that opens: indented slightly, with a soft line on the left */
+.ProseMirror [data-type="detailsContent"] {
+    margin-top: 4px;
+    padding-left: 10px;
+    border-left: 2px solid var(--border);
+}
+
+/* "hidden" really hides it (when the toggle is closed) */
+.ProseMirror [data-type="detailsContent"][hidden] {
+    display: none;
+}
+
+
+/* --- Columns ---------------------------------------------------------- */
+.ProseMirror [data-type="columns"] {
+    display: flex;          /* columns side by side */
+    gap: 24px;
+    margin: 0.8em 0;
+}
+
+/* Each column takes an equal share of the width */
+.ProseMirror [data-type="column"] {
+    flex: 1;
+    min-width: 0;           /* lets long words wrap instead of stretching the column */
+}
+
+/* In the EDITOR, show a faint dashed outline around each column, so you
+   can see where to click. On the one-page view (not editable), there's none. */
+.ProseMirror[contenteditable="true"] [data-type="column"] {
+    outline: 1px dashed var(--border);
+    outline-offset: 6px;
+    border-radius: 2px;
+}
+
+/* The divider line: a line on the left of every column except the first.
+   + means "a column that comes straight after another column". */
+.ProseMirror [data-type="columns"][data-divider="line"] > [data-type="column"] + [data-type="column"] {
+    border-left: 2px solid var(--border);
+    padding-left: 24px;
+}
+
+/* On phones, stack the columns on top of each other */
+@media (max-width: 700px) {
+    .ProseMirror [data-type="columns"] {
+        flex-direction: column;
+        gap: 16px;
+    }
+    .ProseMirror [data-type="columns"][data-divider="line"] > [data-type="column"] + [data-type="column"] {
+        border-left: none;
+        padding-left: 0;
+        border-top: 2px solid var(--border);
+        padding-top: 16px;
+    }
+}
+
+
+/* --- Maths ------------------------------------------------------------ */
+
+/* A formula in a line: clickable in the editor, to edit it */
+.ProseMirror [data-type="inline-math"] {
+    padding: 0 2px;
+    border-radius: 4px;
+}
+
+/* A formula on its own line: centred, with space around it */
+.ProseMirror [data-type="block-math"] {
+    text-align: center;
+    margin: 1em 0;
+    padding: 8px;
+    border-radius: 6px;
+    overflow-x: auto;       /* a very long formula scrolls instead of spilling out */
+}
+
+/* In the editor, formulas light up when hovered, to show they can be clicked */
+.ProseMirror[contenteditable="true"] [data-type="inline-math"],
+.ProseMirror[contenteditable="true"] [data-type="block-math"] {
+    cursor: pointer;
+}
+.ProseMirror[contenteditable="true"] [data-type="inline-math"]:hover,
+.ProseMirror[contenteditable="true"] [data-type="block-math"]:hover {
+    background: var(--accent-soft);
+}
+
+
+/* --- Images ----------------------------------------------------------- */
+.ProseMirror img {
+    display: block;
+    max-width: 100%;        /* never wider than the note */
+    height: auto;           /* keep the picture's shape */
+    border-radius: 6px;
+    margin: 0.8em 0;
+}
+
+/* The three sizes (set by the Small / Medium / Full width buttons) */
+.ProseMirror img[data-size="small"]  { width: 33%; }
+.ProseMirror img[data-size="medium"] { width: 60%; }
+.ProseMirror img[data-size="full"]   { width: 100%; }
+
+/* On phones, small and medium images are a bit bigger, so they're readable */
+@media (max-width: 700px) {
+    .ProseMirror img[data-size="small"]  { width: 60%; }
+    .ProseMirror img[data-size="medium"] { width: 100%; }
+}
+
+/* A selected image gets a blue outline. TipTap adds the class
+   ProseMirror-selectednode to whatever block is selected. */
+.ProseMirror img.ProseMirror-selectednode {
+    outline: 3px solid var(--accent);
+}
+
+
+/* --- The extra buttons bar (columns / image controls) ------------------ */
+.context-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    align-items: center;
+    padding: 6px 10px;
+    background: var(--accent-soft);
+    border: 1px solid var(--border);
+    border-bottom: none;
+}
+
+/* "hidden" must win over display: flex above */
+.context-bar[hidden], .context-bar [hidden] {
+    display: none;
+}
+
+.context-bar > span {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+}
+
+.context-bar button {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+/* The currently chosen option (e.g. "Medium") */
+.context-bar button[aria-pressed="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+}
+
+
+/* --- Pop-up boxes (the maths box) -------------------------------------- */
+.dialog {
+    width: min(560px, calc(100vw - 32px));   /* 560px, or narrower on a phone */
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    color: var(--text);
+    background: var(--surface);
+}
+
+/* ::backdrop is the dimmed page behind an open dialog */
+.dialog::backdrop {
+    background: rgba(31, 41, 51, 0.4);
+}
+
+.dialog input {
+    max-width: none;
+    font-family: Consolas, "Courier New", monospace;  /* code-style font for LaTeX */
+}
+
+/* The rows of symbol buttons */
+.symbol-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0 4px;
+}
+
+.symbol-buttons button {
+    min-width: 40px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface);
+    font-size: 1rem;
+    cursor: pointer;
+}
+
+.symbol-buttons button:hover {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+
+/* The live preview of the formula */
+.math-preview {
+    min-height: 56px;
+    padding: 12px;
+    background: var(--bg);
+    border-radius: 8px;
+    overflow-x: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+/* A red button, for actions like "Delete formula" */
+.button-danger {
+    background: var(--surface);
+    color: var(--red);
+    border: 1px solid var(--red);
+}
+
+.button-danger:hover {
+    background: #fdecec;
 }

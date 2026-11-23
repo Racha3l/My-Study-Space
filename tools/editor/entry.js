@@ -27,3 +27,25 @@ export { Highlight } from "@tiptap/extension-highlight";
 
 // Placeholder: grey "Start writing..." text shown while a note is empty.
 export { Placeholder } from "@tiptap/extensions";
+
+// --- Added in Notes 2 ---------------------------------------------------
+
+// Node and mergeAttributes: the building blocks for making our OWN editor
+// blocks. Our columns block (static/js/columns_extension.js) uses them.
+export { Node, mergeAttributes } from "@tiptap/core";
+
+// Details: Notion-style toggles (click the arrow to show/hide the content).
+// A toggle is made of three parts: the whole toggle (Details), the line you
+// always see (DetailsSummary), and the part that hides (DetailsContent).
+export { Details, DetailsSummary, DetailsContent } from "@tiptap/extension-details";
+
+// Maths formulas, drawn by KaTeX: formulas in a line (InlineMath) and on
+// their own line (BlockMath). They're set up separately in editor_setup.js
+// so each can have its own drawing settings.
+export { InlineMath, BlockMath } from "@tiptap/extension-mathematics";
+
+// Image: pictures inside notes.
+export { Image } from "@tiptap/extension-image";
+
+// katex: also used directly, to show the live preview in the maths box.
+export { default as katex } from "katex";

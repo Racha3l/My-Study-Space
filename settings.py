@@ -36,3 +36,16 @@ FIRST_REVIEW_GAP = 1
 # The result: tracker.db is always saved in your project folder,
 # no matter which folder you start the app from.
 DATABASE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tracker.db")
+
+# --- Uploads (added in Notes 2) ---------------------------------------
+
+# The folder where uploaded files (e.g. images in notes) are saved.
+# Like tracker.db, it sits in the project folder and is NOT uploaded to
+# GitHub (see .gitignore), because it's your own content.
+UPLOAD_FOLDER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads")
+
+# The kinds of image that can be put in a note (the end of the file name).
+NOTE_IMAGE_TYPES = {"png", "jpg", "jpeg", "gif", "webp"}
+
+# The biggest file that can be uploaded, in megabytes (MB).
+MAX_UPLOAD_MB = 10

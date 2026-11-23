@@ -43,7 +43,10 @@
    map(attribute="content") picks out just the content of each note. #}
 <script type="application/json" id="notes-data">{{ notes | map(attribute="content") | list | tojson }}</script>
 
+{# The same files as the note editor, so toggles, columns and maths look the same #}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">
 <script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
 <script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
 <script src="{{ url_for('static', filename='js/note_viewer.js') }}"></script>
 {% endblock %}

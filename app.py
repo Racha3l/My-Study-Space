@@ -9,6 +9,11 @@
 # timedelta = an amount of time, e.g. "1 day", which we can add to a date.
 from datetime import timedelta
 
+# os.path helps build file paths; uuid makes long random names, which we
+# use to name uploaded files so two files can never have the same name.
+import os
+import uuid
+
 # Tools from Flask:
 #   Flask           - creates the web app
 #   abort           - stops and shows an error page, e.g. "404 Not Found"
@@ -17,12 +22,15 @@ from datetime import timedelta
 #   redirect        - sends the browser to a different page
 #   url_for         - works out the web address of one of our pages
 #   jsonify         - turns Python data into JSON, a text format JavaScript understands
-from flask import Flask, abort, jsonify, redirect, render_template, request, url_for
+#   send_from_directory - sends a file from a folder to the browser, safely
+from flask import (Flask, abort, jsonify, redirect, render_template, request,
+                   send_from_directory, url_for)
 
 # Our own functions and settings, from our other files.
 from database import create_table, get_connection
 from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
-from settings import FIRST_REVIEW_GAP, REVIEW_GAPS
+from settings import (FIRST_REVIEW_GAP, MAX_UPLOAD_MB, NOTE_IMAGE_TYPES, REVIEW_GAPS,
+                      UPLOAD_FOLDER)
 
 
 # --- Set up the app -------------------------------------------------
@@ -37,8 +45,19 @@ app = Flask(__name__)
 app.add_template_filter(uk_date)
 app.add_template_filter(uk_datetime)
 
+# The biggest upload Flask will accept, in bytes (1 MB = 1024 * 1024 bytes).
+# Anything bigger is refused before it's even saved.
+app.config["MAX_CONTENT_LENGTH"] = MAX_UPLOAD_MB * 1024 * 1024
+
 # Make sure the database tables exist before anyone loads a page.
 create_table()
+
+
+# If an upload is too big, Flask stops with error 413 ("too large").
+# This sends a clear message back instead, as JSON, which the note editor shows.
+@app.errorhandler(413)
+def upload_too_large(error):
+    return jsonify(saved=False, error=f"That file is too big (the limit is {MAX_UPLOAD_MB} MB)."), 413
 
 
 # --- Helper ---------------------------------------------------------
@@ -688,6 +707,49 @@ def save_note(subject_id, note_id):
         saved_at=uk_time(now_for_saving()),
         last_edited=uk_datetime(last_edited),
     )
+
+
+# --- Images in notes ------------------------------------------------------
+
+# note_editor.js sends an image here when you insert, paste or drag one in.
+@app.route("/subjects/<int:subject_id>/notes/<int:note_id>/images", methods=["POST"])
+def upload_note_image(subject_id, note_id):
+    """Save an image for a note, and reply with the address to show it from."""
+    get_subject(subject_id)
+    get_note(subject_id, note_id)
+
+    # request.files holds files sent with the request. "image" is the name
+    # note_editor.js gives the file.
+    image = request.files.get("image")
+    if image is None or not image.filename:
+        return jsonify(saved=False, error="No image was sent."), 400
+
+    # The file type is the part of the name after the last dot, e.g. "png".
+    # rsplit(".", 1) splits once, from the right; [-1] takes the last piece.
+    file_type = image.filename.rsplit(".", 1)[-1].lower()
+    if file_type not in NOTE_IMAGE_TYPES or not image.mimetype.startswith("image/"):
+        return jsonify(saved=False, error="Please use a PNG, JPG, GIF or WebP image."), 400
+
+    # Save it under a new random name (e.g. "3f9c...a1.png"), never the name
+    # it came with. That way two images called "screenshot.png" can't
+    # overwrite each other, and odd file names can't cause problems.
+    stored_name = f"{uuid.uuid4().hex}.{file_type}"
+    folder = os.path.join(UPLOAD_FOLDER, "note-images")
+    # exist_ok=True: create the folder if needed, and don't complain if it's there.
+    os.makedirs(folder, exist_ok=True)
+    image.save(os.path.join(folder, stored_name))
+
+    return jsonify(saved=True, url=url_for("uploaded_file", filename=f"note-images/{stored_name}"))
+
+
+# Shows an uploaded file, e.g. /uploads/note-images/3f9c...a1.png
+# <path:filename> allows slashes in the name (for the sub-folder).
+@app.route("/uploads/<path:filename>")
+def uploaded_file(filename):
+    """Send an uploaded file to the browser."""
+    # send_from_directory only ever sends files from INSIDE the uploads
+    # folder. A trick address like /uploads/../tracker.db is refused.
+    return send_from_directory(UPLOAD_FOLDER, filename)
 
 
 @app.route("/subjects/<int:subject_id>/subtopics/<int:subtopic_id>/notes")
