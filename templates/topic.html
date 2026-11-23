@@ -1,0 +1,93 @@
+{# ------------------------------------------------------------------
+   topic.html: one topic. Shows its subtopics, and lets you add a
+   subtopic or rename the topic.
+   app.py sends this template:
+     subject    = the subject you're in
+     topic      = this topic (id, name, created_at)
+     subtopics  = a list of this topic's subtopics
+     tags       = ["Red", "Amber", "Green"] for the dropdown
+     error      = a message, only if a form went wrong
+     error_form = which form the error belongs to: "rename" or "add_subtopic"
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{# A "breadcrumb": shows where you are, with a link back up a level #}
+<p class="breadcrumb">
+    <a href="{{ url_for('topics', subject_id=subject['id']) }}">Topics</a> &rsaquo; {{ topic["name"] }}
+</p>
+
+<h1>{{ topic["name"] }}</h1>
+<p class="muted small">Added {{ topic["created_at"] | uk_datetime }}</p>
+
+{# --- Subtopics in this topic --- #}
+<div class="card">
+    <h2>Subtopics</h2>
+    {% if subtopics %}
+    <ul class="item-list">
+        {% for subtopic in subtopics %}
+        <li>
+            <a href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=subtopic['id']) }}">{{ subtopic["name"] }}</a>
+            <span class="item-meta">
+                <span class="tag tag-{{ subtopic['tag'] | lower }}">{{ subtopic["tag"] }}</span>
+                <span class="muted small">Next review {{ subtopic["next_review"] | uk_date }}</span>
+            </span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No subtopics yet. Add one below.</p>
+    {% endif %}
+
+    {# --- Add a subtopic form. id="add-subtopic" lets other pages link
+         straight to this spot, using an address ending in #add-subtopic --- #}
+    <form method="post" id="add-subtopic" class="form section-form">
+        {# A hidden field isn't shown, but it's sent with the form.
+           It tells app.py which of this page's forms was used. #}
+        <input type="hidden" name="action" value="add_subtopic">
+
+        <label for="subtopic-name">New subtopic</label>
+        <input type="text" id="subtopic-name" name="name" placeholder="e.g. Mitosis" required>
+
+        <label for="tag">Tag</label>
+        <select id="tag" name="tag" required>
+            {% for tag in tags %}
+            <option value="{{ tag }}">{{ tag }}</option>
+            {% endfor %}
+        </select>
+
+        {# Only show the error here if it came from THIS form #}
+        {% if error and error_form == "add_subtopic" %}
+        <p class="error">{{ error }}</p>
+        {% endif %}
+
+        <div class="form-actions">
+            <button type="submit" class="button">Add subtopic</button>
+        </div>
+    </form>
+</div>
+
+{# --- Rename this topic --- #}
+<form method="post" class="card inline-form">
+    <input type="hidden" name="action" value="rename">
+    <label for="topic-name">Rename topic</label>
+    <div class="inline-form-row">
+        {# value="..." fills the box with the current name, ready to edit #}
+        <input type="text" id="topic-name" name="name" value="{{ topic['name'] }}" required>
+        <button type="submit" class="button button-secondary">Rename</button>
+    </div>
+    {% if error and error_form == "rename" %}
+    <p class="error">{{ error }}</p>
+    {% endif %}
+</form>
+
+{# --- Past work: a placeholder for the Topic view (Phase 2) --- #}
+<div class="card">
+    <h2>Past work</h2>
+    <p class="muted">
+        Everything you do in this topic (notes, flashcards, error log entries
+        and sessions) will appear here, most recent first, as those sections are built.
+    </p>
+</div>
+{% endblock %}

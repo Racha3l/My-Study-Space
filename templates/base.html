@@ -57,6 +57,7 @@
            means we write the link code once instead of seven times. #}
         {% set sections = [
             ("subject_home", "Overview"),
+            ("topics", "Topics"),
             ("tracker", "Progress tracker"),
             ("review", "Subtopic review"),
             ("blurt", "Blurting"),
@@ -68,10 +69,11 @@
             {% for endpoint, label in sections %}
             {# request.endpoint is the name of the function that made this page.
                If it matches this link, add the class "active" so the CSS can
-               highlight it. The add-subtopic form counts as part of the tracker. #}
+               highlight it. A topic's page and a subtopic's page count as
+               part of the Topics tab. #}
             <a href="{{ url_for(endpoint, subject_id=subject['id']) }}"
                class="{{ 'active' if request.endpoint == endpoint
-                         or (endpoint == 'tracker' and request.endpoint == 'add_subtopic') }}">
+                         or (endpoint == 'topics' and request.endpoint in ['topic_page', 'subtopic_page']) }}">
                 {{ label }}
             </a>
             {% endfor %}

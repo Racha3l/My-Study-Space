@@ -1,16 +1,34 @@
 # database.py
 # ------------------------------------------------------------------
 # This file holds everything to do with the database.
-# The database is a single file (tracker.db) that stores your subtopics,
-# so they're still there after you close the app.
+# The database is a single file (tracker.db) that stores everything you
+# add to the app, so it's still there after you close the app.
+#
+# How the tables link together (Subject -> Topic -> Subtopic):
+#
+#   subjects            topics                   subtopics
+#   --------            ------                   ---------
+#   id  <-----------    subject_id               topic_id  ----> topics.id
+#   name                id  <------------------  (id, name, tag, dates...)
+#                       name
+#
+# A column like topics.subject_id is called a "foreign key": it holds the id
+# of a row in ANOTHER table. That's how a topic knows which subject it's in,
+# and how the app can later find "everything in this topic".
 # ------------------------------------------------------------------
+
+# shutil can copy files. We use it to back up the database before changing it.
+import shutil
 
 # sqlite3 is the tool that comes with Python for using SQLite databases.
 # No extra install is needed.
 import sqlite3
 
-# "from settings import ..." takes the DATABASE_FILE setting
-# from settings.py so we can use it in this file.
+# os.path.exists checks whether a file exists.
+import os
+
+# Our own settings and date helpers.
+from dates import now_for_saving
 from settings import DATABASE_FILE
 
 
@@ -24,51 +42,28 @@ def get_connection():
     connection = sqlite3.connect(DATABASE_FILE)
 
     # By default, each row comes back as a plain list, so you'd have to
-    # remember that the name is column 1, the subject is column 2, and so on.
+    # remember that the name is column 1, and so on.
     # This line lets us use column names instead, e.g. row["name"].
     connection.row_factory = sqlite3.Row
+
+    # SQLite only CHECKS foreign keys if you switch that on for each
+    # connection. With it on, the database refuses, for example, a subtopic
+    # whose topic_id points to a topic that doesn't exist.
+    connection.execute("PRAGMA foreign_keys = ON")
 
     # "return" hands the open connection back to whoever called this function.
     return connection
 
 
 def create_table():
-    """Create the app's tables, but only the ones that don't exist yet."""
+    """Create the app's tables, but only the ones that don't exist yet.
 
-    # Open the database.
+    "CREATE TABLE IF NOT EXISTS" makes this safe to run every time the app
+    starts: it only creates a table the first time, and never deletes data.
+    """
     connection = get_connection()
 
-    # .execute() runs a command written in SQL, the language databases use.
-    # The three quote marks (""") let the command go over several lines.
-    connection.execute(
-        """
-        CREATE TABLE IF NOT EXISTS subtopics (
-            id           INTEGER PRIMARY KEY AUTOINCREMENT,
-            name         TEXT NOT NULL,
-            subject      TEXT NOT NULL,
-            tag          TEXT NOT NULL CHECK (tag IN ('Red', 'Amber', 'Green')),
-            last_blurted TEXT,
-            next_review  TEXT
-        )
-        """
-    )
-    # What that command means, line by line:
-    #   CREATE TABLE IF NOT EXISTS subtopics
-    #       Make a table called "subtopics", unless one is already there.
-    #       That makes it safe to run every time the app starts:
-    #       it never deletes your data.
-    #   id INTEGER PRIMARY KEY AUTOINCREMENT
-    #       A whole number that identifies each row. SQLite fills it in
-    #       automatically: 1, 2, 3...
-    #   name TEXT NOT NULL / subject TEXT NOT NULL
-    #       Text columns. NOT NULL means they can't be left empty.
-    #   tag ... CHECK (tag IN ('Red', 'Amber', 'Green'))
-    #       The database refuses any tag that isn't one of these three.
-    #   last_blurted TEXT / next_review TEXT
-    #       Dates, saved as text like '2026-11-08'. SQLite has no date type,
-    #       but writing dates as year-month-day means they sort in date order.
-
-    # Make the subjects table. Everything in the app belongs to a subject.
+    # --- subjects: everything in the app belongs to a subject ---
     connection.execute(
         """
         CREATE TABLE IF NOT EXISTS subjects (
@@ -78,15 +73,183 @@ def create_table():
         )
         """
     )
+    # What the parts mean:
+    #   id INTEGER PRIMARY KEY AUTOINCREMENT
+    #       A number that identifies each row. SQLite fills it in: 1, 2, 3...
+    #   NOT NULL        the column can't be left empty
+    #   UNIQUE          no two subjects can have the same name
+    #   COLLATE NOCASE  when comparing names, ignore capital letters,
+    #                   so "Biology" and "biology" count as the same
+    #   created_at      when it was added, saved in UTC (see dates.py)
+
+    # --- topics: each topic belongs to one subject ---
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS topics (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject_id INTEGER NOT NULL REFERENCES subjects(id),
+            name       TEXT NOT NULL COLLATE NOCASE,
+            created_at TEXT NOT NULL,
+            UNIQUE (subject_id, name)
+        )
+        """
+    )
     # What the new parts mean:
-    #   UNIQUE         no two subjects can have the same name
-    #   COLLATE NOCASE when comparing names, ignore capital letters,
-    #                  so "Biology" and "biology" count as the same subject
-    #   created_at     when the subject was added, saved in UTC
-    #                  (see now_for_saving() in dates.py)
+    #   subject_id ... REFERENCES subjects(id)
+    #       The foreign key: the id of the subject this topic is in.
+    #       REFERENCES tells SQLite to check that subject really exists.
+    #   UNIQUE (subject_id, name)
+    #       No two topics in the SAME subject can share a name. Two different
+    #       subjects CAN both have a topic called e.g. "Revision".
+
+    # --- subtopics: each subtopic belongs to one topic ---
+    # Old versions of the app had a different subtopics table (it stored the
+    # subject as text and had no topic). If that old table is here, move its
+    # rows into the new layout. Otherwise, just create the new table.
+    if has_old_subtopics_table(connection):
+        upgrade_old_subtopics(connection)
+    else:
+        create_subtopics_table(connection)
 
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
-
-    # Close the connection now we've finished with it.
     connection.close()
+
+
+def create_subtopics_table(connection):
+    """Create the (new) subtopics table if it doesn't exist yet."""
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS subtopics (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            topic_id     INTEGER NOT NULL REFERENCES topics(id),
+            name         TEXT NOT NULL COLLATE NOCASE,
+            tag          TEXT NOT NULL CHECK (tag IN ('Red', 'Amber', 'Green')),
+            last_blurted TEXT,
+            next_review  TEXT,
+            created_at   TEXT,
+            UNIQUE (topic_id, name)
+        )
+        """
+    )
+    # What the parts mean:
+    #   topic_id ... REFERENCES topics(id)
+    #       The foreign key: the id of the topic this subtopic is in.
+    #   tag ... CHECK (tag IN ('Red', 'Amber', 'Green'))
+    #       The database refuses any tag that isn't one of these three.
+    #   last_blurted / next_review
+    #       Dates saved as text like '2026-11-23'. Year-month-day text
+    #       sorts in date order. These are used by Blurting later.
+    #   created_at
+    #       When the subtopic was added. It CAN be empty (no NOT NULL),
+    #       because subtopics from the old version only have a date, no time.
+    #   UNIQUE (topic_id, name)
+    #       No two subtopics in the same topic can share a name.
+
+
+def has_old_subtopics_table(connection):
+    """Return True if the database still has the OLD subtopics table.
+
+    PRAGMA table_info lists a table's columns. The old table had a
+    "subject" column; the new one has "topic_id" instead.
+    """
+    columns = connection.execute("PRAGMA table_info(subtopics)").fetchall()
+    # Make a list of just the column names, e.g. ["id", "name", "subject", ...].
+    # (If the table doesn't exist, the list is empty.)
+    column_names = [column["name"] for column in columns]
+    return "subject" in column_names
+
+
+def upgrade_old_subtopics(connection):
+    """Move subtopics from the old table into the new Subject -> Topic layout.
+
+    This runs once, the first time you start the new version of the app.
+    Each old subtopic goes into a topic called "Unsorted" in its subject.
+    Names, tags and review dates are kept exactly as they were.
+    """
+    # 1. Make a backup copy of the database file first, just in case.
+    #    It sits next to tracker.db, e.g. tracker-backup-before-topics.db.
+    backup_file = DATABASE_FILE.replace(".db", "-backup-before-topics.db")
+    if not os.path.exists(backup_file):
+        shutil.copyfile(DATABASE_FILE, backup_file)
+
+    # 2. Start a "transaction": every change from here until commit() is
+    #    saved together, or (if anything goes wrong) none of them are.
+    #    So the database can never be left half-changed.
+    connection.execute("BEGIN")
+
+    # 3. Rename the old table out of the way, then create the new one.
+    connection.execute("ALTER TABLE subtopics RENAME TO subtopics_old")
+    create_subtopics_table(connection)
+
+    # 4. Go through every old subtopic, one at a time.
+    old_rows = connection.execute("SELECT * FROM subtopics_old ORDER BY id").fetchall()
+    for old in old_rows:
+        # Find (or create) the subject with this name, then its "Unsorted" topic.
+        subject_id = find_or_create_subject(connection, old["subject"])
+        topic_id = find_or_create_topic(connection, subject_id, "Unsorted")
+
+        # Old versions didn't stop two subtopics having the same name.
+        # The new table does, so add (2), (3)... to any repeated name.
+        name = unique_subtopic_name(connection, topic_id, old["name"])
+
+        # Copy the subtopic across, KEEPING its id number, so anything that
+        # pointed at it before still points at the right one.
+        # created_at: the old version didn't save when a subtopic was added,
+        # but a new subtopic was always "last blurted" on the day it was added,
+        # so that date is the best we have (date only, no time).
+        connection.execute(
+            "INSERT INTO subtopics "
+            "(id, topic_id, name, tag, last_blurted, next_review, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (old["id"], topic_id, name, old["tag"],
+             old["last_blurted"], old["next_review"], old["last_blurted"]),
+        )
+
+    # 5. Everything has been copied, so remove the old table.
+    #    (create_table() then calls commit(), which ends the transaction.)
+    connection.execute("DROP TABLE subtopics_old")
+
+
+def find_or_create_subject(connection, name):
+    """Return the id of the subject with this name, creating it if needed."""
+    row = connection.execute(
+        "SELECT id FROM subjects WHERE name = ?", (name,)
+    ).fetchone()
+    if row:
+        return row["id"]
+    # .lastrowid is the id SQLite just gave the new row.
+    cursor = connection.execute(
+        "INSERT INTO subjects (name, created_at) VALUES (?, ?)",
+        (name, now_for_saving()),
+    )
+    return cursor.lastrowid
+
+
+def find_or_create_topic(connection, subject_id, name):
+    """Return the id of this subject's topic with this name, creating it if needed."""
+    row = connection.execute(
+        "SELECT id FROM topics WHERE subject_id = ? AND name = ?",
+        (subject_id, name),
+    ).fetchone()
+    if row:
+        return row["id"]
+    cursor = connection.execute(
+        "INSERT INTO topics (subject_id, name, created_at) VALUES (?, ?, ?)",
+        (subject_id, name, now_for_saving()),
+    )
+    return cursor.lastrowid
+
+
+def unique_subtopic_name(connection, topic_id, name):
+    """Return a name not already used in this topic, adding (2), (3)... if needed."""
+    candidate = name
+    number = 2
+    # "while" repeats as long as the name is already taken in this topic.
+    while connection.execute(
+        "SELECT 1 FROM subtopics WHERE topic_id = ? AND name = ?",
+        (topic_id, candidate),
+    ).fetchone():
+        candidate = f"{name} ({number})"
+        number += 1
+    return candidate

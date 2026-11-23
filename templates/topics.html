@@ -1,0 +1,79 @@
+{# ------------------------------------------------------------------
+   topics.html: every topic in this subject, shown as folders.
+   Each folder opens to show its subtopics.
+   app.py sends this template:
+     subject            = the subject you're in
+     topics             = a list of this subject's topics
+     subtopics_by_topic = a dictionary: topic id -> list of its subtopics
+     error              = a message, only if adding a topic went wrong
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Topics</h1>
+<p class="muted">Organise {{ subject["name"] }} into topics, and each topic into subtopics.</p>
+
+{# --- Form for adding a new topic --- #}
+<form method="post" class="card inline-form">
+    <label for="name">New topic</label>
+    <div class="inline-form-row">
+        <input type="text" id="name" name="name" placeholder="e.g. Cells" required>
+        <button type="submit" class="button">Add topic</button>
+    </div>
+    {% if error %}
+    <p class="error">{{ error }}</p>
+    {% endif %}
+</form>
+
+{% if topics %}
+{# --- One folder per topic --- #}
+{% for topic in topics %}
+{# Look up this topic's subtopics in the dictionary, using its id #}
+{% set topic_subtopics = subtopics_by_topic[topic["id"]] %}
+
+{# details is a box that opens and closes when you click its summary line.
+   The browser does this by itself: no JavaScript needed. #}
+<details class="folder card">
+    <summary>
+        {# The folder icon and topic name #}
+        <span class="folder-name">📁 {{ topic["name"] }}</span>
+        {# How many subtopics, e.g. "3 subtopics" (or "1 subtopic").
+           The if/else inside picks "subtopic" or "subtopics". #}
+        <span class="muted small">
+            {{ topic_subtopics | length }} subtopic{{ "" if topic_subtopics | length == 1 else "s" }}
+        </span>
+    </summary>
+
+    {# What you see when the folder is open #}
+    <div class="folder-body">
+        {% if topic_subtopics %}
+        <ul class="item-list">
+            {% for subtopic in topic_subtopics %}
+            <li>
+                {# The subtopic's name links to its own page #}
+                <a href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=subtopic['id']) }}">{{ subtopic["name"] }}</a>
+                <span class="item-meta">
+                    <span class="tag tag-{{ subtopic['tag'] | lower }}">{{ subtopic["tag"] }}</span>
+                    <span class="muted small">Next review {{ subtopic["next_review"] | uk_date }}</span>
+                </span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted small">No subtopics yet.</p>
+        {% endif %}
+
+        {# Links to the topic's own page, where you rename it or add subtopics #}
+        <p class="folder-actions">
+            <a href="{{ url_for('topic_page', subject_id=subject['id'], topic_id=topic['id']) }}">Open topic</a>
+            <a href="{{ url_for('topic_page', subject_id=subject['id'], topic_id=topic['id']) }}#add-subtopic">+ Add a subtopic</a>
+        </p>
+    </div>
+</details>
+{% endfor %}
+
+{% else %}
+<p class="empty">No topics yet. Add your first one above.</p>
+{% endif %}
+{% endblock %}

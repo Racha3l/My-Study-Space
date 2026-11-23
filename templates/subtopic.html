@@ -1,0 +1,87 @@
+{# ------------------------------------------------------------------
+   subtopic.html: one subtopic. Shows its details, and lets you
+   rename it or move it to a different topic.
+   app.py sends this template:
+     subject    = the subject you're in
+     subtopic   = this subtopic (plus "topic_name", its topic's name)
+     topics     = every topic in this subject, for the "Move to" dropdown
+     error      = a message, only if a form went wrong
+     error_form = which form the error belongs to: "rename" or "move"
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{# Breadcrumb: Topics > the topic > this subtopic #}
+<p class="breadcrumb">
+    <a href="{{ url_for('topics', subject_id=subject['id']) }}">Topics</a> &rsaquo;
+    <a href="{{ url_for('topic_page', subject_id=subject['id'], topic_id=subtopic['topic_id']) }}">{{ subtopic["topic_name"] }}</a> &rsaquo;
+    {{ subtopic["name"] }}
+</p>
+
+<h1>{{ subtopic["name"] }}</h1>
+
+{# --- Details. dl is a "description list": pairs of a label (dt)
+     and its value (dd). Good for showing facts about one thing. --- #}
+<div class="card">
+    <dl class="details">
+        <dt>Topic</dt>
+        <dd>{{ subtopic["topic_name"] }}</dd>
+
+        <dt>Tag</dt>
+        <dd><span class="tag tag-{{ subtopic['tag'] | lower }}">{{ subtopic["tag"] }}</span></dd>
+
+        <dt>Last blurted</dt>
+        <dd>{{ subtopic["last_blurted"] | uk_date }}</dd>
+
+        <dt>Next review</dt>
+        <dd>{{ subtopic["next_review"] | uk_date }}</dd>
+
+        <dt>Added</dt>
+        {# Subtopics from the old version only saved a date, not a time.
+           uk_datetime shows just the date for those. #}
+        <dd>{{ subtopic["created_at"] | uk_datetime }}</dd>
+    </dl>
+</div>
+
+{# --- Rename --- #}
+<form method="post" class="card inline-form">
+    <input type="hidden" name="action" value="rename">
+    <label for="subtopic-name">Rename subtopic</label>
+    <div class="inline-form-row">
+        <input type="text" id="subtopic-name" name="name" value="{{ subtopic['name'] }}" required>
+        <button type="submit" class="button button-secondary">Rename</button>
+    </div>
+    {% if error and error_form == "rename" %}
+    <p class="error">{{ error }}</p>
+    {% endif %}
+</form>
+
+{# --- Move to a different topic --- #}
+<form method="post" class="card inline-form">
+    <input type="hidden" name="action" value="move">
+    <label for="topic-id">Move to topic</label>
+    <div class="inline-form-row">
+        <select id="topic-id" name="topic_id">
+            {% for topic in topics %}
+            {# value is the topic's id, which app.py needs. "selected" makes
+               the dropdown start on the topic this subtopic is in now. #}
+            <option value="{{ topic['id'] }}" {{ "selected" if topic["id"] == subtopic["topic_id"] }}>{{ topic["name"] }}</option>
+            {% endfor %}
+        </select>
+        <button type="submit" class="button button-secondary">Move</button>
+    </div>
+    {% if error and error_form == "move" %}
+    <p class="error">{{ error }}</p>
+    {% endif %}
+</form>
+
+{# --- Past work: a placeholder for the Subtopic view (Phase 2) --- #}
+<div class="card">
+    <h2>Past work</h2>
+    <p class="muted">
+        Everything you do in this subtopic (notes, flashcards, error log entries
+        and sessions) will appear here, most recent first, as those sections are built.
+    </p>
+</div>
+{% endblock %}

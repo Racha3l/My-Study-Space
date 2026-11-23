@@ -11,3 +11,6 @@ venv/
 
 # Python's cache folders (made automatically when the app runs)
 __pycache__/
+
+# Database backups made before upgrades
+*-backup-*.db

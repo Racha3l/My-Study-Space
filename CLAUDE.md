@@ -23,11 +23,16 @@ The owner is a beginner who is learning from this code.
 9. Keep the UI clean, simple and user friendly, with some colour but not too much. Reuse the colour variables and classes in static/style.css so every page looks consistent.
 
 ## Current state
-- Phase 0 Step 1 DONE: the home page (/) is "Choose a subject" (subjects table). Each subject has a home at /subjects/<id> and all sections live under /subjects/<id>/...
+- Phase 0 DONE.
+  - Home (/) is "Choose a subject". Each subject has a home at /subjects/<id>; all sections live under /subjects/<id>/...
+  - Tables: subjects -> topics (subject_id) -> subtopics (topic_id). Foreign keys are switched on in get_connection().
+  - Topics tab (/subjects/<id>/topics): folders of topics; topic page (rename, add subtopic); subtopic page (rename, move). Topic and subtopic pages have a "Past work" placeholder, which becomes the Topic/Subtopic view in Phase 2.
+  - database.py upgrades the OLD subtopics table (subject as text) into an "Unsorted" topic, once, keeping ids, tags and dates, after backing up the db.
+  - Deleting topics/subtopics is NOT built yet (needs rules for what happens to linked work).
 - dates.py: save times with now_for_saving() (UTC); show them with the uk_date / uk_datetime template filters; use today_uk() for "today".
-- Progress tracker (/subjects/<id>/tracker) still shows the OLD Red/Amber/Green subtopic table (subtopics store their subject as TEXT). Per the spec it will become accuracy tracking, and the R/A/G table will move to Blurting / Subtopic review.
+- Progress tracker (/subjects/<id>/tracker) still shows the OLD Red/Amber/Green table (now with a Topic column). Per the spec it will become accuracy tracking, and the R/A/G table will move to Blurting / Subtopic review.
 - Other sections are "Coming soon" placeholders (coming_soon.html).
-- NEXT: Phase 0 Step 2, topics and subtopics (Subject -> Topic -> Subtopic). Ask the user whether existing subtopics are test data before rebuilding the subtopics table.
+- NEXT: Phase 1 (core content). Ask the user which section to start with.
 - Flashcards will use FSRS via the `fsrs` library (decided).
 
 ## Build order (see docs/SPEC.md for details)

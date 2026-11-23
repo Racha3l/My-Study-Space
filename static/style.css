@@ -371,3 +371,129 @@ tbody tr:last-child td {
     border: 2px dashed var(--border);  /* a dashed outline */
     border-radius: var(--radius);
 }
+
+
+/* --- Breadcrumb: "Topics › Cells › Mitosis" above a page's heading ----- */
+
+.breadcrumb {
+    font-size: 0.9rem;
+    color: var(--muted);
+    margin: 0 0 8px;
+}
+
+
+/* --- Folders on the Topics page (details + summary elements) ----------- */
+
+/* No padding on the folder card itself; its parts add their own */
+.folder {
+    padding: 0;
+}
+
+/* The clickable line with the folder name */
+.folder summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px;
+    cursor: pointer;
+    list-style: none;             /* hide the browser's default arrow... */
+}
+
+/* ...and in Chrome/Edge the arrow is a "marker", hidden like this */
+.folder summary::-webkit-details-marker {
+    display: none;
+}
+
+/* Our own arrow before the name: points right when closed */
+.folder summary::before {
+    content: "▸";
+    color: var(--muted);
+    margin-right: -4px;
+}
+
+/* [open] means "while the folder is open": point the arrow down */
+.folder[open] summary::before {
+    content: "▾";
+}
+
+.folder summary:hover {
+    background: var(--bg);
+}
+
+.folder-name {
+    font-weight: 600;
+    flex: 1;                      /* take up the spare space, pushing the count right */
+}
+
+/* The inside of an open folder, separated by a thin line */
+.folder-body {
+    border-top: 1px solid var(--border);
+    padding: 12px 20px 16px;
+}
+
+/* The "Open topic" and "+ Add a subtopic" links */
+.folder-actions {
+    display: flex;
+    gap: 16px;
+    margin: 12px 0 0;
+    font-size: 0.95rem;
+}
+
+
+/* --- A list of items, e.g. subtopics, one per row ---------------------- */
+
+.item-list {
+    list-style: none;             /* no bullet points */
+    margin: 0;
+    padding: 0;
+}
+
+.item-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.item-list li:last-child {
+    border-bottom: none;
+}
+
+/* The tag and date on the right of each row */
+.item-meta {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+
+/* --- A form that sits under other content in the same card ------------- */
+
+.section-form {
+    margin-top: 16px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+}
+
+
+/* --- Details list: label on the left, value on the right --------------- */
+
+.details {
+    display: grid;
+    grid-template-columns: 140px 1fr;  /* a 140px label column, the rest for values */
+    gap: 10px 16px;
+    margin: 0;
+}
+
+.details dt {
+    color: var(--muted);
+    font-weight: 600;
+}
+
+.details dd {
+    margin: 0;                    /* remove the browser's default indent */
+}

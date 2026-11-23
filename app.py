@@ -123,9 +123,68 @@ def subject_home(subject_id):
     return render_template("subject_home.html", subject=subject)
 
 
+# --- More helpers: find a topic or subtopic -----------------------------
+
+def get_topic(subject_id, topic_id):
+    """Find a topic, but only if it's in this subject. Otherwise show "404 Not Found".
+
+    Checking the subject too stops an address like /subjects/1/topics/7
+    showing a topic that actually belongs to a different subject.
+    """
+    connection = get_connection()
+    topic = connection.execute(
+        "SELECT * FROM topics WHERE id = ? AND subject_id = ?",
+        (topic_id, subject_id),
+    ).fetchone()
+    connection.close()
+    if topic is None:
+        abort(404)
+    return topic
+
+
+def get_subtopic(subject_id, subtopic_id):
+    """Find a subtopic (plus its topic's name), but only if it's in this subject.
+
+    JOIN combines rows from two tables that match: here, each subtopic with
+    the topic whose id equals the subtopic's topic_id. "AS topic_name" gives
+    the topic's name column a different name, so it doesn't clash with the
+    subtopic's own "name" column.
+    """
+    connection = get_connection()
+    subtopic = connection.execute(
+        "SELECT subtopics.*, topics.name AS topic_name "
+        "FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE subtopics.id = ? AND topics.subject_id = ?",
+        (subtopic_id, subject_id),
+    ).fetchone()
+    connection.close()
+    if subtopic is None:
+        abort(404)
+    return subtopic
+
+
+def name_taken(table, parent_column, parent_id, name, ignore_id=None):
+    """Return True if a topic/subtopic with this name already exists
+    in the same parent (the same subject for topics, the same topic for
+    subtopics). ignore_id skips one row: the one being renamed, so renaming
+    "Cells" to "cells" (just changing capitals) is allowed.
+
+    table and parent_column are always typed by us in this file (never by
+    the user), so it's safe to put them into the SQL text with an f-string.
+    Values the user typed (name) always go through ? placeholders.
+    """
+    connection = get_connection()
+    row = connection.execute(
+        f"SELECT id FROM {table} WHERE {parent_column} = ? AND name = ? AND id != ?",
+        (parent_id, name, ignore_id or 0),
+    ).fetchone()
+    connection.close()
+    return row is not None
+
+
 # --- Progress tracker -------------------------------------------------
-# NOTE: this is still the OLD Red/Amber/Green subtopic table. In the next
-# step (topics and subtopics) it will be reorganised, as the spec says.
+# NOTE: this is still the OLD Red/Amber/Green subtopic table, now with a
+# Topic column. Per the spec, it will become accuracy tracking later.
 
 @app.route("/subjects/<int:subject_id>/tracker")
 def tracker(subject_id):
@@ -133,67 +192,226 @@ def tracker(subject_id):
     subject = get_subject(subject_id)
 
     connection = get_connection()
-    # Only get subtopics for THIS subject. For now, subtopics store their
-    # subject as text, so we match on the subject's name.
-    # ORDER BY: soonest review first; if two are due on the same day,
-    # put them in alphabetical order.
+    # Get every subtopic in this subject, with its topic's name.
+    # The JOIN connects each subtopic to its topic, and the WHERE keeps only
+    # topics in this subject. ORDER BY: soonest review first, then by name.
     subtopics = connection.execute(
-        "SELECT * FROM subtopics WHERE subject = ? COLLATE NOCASE "
-        "ORDER BY next_review, name",
-        (subject["name"],),
+        "SELECT subtopics.*, topics.name AS topic_name "
+        "FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? "
+        "ORDER BY subtopics.next_review, subtopics.name",
+        (subject_id,),
     ).fetchall()
     connection.close()
 
     return render_template("tracker.html", subject=subject, subtopics=subtopics)
 
 
-@app.route("/subjects/<int:subject_id>/tracker/add", methods=["GET", "POST"])
-def add_subtopic(subject_id):
-    """Show the form, or save a new subtopic when the form is sent."""
-    subject = get_subject(subject_id)
+# --- Topics page: all topics in a subject, as folders ------------------
 
-    # Get the tag names from settings: ["Red", "Amber", "Green"].
-    tags = list(REVIEW_GAPS.keys())
+# GET shows the page; POST is the "Add topic" form.
+@app.route("/subjects/<int:subject_id>/topics", methods=["GET", "POST"])
+def topics(subject_id):
+    """Show the subject's topics (with their subtopics) and add new topics."""
+    subject = get_subject(subject_id)
+    error = None
 
     if request.method == "POST":
-        # Read the answers from the form. The subject isn't in the form
-        # any more: it comes from the subject you're inside.
         name = request.form.get("name", "").strip()
-        tag = request.form.get("tag", "")
-
-        # Check the answers before saving. If anything is wrong,
-        # show the form again with an error message.
-        if not name or tag not in tags:
-            error = "Please type a name and choose a tag."
-            return render_template(
-                "add.html", subject=subject, tags=tags, error=error
+        if not name:
+            error = "Please type a topic name."
+        elif name_taken("topics", "subject_id", subject_id, name):
+            error = f"{subject['name']} already has a topic called {name}."
+        else:
+            connection = get_connection()
+            connection.execute(
+                "INSERT INTO topics (subject_id, name, created_at) VALUES (?, ?, ?)",
+                (subject_id, name, now_for_saving()),
             )
+            connection.commit()
+            connection.close()
+            # Redirect so refreshing the page doesn't add the topic twice.
+            return redirect(url_for("topics", subject_id=subject_id))
 
-        # Work out the dates (Option A): today counts as your first blurt,
-        # and the first review is FIRST_REVIEW_GAP days later (tomorrow).
-        # today_uk() uses the UK date, wherever the computer is.
-        today = today_uk()
-        next_review = today + timedelta(days=FIRST_REVIEW_GAP)
+    connection = get_connection()
+    # All this subject's topics, in alphabetical order.
+    all_topics = connection.execute(
+        "SELECT * FROM topics WHERE subject_id = ? ORDER BY name", (subject_id,)
+    ).fetchall()
+    # All this subject's subtopics, in alphabetical order.
+    all_subtopics = connection.execute(
+        "SELECT subtopics.* FROM subtopics "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? ORDER BY subtopics.name",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
 
-        # Save the new subtopic in the database.
-        connection = get_connection()
-        connection.execute(
-            # The ? marks are placeholders, filled in safely in order.
-            # This protects against "SQL injection": anything typed into the
-            # form is stored as plain text instead of being run as a command.
-            "INSERT INTO subtopics (name, subject, tag, last_blurted, next_review) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (name, subject["name"], tag, today.isoformat(), next_review.isoformat()),
-        )
-        connection.commit()
-        connection.close()
+    # Sort the subtopics into groups, one group per topic, so the template
+    # can show each topic's subtopics inside its folder.
+    # subtopics_by_topic is a dictionary: { topic id: [its subtopics] }.
+    subtopics_by_topic = {topic["id"]: [] for topic in all_topics}
+    for subtopic in all_subtopics:
+        subtopics_by_topic[subtopic["topic_id"]].append(subtopic)
 
-        # Send the browser back to this subject's tracker.
-        # url_for needs the subject_id because the tracker's address has one.
-        return redirect(url_for("tracker", subject_id=subject_id))
+    return render_template(
+        "topics.html",
+        subject=subject,
+        topics=all_topics,
+        subtopics_by_topic=subtopics_by_topic,
+        error=error,
+    )
 
-    # GET: just show the empty form.
-    return render_template("add.html", subject=subject, tags=tags)
+
+# --- Topic page: one topic, its subtopics, rename, add a subtopic -------
+
+# This page has TWO forms (rename the topic, add a subtopic). Each form
+# sends a hidden "action" value, so we know which one was sent.
+@app.route("/subjects/<int:subject_id>/topics/<int:topic_id>", methods=["GET", "POST"])
+def topic_page(subject_id, topic_id):
+    """Show one topic, rename it, or add a subtopic to it."""
+    subject = get_subject(subject_id)
+    topic = get_topic(subject_id, topic_id)
+    tags = list(REVIEW_GAPS.keys())   # ["Red", "Amber", "Green"]
+
+    # error = the message to show; error_form = which form it belongs to,
+    # so the message appears next to the right form.
+    error = None
+    error_form = None
+
+    if request.method == "POST":
+        action = request.form.get("action")
+        name = request.form.get("name", "").strip()
+
+        if action == "rename":
+            if not name:
+                error = "Please type a topic name."
+            elif name_taken("topics", "subject_id", subject_id, name, ignore_id=topic_id):
+                error = f"{subject['name']} already has a topic called {name}."
+            else:
+                connection = get_connection()
+                # UPDATE changes an existing row. SET says which column,
+                # WHERE says which row (only this topic).
+                connection.execute(
+                    "UPDATE topics SET name = ? WHERE id = ?", (name, topic_id)
+                )
+                connection.commit()
+                connection.close()
+                return redirect(url_for("topic_page", subject_id=subject_id, topic_id=topic_id))
+            error_form = "rename"
+
+        elif action == "add_subtopic":
+            tag = request.form.get("tag", "")
+            if not name or tag not in tags:
+                error = "Please type a subtopic name and choose a tag."
+            elif name_taken("subtopics", "topic_id", topic_id, name):
+                error = f"{topic['name']} already has a subtopic called {name}."
+            else:
+                # Same dates as before: today counts as your first blurt,
+                # and the first review is FIRST_REVIEW_GAP days later.
+                today = today_uk()
+                next_review = today + timedelta(days=FIRST_REVIEW_GAP)
+                connection = get_connection()
+                connection.execute(
+                    "INSERT INTO subtopics "
+                    "(topic_id, name, tag, last_blurted, next_review, created_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (topic_id, name, tag, today.isoformat(),
+                     next_review.isoformat(), now_for_saving()),
+                )
+                connection.commit()
+                connection.close()
+                return redirect(url_for("topic_page", subject_id=subject_id, topic_id=topic_id))
+            error_form = "add_subtopic"
+
+    # This topic's subtopics, in alphabetical order.
+    connection = get_connection()
+    subtopics = connection.execute(
+        "SELECT * FROM subtopics WHERE topic_id = ? ORDER BY name", (topic_id,)
+    ).fetchall()
+    connection.close()
+
+    return render_template(
+        "topic.html",
+        subject=subject,
+        topic=topic,
+        subtopics=subtopics,
+        tags=tags,
+        error=error,
+        error_form=error_form,
+    )
+
+
+# --- Subtopic page: details, rename, move to another topic --------------
+
+@app.route("/subjects/<int:subject_id>/subtopics/<int:subtopic_id>", methods=["GET", "POST"])
+def subtopic_page(subject_id, subtopic_id):
+    """Show one subtopic, rename it, or move it to a different topic."""
+    subject = get_subject(subject_id)
+    subtopic = get_subtopic(subject_id, subtopic_id)
+    error = None
+    error_form = None
+
+    if request.method == "POST":
+        action = request.form.get("action")
+
+        if action == "rename":
+            name = request.form.get("name", "").strip()
+            if not name:
+                error = "Please type a subtopic name."
+            elif name_taken("subtopics", "topic_id", subtopic["topic_id"], name,
+                            ignore_id=subtopic_id):
+                error = f"{subtopic['topic_name']} already has a subtopic called {name}."
+            else:
+                connection = get_connection()
+                connection.execute(
+                    "UPDATE subtopics SET name = ? WHERE id = ?", (name, subtopic_id)
+                )
+                connection.commit()
+                connection.close()
+                return redirect(url_for("subtopic_page", subject_id=subject_id,
+                                        subtopic_id=subtopic_id))
+            error_form = "rename"
+
+        elif action == "move":
+            # The dropdown sends the new topic's id as text, e.g. "4".
+            # int() turns it into a number; if it isn't one, treat it as 0
+            # (no topic has id 0, so get_topic below shows "Not Found").
+            new_topic_id = request.form.get("topic_id", "0")
+            new_topic_id = int(new_topic_id) if new_topic_id.isdigit() else 0
+            # Make sure the new topic is in THIS subject.
+            new_topic = get_topic(subject_id, new_topic_id)
+            if name_taken("subtopics", "topic_id", new_topic_id, subtopic["name"],
+                          ignore_id=subtopic_id):
+                error = (f"{new_topic['name']} already has a subtopic called "
+                         f"{subtopic['name']}. Rename one of them first.")
+            else:
+                connection = get_connection()
+                connection.execute(
+                    "UPDATE subtopics SET topic_id = ? WHERE id = ?",
+                    (new_topic_id, subtopic_id),
+                )
+                connection.commit()
+                connection.close()
+                return redirect(url_for("subtopic_page", subject_id=subject_id,
+                                        subtopic_id=subtopic_id))
+            error_form = "move"
+
+    # Every topic in this subject, for the "Move to" dropdown.
+    connection = get_connection()
+    all_topics = connection.execute(
+        "SELECT * FROM topics WHERE subject_id = ? ORDER BY name", (subject_id,)
+    ).fetchall()
+    connection.close()
+
+    return render_template(
+        "subtopic.html",
+        subject=subject,
+        subtopic=subtopic,
+        topics=all_topics,
+        error=error,
+        error_form=error_form,
+    )
 
 
 # --- Placeholder sections (not built yet) ------------------------------

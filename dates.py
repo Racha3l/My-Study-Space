@@ -62,4 +62,8 @@ def uk_datetime(value):
     """
     if not value:
         return ""
+    # Some older items only saved a date (no time), e.g. "2026-11-08".
+    # For those, just show the date.
+    if len(value) == 10:
+        return uk_date(value)
     return datetime.fromisoformat(value).astimezone(UK).strftime("%d/%m/%Y %H:%M")
