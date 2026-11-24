@@ -1,0 +1,21 @@
+{# ------------------------------------------------------------------
+   to_finish.html: the "To finish" strip near the top of a topic or
+   subtopic page. It lists what's started but not finished, or due,
+   in this topic or subtopic, each linking straight to it (already
+   filtered). Made by to_finish() in app.py; the page includes this file.
+   It uses view.to_finish: a list of icon, text and url.
+   ------------------------------------------------------------------ #}
+
+{% if view.to_finish %}
+<div class="card to-finish">
+    <h2>To finish</h2>
+    <ul class="to-finish-list">
+        {% for item in view.to_finish %}
+        <li><span aria-hidden="true">{{ item.icon }}</span> <a href="{{ item.url }}">{{ item.text }}</a></li>
+        {% endfor %}
+    </ul>
+</div>
+{% else %}
+{# Nothing left: a quiet green tick #}
+<p class="to-finish-done">✓ Nothing to finish here. Everything is complete and nothing is due today.</p>
+{% endif %}

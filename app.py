@@ -53,6 +53,8 @@ app = Flask(__name__)
 #   {{ subject["created_at"] | uk_datetime }}  shows  23/11/2026 14:05
 app.add_template_filter(uk_date)
 app.add_template_filter(uk_datetime)
+# uk_time shows just the time, e.g. 14:05 (used by the Past work timeline)
+app.add_template_filter(uk_time)
 
 # The biggest upload Flask will accept in one go, in bytes
 # (1 MB = 1024 * 1024 bytes). Anything bigger is refused before it's saved.
@@ -403,6 +405,8 @@ def topic_page(subject_id, topic_id):
         subject=subject,
         topic=topic,
         subtopics=subtopics,
+        # "Past work" and "To finish" for this topic (see past_work_view)
+        view=past_work_view(subject_id, topic_id=topic_id),
         tags=tags,
         error=error,
         error_form=error_form,
@@ -493,6 +497,8 @@ def subtopic_page(subject_id, subtopic_id):
         "subtopic.html",
         subject=subject,
         subtopic=subtopic,
+        # "Past work" and "To finish" for this subtopic (see past_work_view)
+        view=past_work_view(subject_id, subtopic_id=subtopic_id),
         topics=all_topics,
         notes=subtopic_notes,
         entries=subtopic_entries,
@@ -3246,6 +3252,244 @@ def empty_meta_bin(subject_id):
     connection.commit()
     connection.close()
     return back_to_bin(subject_id, "meta")
+
+
+# --- Topic and subtopic views (Phase 2) ------------------------------------
+# The "Past work" timeline and the "To finish" strip, shown on every topic
+# page and subtopic page. They gather work from every section (notes, the
+# error log, the quiz and meta-questions) for one topic or one subtopic.
+# Sessions will be added here when they're built (Phase 5).
+
+# The sections the timeline can be filtered to (?section=...), with their labels.
+PAST_WORK_SECTIONS = {"notes": "Notes", "errors": "Error log", "quiz": "Quiz", "meta": "Meta-questions"}
+
+# How many days the timeline shows at first. "Show older" adds this many more.
+PAST_WORK_DAYS = 30
+
+
+def work_in_place(subject_id, topic_id, subtopic_id, columns, table, joins="", extra=""):
+    """Run one question about items in a subject, narrowed to one topic or
+    one subtopic. Every item belongs to a subtopic, so:
+      columns - what to fetch, e.g. "notes.*"
+      table   - the table that has the subtopic_id, e.g. "notes"
+      joins   - more tables to join first (e.g. reviews -> their entry)
+      extra   - more conditions, e.g. "AND notes.deleted_at IS NULL"
+    Each row also gets sub_id, subtopic_name and topic_name."""
+    sql = (
+        f"SELECT {columns}, subtopics.id AS sub_id, subtopics.name AS subtopic_name, "
+        f"       topics.id AS top_id, topics.name AS topic_name "
+        f"FROM {joins or table} "
+        f"JOIN subtopics ON {table}.subtopic_id = subtopics.id "
+        f"JOIN topics ON subtopics.topic_id = topics.id "
+        f"WHERE topics.subject_id = ? {extra} "
+    )
+    values = [subject_id]
+    # Narrow down to the subtopic (or the topic) being viewed.
+    if subtopic_id is not None:
+        sql += "AND subtopics.id = ? "
+        values.append(subtopic_id)
+    elif topic_id is not None:
+        sql += "AND topics.id = ? "
+        values.append(topic_id)
+    connection = get_connection()
+    rows = connection.execute(sql, values).fetchall()
+    connection.close()
+    return rows
+
+
+def short(html_text, length=80):
+    """A short plain-text preview of editor HTML, ending in "…" if it's cut."""
+    text = plain_text(html_text)
+    return text if len(text) <= length else text[:length - 1].rstrip() + "…"
+
+
+def past_work(subject_id, topic_id=None, subtopic_id=None):
+    """Everything done in one topic or subtopic, newest first.
+
+    Every event is a dictionary in the same shape, so one template can show
+    them all:
+      when    - the time it happened (UTC text, used for sorting)
+      day     - its UK date (for the day headings)
+      section - "notes", "errors", "quiz" or "meta" (for the filter)
+      icon    - an emoji for the kind of event
+      text    - what happened, e.g. "Wrote a meta-question"
+      title   - a preview, e.g. the note's title
+      url     - where clicking it goes
+      where   - "Topic › Subtopic" (shown on a topic's page)
+      flag    - a small warning, e.g. "Incomplete" (or "")
+    """
+    # A shortcut, so each question below only says what's different.
+    def find(columns, table, joins="", extra=""):
+        return work_in_place(subject_id, topic_id, subtopic_id, columns, table, joins, extra)
+
+    events = []
+
+    def add(when, section, icon, text, title, url, row, flag=""):
+        events.append({
+            "when": when, "day": uk_day(when), "section": section, "icon": icon,
+            "text": text, "title": title, "url": url,
+            "where": f"{row['topic_name']} › {row['subtopic_name']}", "flag": flag,
+        })
+
+    # --- Notes: when each was written (or uploaded), and its last edit.
+    # Only the LATEST edit time is saved, so a note shows at most two lines.
+    for note in find("notes.*", "notes", extra="AND notes.deleted_at IS NULL"):
+        url = url_for("note_page", subject_id=subject_id, note_id=note["id"])
+        if note["kind"] == "file":
+            add(note["created_at"], "notes", "📎", "Uploaded a file", note["title"], url, note)
+        else:
+            add(note["created_at"], "notes", "📝", "Wrote a note", note["title"], url, note)
+            # Edited on a later day than it was written? Show that as well.
+            if uk_day(note["last_edited_at"]) != uk_day(note["created_at"]):
+                add(note["last_edited_at"], "notes", "✏️", "Edited a note", note["title"], url, note)
+
+    # --- Error log: each mistake logged ---
+    for entry in find("error_entries.*", "error_entries", extra="AND error_entries.deleted_at IS NULL"):
+        add(entry["created_at"], "errors", "❌", "Logged a mistake",
+            short(entry["question"]) or "(No question written yet)",
+            url_for("error_entry", subject_id=subject_id, entry_id=entry["id"]), entry,
+            "Incomplete" if missing_parts(entry) else "")
+
+    # --- Error log retests: ONE line per day per subtopic ---
+    # groups: (day, subtopic id) -> [latest time, how many, how many correct, a row]
+    groups = {}
+    for r in find("error_reviews.correct, error_reviews.reviewed_at", "error_entries",
+                  joins="error_reviews JOIN error_entries ON error_reviews.entry_id = error_entries.id",
+                  extra="AND error_entries.deleted_at IS NULL"):
+        group = groups.setdefault((uk_day(r["reviewed_at"]), r["sub_id"]), [r["reviewed_at"], 0, 0, r])
+        group[0] = max(group[0], r["reviewed_at"])
+        group[1] += 1
+        group[2] += r["correct"]
+    for (day, sub_id), (when, count, right, row) in groups.items():
+        add(when, "errors", "🔁",
+            f"Retested {count} question{'' if count == 1 else 's'}: {right} correct", "",
+            url_for("error_log", subject_id=subject_id, folder=f"subtopic-{sub_id}"), row)
+
+    # --- Quiz: each card made (or copied from a meta-question) ---
+    for card in find("quiz_cards.*", "quiz_cards", extra="AND quiz_cards.deleted_at IS NULL"):
+        area = QUIZ_AREAS.get(card["area"], card["area"])
+        text = (f"Copied a meta-question into {area}" if card["copied_from_meta_id"]
+                else f"Made a {area} card")
+        add(card["created_at"], "quiz", "🃏", text, short(card["front"]) or "(Empty card)",
+            url_for("quiz_card", subject_id=subject_id, card_id=card["id"]), card,
+            "Incomplete" if card_missing(card) else "")
+
+    # --- Quiz reviews: ONE line per day, per subtopic, per area ---
+    groups = {}
+    for r in find("quiz_reviews.correct, quiz_reviews.reviewed_at, quiz_cards.area", "quiz_cards",
+                  joins="quiz_reviews JOIN quiz_items ON quiz_reviews.item_id = quiz_items.id "
+                        "JOIN quiz_cards ON quiz_items.card_id = quiz_cards.id",
+                  extra="AND quiz_cards.deleted_at IS NULL"):
+        key = (uk_day(r["reviewed_at"]), r["sub_id"], r["area"])
+        group = groups.setdefault(key, [r["reviewed_at"], 0, 0, r])
+        group[0] = max(group[0], r["reviewed_at"])
+        group[1] += 1
+        group[2] += r["correct"]
+    for (day, sub_id, area), (when, count, right, row) in groups.items():
+        add(when, "quiz", "🔁",
+            f"Reviewed {count} {QUIZ_AREAS.get(area, area)} card{'' if count == 1 else 's'}: {right} correct", "",
+            url_for("quiz", subject_id=subject_id, area=area, folder=f"subtopic-{sub_id}"), row)
+
+    # --- Meta-questions: written, and answered. Answered on the same day
+    # it was written? Then one line says both.
+    for meta in find("meta_questions.*", "meta_questions", extra="AND meta_questions.deleted_at IS NULL"):
+        url = url_for("meta_questions", subject_id=subject_id, folder=f"subtopic-{meta['subtopic_id']}")
+        title = short(meta["question"]) or "(No question written yet)"
+        answered = meta["answer_edited_at"] and has_content(meta["answer"])
+        if answered and uk_day(meta["answer_edited_at"]) == uk_day(meta["created_at"]):
+            add(meta["created_at"], "meta", "❓", "Wrote and answered a meta-question", title, url, meta)
+        else:
+            add(meta["created_at"], "meta", "❓", "Wrote a meta-question", title, url, meta)
+            if answered:
+                add(meta["answer_edited_at"], "meta", "💬", "Answered a meta-question", title, url, meta)
+
+    # Newest first. Times are UTC text in the same format, so sorting the
+    # text sorts them in time order.
+    events.sort(key=lambda event: event["when"], reverse=True)
+    return events
+
+
+def to_finish(subject_id, topic_id=None, subtopic_id=None):
+    """What's left to finish (or due) in one topic or subtopic, for the
+    "To finish" strip. A list of {"icon", "text", "url"}; empty = all done.
+    Each one links to the right section, already filtered to this place."""
+    folder = f"subtopic-{subtopic_id}" if subtopic_id is not None else f"topic-{topic_id}"
+    found = []
+
+    def say(count, singular, plural, icon, url):
+        """Add a line, but only if there's at least one."""
+        if count:
+            found.append({"icon": icon, "text": f"{count} {singular if count == 1 else plural}", "url": url})
+
+    # Error log: entries still being written, and ones due for a retest.
+    entries = work_in_place(subject_id, topic_id, subtopic_id, "error_entries.*", "error_entries",
+                            extra="AND error_entries.deleted_at IS NULL")
+    say(sum(1 for e in entries if missing_parts(e)),
+        "error log entry to finish", "error log entries to finish", "⚠",
+        url_for("error_log", subject_id=subject_id, folder=folder, status="incomplete"))
+    due_ids = {e["id"] for e in due_entries(subject_id)}
+    say(sum(1 for e in entries if e["id"] in due_ids),
+        "error log question due today", "error log questions due today", "🔁",
+        url_for("error_log", subject_id=subject_id, folder=folder, status="due"))
+
+    # Quiz: per area, cards still being written and cards due to review.
+    cards = work_in_place(subject_id, topic_id, subtopic_id, "quiz_cards.*", "quiz_cards",
+                          extra="AND quiz_cards.deleted_at IS NULL")
+    statuses = card_statuses(subject_id, [c["id"] for c in cards])
+    for area, area_name in QUIZ_AREAS.items():
+        in_area = [c for c in cards if c["area"] == area]
+        say(sum(1 for c in in_area if statuses[c["id"]] == "incomplete"),
+            f"{area_name} card to finish", f"{area_name} cards to finish", "⚠",
+            url_for("quiz", subject_id=subject_id, area=area, folder=folder, status="incomplete"))
+        say(sum(1 for c in in_area if statuses[c["id"]] == "due"),
+            f"{area_name} card due today", f"{area_name} cards due today", "🔁",
+            url_for("quiz", subject_id=subject_id, area=area, folder=folder, status="due"))
+
+    # Meta-questions with no answer yet.
+    metas = work_in_place(subject_id, topic_id, subtopic_id, "meta_questions.*", "meta_questions",
+                          extra="AND meta_questions.deleted_at IS NULL")
+    say(sum(1 for m in metas if not has_content(m["answer"])),
+        "meta-question needs an answer", "meta-questions need an answer", "❓",
+        url_for("meta_questions", subject_id=subject_id, folder=folder, show="unanswered"))
+    return found
+
+
+def past_work_view(subject_id, topic_id=None, subtopic_id=None):
+    """Everything the "Past work" part of a topic or subtopic page needs,
+    using the choices in the address:
+      ?section=notes|errors|quiz|meta   only one section
+      ?days=60                          how far back to show (default 30)"""
+    section = request.args.get("section", "")
+    if section not in PAST_WORK_SECTIONS:
+        section = ""
+    days = request.args.get("days", PAST_WORK_DAYS, type=int)
+    days = max(days or PAST_WORK_DAYS, 1)
+
+    events = past_work(subject_id, topic_id, subtopic_id)
+    if section:
+        events = [e for e in events if e["section"] == section]
+    # Only the last "days" days (today counts as day 1).
+    first_day = today_uk() - timedelta(days=days - 1)
+    shown = [e for e in events if e["day"] >= first_day]
+    # link(...): the address of THIS page with different choices, e.g.
+    # link(section="notes"). It keeps the page's own id (topic or subtopic)
+    # from request.view_args, and adds #past-work so the browser scrolls
+    # straight to the timeline. A value of None leaves that choice out.
+    def link(section=section or None, days=days if days != PAST_WORK_DAYS else None):
+        return url_for(request.endpoint, **request.view_args, section=section or None,
+                       days=days, _anchor="past-work")
+
+    return {
+        "link": link,
+        "events": shown,
+        "has_older": len(shown) < len(events),   # is there anything before first_day?
+        "section": section,
+        "sections": PAST_WORK_SECTIONS,
+        "days": days,
+        "more_days": days + PAST_WORK_DAYS,
+        "today": today_uk(),
+        "to_finish": to_finish(subject_id, topic_id, subtopic_id),
+    }
 
 
 # --- Start the app ---------------------------------------------------

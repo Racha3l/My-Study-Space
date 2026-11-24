@@ -1949,3 +1949,92 @@ textarea {
 .copied-from {
     margin: 0 0 12px;
 }
+
+
+/* ====================================================================
+   TOPIC AND SUBTOPIC VIEWS (Phase 2): "To finish" and "Past work"
+   ==================================================================== */
+
+/* "To finish": a card with an amber line down the left, like the
+   "still needs an answer" boxes, because these are things left to do */
+.to-finish {
+    border-left: 4px solid var(--amber);
+}
+
+.to-finish-list {
+    list-style: none;      /* no bullet points: each line has its own icon */
+    margin: 4px 0 0;
+    padding: 0;
+}
+
+.to-finish-list li {
+    padding: 4px 0;
+}
+
+/* "✓ Nothing to finish here": a quiet green line instead of a card */
+.to-finish-done {
+    color: var(--green);
+    font-weight: 600;
+    margin: 0 0 16px;
+}
+
+/* A little space between the timeline's filter tabs and the first day */
+.past-work-tabs {
+    margin: 8px 0 4px;
+}
+
+/* "Today", "Yesterday", "Mon 23/11/2026" */
+.day-heading {
+    font-size: 0.95rem;
+    color: var(--muted);
+    margin: 18px 0 4px;
+}
+
+/* One day's events: no bullets, with a thin line between them */
+.timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.timeline li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.timeline li:last-child {
+    border-bottom: none;
+}
+
+/* The icon on the left, all the same width so the text lines up */
+.timeline-icon {
+    width: 22px;
+    flex-shrink: 0;
+    text-align: center;
+}
+
+/* The middle part (what happened + preview) takes the spare space */
+.timeline-main {
+    flex: 1;
+    min-width: 0;
+}
+
+/* The preview, e.g. the note's title, in grey after what happened */
+.timeline-title {
+    color: var(--muted);
+    margin-left: 6px;
+    overflow-wrap: anywhere;   /* long words wrap instead of spilling out */
+}
+
+/* "Cells › Mitosis" on its own line, on a topic's page */
+.timeline-where {
+    display: block;
+}
+
+/* The time on the right */
+.timeline-time {
+    flex-shrink: 0;
+}

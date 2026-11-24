@@ -11,6 +11,7 @@
      entries    = this subtopic's error log entries, newest first
      cards      = this subtopic's quiz cards, newest first
      areas      = the Quiz's area names, e.g. {"flashcards": "Flashcards"}
+     view       = "To finish" and "Past work" for this subtopic (past_work_view)
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -24,6 +25,9 @@
 </p>
 
 <h1>{{ subtopic["name"] }}</h1>
+
+{# --- What's left to finish (or due) in this subtopic --- #}
+{% include "to_finish.html" %}
 
 {# --- Details. dl is a "description list": pairs of a label (dt)
      and its value (dd). Good for showing facts about one thing. --- #}
@@ -169,12 +173,8 @@
     {% endif %}
 </div>
 
-{# --- Past work: a placeholder for the Subtopic view (Phase 2) --- #}
-<div class="card">
-    <h2>Past work</h2>
-    <p class="muted">
-        Everything you do in this subtopic (flashcards, sessions and more)
-        will appear here, most recent first, as those sections are built.
-    </p>
-</div>
+{# --- Past work: everything done in this subtopic, newest first.
+     (No need to say which subtopic each line is from: it's this one.) --- #}
+{% set show_where = false %}
+{% include "past_work.html" %}
 {% endblock %}

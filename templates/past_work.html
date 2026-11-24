@@ -1,0 +1,63 @@
+{# ------------------------------------------------------------------
+   past_work.html: the "Past work" timeline at the bottom of a topic or
+   subtopic page. Everything done there, in every section, newest first,
+   grouped by day. Made by past_work_view() in app.py; the page includes
+   this file. It uses "view":
+     events     = what happened (see past_work in app.py for each part)
+     section    = the section filter chosen ("" = all)
+     sections   = the sections you can filter to, with their labels
+     days       = how many days are shown; more_days = after "Show older"
+     has_older  = True if there's older work than what's shown
+     today      = today's date in the UK
+     link(...)  = this page's address with different choices
+   show_where: the page sets this to True on a topic page, so each line
+   says which subtopic it's from.
+   ------------------------------------------------------------------ #}
+
+{# id="past-work": the filter links end in #past-work, so the browser
+   scrolls straight back down to here #}
+<section class="card past-work" id="past-work">
+    <h2>Past work</h2>
+
+    {# --- The section filter: All / Notes / Error log / Quiz / Meta-questions --- #}
+    <nav class="tabs past-work-tabs" aria-label="Show work from">
+        <a href="{{ view.link(section=none) }}" class="{{ 'active' if not view.section }}">All</a>
+        {% for key, label in view.sections.items() %}
+        <a href="{{ view.link(section=key) }}" class="{{ 'active' if view.section == key }}">{{ label }}</a>
+        {% endfor %}
+    </nav>
+
+    {% if view.events %}
+    {# groupby("day") makes one group per day. It sorts the groups oldest
+       first, so "| reverse" puts the newest day at the top. #}
+    {% for group in view.events | groupby("day") | reverse %}
+    {% set days_ago = (view.today - group.grouper).days %}
+    <h3 class="day-heading">
+        {% if days_ago == 0 %}Today{% elif days_ago == 1 %}Yesterday{% else %}{{ group.grouper.strftime("%a %d/%m/%Y") }}{% endif %}
+    </h3>
+    <ul class="timeline">
+        {# Inside a day, newest first (sorted by the time it happened) #}
+        {% for event in group.list | sort(attribute="when", reverse=true) %}
+        <li>
+            <span class="timeline-icon" aria-hidden="true">{{ event.icon }}</span>
+            <span class="timeline-main">
+                <a href="{{ event.url }}">{{ event.text }}</a>
+                {% if event.title %}<span class="timeline-title">{{ event.title }}</span>{% endif %}
+                {% if event.flag %}<span class="incomplete">⚠ {{ event.flag }}</span>{% endif %}
+                {% if show_where %}<span class="muted small timeline-where">{{ event.where }}</span>{% endif %}
+            </span>
+            {# The time, on the 24-hour clock in UK time #}
+            <span class="muted small timeline-time">{{ event.when | uk_time }}</span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endfor %}
+    {% else %}
+    <p class="muted">Nothing {{ "in " ~ view.sections[view.section] ~ " " if view.section }}in the last {{ view.days }} days.</p>
+    {% endif %}
+
+    {# --- Show older: go back another 30 days --- #}
+    {% if view.has_older %}
+    <p><a class="button button-secondary button-small" href="{{ view.link(days=view.more_days) }}">Show older</a></p>
+    {% endif %}
+</section>
