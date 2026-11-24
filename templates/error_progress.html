@@ -1,0 +1,179 @@
+{# ------------------------------------------------------------------
+   error_progress.html: the Error log's Progress page. Headline numbers,
+   three charts (drawn by static/js/error_progress.js using the shared
+   static/js/charts.js), and a table by topic and subtopic. Each chart
+   has a "Show as a table" view.
+   app.py sends this template:
+     subject   = the subject you're in
+     range_key = "30", "90" or "all" (the time range)
+     data      = tiles, charts, by_topic, has_entries, has_reviews
+                 (see error_progress_data in app.py)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{# A percentage, or a dash if there's nothing to count yet #}
+{% macro percent(part, whole) %}{{ ((100 * part / whole) | round | int) ~ "%" if whole else "–" }}{% endmacro %}
+
+{% block content %}
+{% set t = data.tiles %}
+{% set c = data.charts %}
+
+<p class="breadcrumb"><a href="{{ url_for('error_log', subject_id=subject['id']) }}">Error log</a> &rsaquo; Progress</p>
+<div class="page-header">
+    <div>
+        <h1>Error log progress</h1>
+        <p class="muted small">How your retesting is going, and where your mistakes come from.</p>
+    </div>
+</div>
+
+{# --- The time range (sent as soon as it changes) --- #}
+<form method="get" class="filter-bar" id="progress-filters">
+    <select name="range" class="compact-select" aria-label="Time range">
+        {% for value, label in [("30", "Last 30 days"), ("90", "Last 3 months"), ("all", "All time")] %}
+        <option value="{{ value }}" {{ "selected" if range_key == value }}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    <noscript><button type="submit" class="button button-small">Show</button></noscript>
+</form>
+
+{# --- Headline numbers (the same tile style as the Quiz) --- #}
+<div class="stat-grid">
+    <div class="card stat-tile">
+        <p class="stat-label">Due today</p>
+        <p class="stat-value">{{ t.due }}</p>
+        <p class="stat-note">
+            {% if t.due %}<a href="{{ url_for('error_review', subject_id=subject['id']) }}">Start review</a>
+            {% else %}nothing to retest{% endif %}
+        </p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Secured</p>
+        <p class="stat-value">{{ t.secured }}</p>
+        <p class="stat-note">of {{ t.complete }} complete question{{ "" if t.complete == 1 else "s" }}</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Retest accuracy</p>
+        <p class="stat-value">{{ t.accuracy ~ "%" if t.accuracy is not none else "–" }}</p>
+        <p class="stat-note">
+            {% if t.accuracy is not none %}from {{ t.accuracy_count }} retest{{ "" if t.accuracy_count == 1 else "s" }}
+            {% else %}no retests in this time{% endif %}
+        </p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">To finish</p>
+        <p class="stat-value">{{ t.to_finish }}</p>
+        <p class="stat-note">
+            {% if t.to_finish %}<a href="{{ url_for('error_log', subject_id=subject['id'], status='incomplete') }}">incomplete entr{{ "y" if t.to_finish == 1 else "ies" }}</a>
+            {% else %}all complete{% endif %}
+        </p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Logged</p>
+        <p class="stat-value">{{ t.logged }}</p>
+        <p class="stat-note">mistake{{ "" if t.logged == 1 else "s" }} in this time</p>
+    </div>
+</div>
+
+{% if not data.has_entries %}
+<p class="empty">No mistakes logged yet. Once you log some, your progress will appear here.</p>
+{% else %}
+
+<div class="chart-grid">
+    <section class="card chart-card">
+        <h2>Retests per day</h2>
+        {% if data.has_reviews %}
+        <div class="chart-box"><canvas id="chart-retests" role="img" aria-label="Retests per day, correct and incorrect"></canvas></div>
+        <details class="chart-table">
+            <summary>Show as a table</summary>
+            <table>
+                <thead><tr><th>Day</th><th>Correct</th><th>Incorrect</th></tr></thead>
+                <tbody>
+                    {% for day, right, wrong in zip(c.days, c.correct, c.incorrect) if right or wrong %}
+                    <tr><td>{{ day }}</td><td>{{ right }}</td><td>{{ wrong }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </details>
+        {% else %}
+        <p class="muted small">This fills in once you start retesting questions.</p>
+        {% endif %}
+    </section>
+
+    <section class="card chart-card">
+        <h2>Questions by status</h2>
+        <div class="chart-box"><canvas id="chart-status" role="img" aria-label="Questions by status"></canvas></div>
+        <details class="chart-table">
+            <summary>Show as a table</summary>
+            <table>
+                <thead><tr><th>Status</th><th>Questions</th></tr></thead>
+                <tbody>
+                    {% for name, count in zip(c.statuses, c.status_counts) %}
+                    <tr><td>{{ name }}</td><td>{{ count }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </details>
+    </section>
+
+    <section class="card chart-card">
+        <h2>Mistakes by error type</h2>
+        {% if c.types %}
+        <div class="chart-box"><canvas id="chart-types" role="img" aria-label="Mistakes logged by error type"></canvas></div>
+        <details class="chart-table">
+            <summary>Show as a table</summary>
+            <table>
+                <thead><tr><th>Error type</th><th>Mistakes</th></tr></thead>
+                <tbody>
+                    {% for name, count in zip(c.types, c.type_counts) %}
+                    <tr><td>{{ name }}</td><td>{{ count }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </details>
+        {% else %}
+        <p class="muted small">No mistakes logged in this time.</p>
+        {% endif %}
+    </section>
+</div>
+
+{# --- By topic and subtopic --- #}
+<section class="card table-card">
+    <h2 class="table-title">By topic</h2>
+    <table class="topic-table">
+        <thead><tr><th>Topic / subtopic</th><th>Questions</th><th>Secured</th><th>Accuracy</th><th>Most common error</th></tr></thead>
+        {% for topic, row in data.by_topic | dictsort %}
+        <tbody>
+            <tr class="topic-row">
+                <td><strong>{{ topic }}</strong></td>
+                <td>{{ row.entries }}</td>
+                <td>{{ percent(row.secured, row.entries) }}</td>
+                <td>{{ percent(row.right, row.counted) }}</td>
+                <td>{{ row.top_type or "–" }}</td>
+            </tr>
+            {% for subtopic, sub in row.subtopics | dictsort %}
+            <tr class="subtopic-row">
+                <td>{{ subtopic }}</td>
+                <td>{{ sub.entries }}</td>
+                <td>{{ percent(sub.secured, sub.entries) }}</td>
+                <td>{{ percent(sub.right, sub.counted) }}</td>
+                <td>{{ sub.top_type or "–" }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        {% endfor %}
+    </table>
+    <p class="muted small table-note">Accuracy is from retests in the chosen time. A dash means there isn't enough yet.</p>
+</section>
+{% endif %}
+
+{# The chart numbers, as JSON for error_progress.js #}
+<script type="application/json" id="chart-data">{{ c | tojson }}</script>
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/error_progress.js') }}"></script>
+<script>
+  // Send the range form as soon as it changes.
+  document.getElementById("progress-filters").addEventListener("change", (e) => e.currentTarget.submit());
+</script>
+{% endblock %}

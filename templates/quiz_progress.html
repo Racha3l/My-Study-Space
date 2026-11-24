@@ -193,6 +193,8 @@
 {# The chart numbers, as JSON for quiz_progress.js #}
 <script type="application/json" id="chart-data">{{ c | tojson }}</script>
 <script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+{# charts.js: the shared chart settings; then this page's charts #}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
 <script src="{{ url_for('static', filename='js/quiz_progress.js') }}"></script>
 <script>
   // Send the area/range form as soon as a dropdown changes.

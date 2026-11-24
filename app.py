@@ -1875,6 +1875,143 @@ def record_review(subject_id, entry_id):
                    gap=scheduling.gap_text(gap_days), secured=status["secured"])
 
 
+# --- Error log progress -------------------------------------------------------
+# Numbers and charts for the Error log's Progress page, worked out from your
+# entries and their retest history (error_reviews). Uses the same time
+# ranges and UK-date helper as the Quiz progress page (PROGRESS_RANGES, uk_day).
+
+def error_progress_data(subject_id, range_key):
+    """Everything the Error log Progress page shows, for one time range."""
+    today = today_uk()
+
+    # Every entry in this subject (not in the Bin), with its error type.
+    connection = get_connection()
+    entries = connection.execute(
+        "SELECT error_entries.*, subtopics.name AS subtopic_name, topics.name AS topic_name, "
+        "       error_types.name AS type_name "
+        "FROM error_entries "
+        "JOIN subtopics ON error_entries.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "LEFT JOIN error_types ON error_entries.error_type_id = error_types.id "
+        "WHERE topics.subject_id = ? AND error_entries.deleted_at IS NULL",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+    entry_ids = [e["id"] for e in entries]
+    place = {e["id"]: (e["topic_name"], e["subtopic_name"]) for e in entries}
+
+    # Every retest of those entries, oldest first.
+    reviews = []
+    if entry_ids:
+        connection = get_connection()
+        reviews = connection.execute(
+            f"SELECT * FROM error_reviews WHERE entry_id IN ({', '.join('?' for _ in entry_ids)}) "
+            "ORDER BY reviewed_at, id",
+            entry_ids,
+        ).fetchall()
+        connection.close()
+
+    # --- The time range (the same idea as the Quiz progress page) ---
+    days = PROGRESS_RANGES.get(range_key, 30)
+    if days is None:
+        # "All time": from the first logged entry or retest.
+        starts = [uk_day(e["created_at"]) for e in entries] + [uk_day(r["reviewed_at"]) for r in reviews]
+        first_day = min(starts) if starts else today
+    else:
+        first_day = today - timedelta(days=days - 1)
+    day_list = [first_day + timedelta(days=n) for n in range((today - first_day).days + 1)]
+    in_range = lambda day: first_day <= day <= today
+
+    # --- Each entry's status (Incomplete / Due / Learning / Secured) ---
+    results = review_results(entry_ids)
+    statuses = {e["id"]: entry_status(e, results[e["id"]]) for e in entries}
+    status_counts = {"incomplete": 0, "due": 0, "learning": 0, "secured": 0}
+    for status in statuses.values():
+        status_counts[status["key"]] += 1
+    secured = sum(1 for s in statuses.values() if s["secured"])
+    complete = sum(1 for s in statuses.values() if s["key"] != "incomplete")
+
+    # --- Retests per day, and accuracy in the range ---
+    # Every retest counts (error log questions never come back within
+    # minutes, so there are no short-term repeats to leave out).
+    per_day = {day: [0, 0] for day in day_list}   # day -> [correct, incorrect]
+    for r in reviews:
+        day = uk_day(r["reviewed_at"])
+        if day in per_day:
+            per_day[day][0 if r["correct"] else 1] += 1
+    in_range_reviews = [r for r in reviews if in_range(uk_day(r["reviewed_at"]))]
+    right = sum(r["correct"] for r in in_range_reviews)
+    accuracy = round(100 * right / len(in_range_reviews)) if in_range_reviews else None
+
+    # --- Mistakes by error type (entries LOGGED in the range) ---
+    logged = [e for e in entries if in_range(uk_day(e["created_at"]))]
+    type_counts = {}
+    for e in logged:
+        name = e["type_name"] or "No error type"
+        type_counts[name] = type_counts.get(name, 0) + 1
+    # Most common first. key=... says what to sort by; reverse = biggest first.
+    type_order = sorted(type_counts, key=lambda name: type_counts[name], reverse=True)
+
+    # --- By topic and subtopic ---
+    by_topic = {}
+    def new_row():
+        return {"entries": 0, "secured": 0, "right": 0, "counted": 0, "types": {}}
+    for e in entries:
+        topic, subtopic = place[e["id"]]
+        row = by_topic.setdefault(topic, dict(new_row(), subtopics={}))
+        sub = row["subtopics"].setdefault(subtopic, new_row())
+        for target in (row, sub):
+            target["entries"] += 1
+            target["secured"] += int(statuses[e["id"]]["secured"])
+            if e["type_name"]:
+                target["types"][e["type_name"]] = target["types"].get(e["type_name"], 0) + 1
+    for r in in_range_reviews:
+        topic, subtopic = place[r["entry_id"]]
+        for target in (by_topic[topic], by_topic[topic]["subtopics"][subtopic]):
+            target["right"] += r["correct"]
+            target["counted"] += 1
+    # Each row's most common error type (or nothing if none are tagged).
+    for row in by_topic.values():
+        for target in [row] + list(row["subtopics"].values()):
+            types = target["types"]
+            target["top_type"] = max(types, key=types.get) if types else None
+
+    return {
+        "tiles": {
+            "due": status_counts["due"],
+            "secured": secured,
+            "complete": complete,
+            "accuracy": accuracy,
+            "accuracy_count": len(in_range_reviews),
+            "to_finish": status_counts["incomplete"],
+            "logged": len(logged),
+        },
+        "charts": {
+            "days": [d.strftime("%d/%m") for d in day_list],
+            "correct": [per_day[d][0] for d in day_list],
+            "incorrect": [per_day[d][1] for d in day_list],
+            "statuses": ["Incomplete", "Due", "Learning", "Secured"],
+            "status_counts": [status_counts[k] for k in ("incomplete", "due", "learning", "secured")],
+            "types": type_order,
+            "type_counts": [type_counts[name] for name in type_order],
+        },
+        "by_topic": by_topic,
+        "has_entries": bool(entries),
+        "has_reviews": bool(reviews),
+    }
+
+
+@app.route("/subjects/<int:subject_id>/errors/progress")
+def error_progress(subject_id):
+    """The Error log Progress page: ?range=30|90|all."""
+    subject = get_subject(subject_id)
+    range_key = request.args.get("range", "30")
+    if range_key not in PROGRESS_RANGES:
+        range_key = "30"
+    return render_template("error_progress.html", subject=subject, range_key=range_key,
+                           data=error_progress_data(subject_id, range_key))
+
+
 # Manage error types: add, rename and delete. Shared by all subjects.
 # Each form sends a hidden "action" saying which one it is.
 @app.route("/subjects/<int:subject_id>/errors/types", methods=["GET", "POST"])

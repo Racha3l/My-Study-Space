@@ -24,6 +24,8 @@
         <p class="muted small">Exam and practice questions you got wrong, so you can retest them until they're secure.</p>
     </div>
     <span class="header-actions">
+        {# Charts and numbers for the Error log #}
+        <a class="button button-secondary" href="{{ url_for('error_progress', subject_id=subject['id']) }}">📊 Progress</a>
         <a class="button button-secondary" href="{{ url_for('error_types', subject_id=subject['id']) }}">Manage error types</a>
         {# The Error log Bin, with a red badge when it has entries in it #}
         <a class="button button-secondary" href="{{ url_for('error_bin', subject_id=subject['id']) }}">

@@ -83,7 +83,7 @@
             {% set sub_pages = {
                 "topics": ["topic_page", "subtopic_page"],
                 "notes": ["note_page", "notes_combined", "notes_bin"],
-                "error_log": ["error_entry", "error_types", "error_bin"],
+                "error_log": ["error_entry", "error_types", "error_bin", "error_review", "error_progress"],
                 "quiz": ["quiz_card", "quiz_bin", "quiz_review_page", "quiz_progress"],
             } %}
             <a href="{{ url_for(endpoint, subject_id=subject['id']) }}"
