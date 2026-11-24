@@ -1,63 +1,133 @@
 {# ------------------------------------------------------------------
-   past_work.html: the "Past work" timeline at the bottom of a topic or
-   subtopic page. Everything done there, in every section, newest first,
-   grouped by day. Made by past_work_view() in app.py; the page includes
-   this file. It uses "view":
-     events     = what happened (see past_work in app.py for each part)
+   past_work.html: the "Past work" part at the bottom of a topic or
+   subtopic page. A strip of days you scroll through sideways; choose a
+   day to see what was started, what was done, and what was still
+   incomplete at the end of it, plus what was due that day.
+   Made by past_work_view() in app.py; the page includes this file.
+   It uses "view":
      section    = the section filter chosen ("" = all)
      sections   = the sections you can filter to, with their labels
-     days       = how many days are shown; more_days = after "Show older"
-     has_older  = True if there's older work than what's shown
-     today      = today's date in the UK
-     link(...)  = this page's address with different choices
+     strip      = every day from the first activity to today: day, count
+     day        = the selected day; today = today's date (UK)
+     started    = what was made that day (each may have state + finished)
+     done       = what was worked on or finished that day
+     incomplete = made BEFORE that day and still unfinished at its end
+     due        = what was due that day: label, due, done, url
+     link(...)  = this page's address with a different section or day
    show_where: the page sets this to True on a topic page, so each line
    says which subtopic it's from.
    ------------------------------------------------------------------ #}
 
-{# id="past-work": the filter links end in #past-work, so the browser
-   scrolls straight back down to here #}
+{# One line of work. A macro is written once and used in all three lists.
+   "state" (e.g. "Finished" / "Incomplete") is only on things that can be
+   unfinished. #}
+{% macro work_line(item, show_time) %}
+<li>
+    <span class="timeline-icon" aria-hidden="true">{{ item.icon }}</span>
+    <span class="timeline-main">
+        <a href="{{ item.url }}">{{ item.text or item.title }}</a>
+        {% if item.text and item.title %}<span class="timeline-title">{{ item.title }}</span>{% endif %}
+        {% if item.state %}
+        <span class="{{ 'state-done' if item.finished else 'incomplete' }}">{{ "✓ " if item.finished else "⚠ " }}{{ item.state }}</span>
+        {% elif item.todo_text %}
+        {# In the "still incomplete" list: what it still needs #}
+        <span class="incomplete">⚠ {{ item.todo_text }}</span>
+        {% endif %}
+        {% if show_where %}<span class="muted small timeline-where">{{ item.where }}</span>{% endif %}
+    </span>
+    {% if show_time %}
+    {# The time, on the 24-hour clock in UK time #}
+    <span class="muted small timeline-time">{{ item.when | uk_time }}</span>
+    {% else %}
+    {# In the incomplete list, when it was made instead #}
+    <span class="muted small timeline-time">Made {{ item.when | uk_date }}</span>
+    {% endif %}
+</li>
+{% endmacro %}
+
+{# id="past-work": every link here ends in #past-work, so the browser
+   scrolls straight back down to this part #}
 <section class="card past-work" id="past-work">
     <h2>Past work</h2>
 
-    {# --- The section filter: All / Notes / Error log / Quiz / Meta-questions --- #}
+    {# --- The section filter: All / Notes / Error log / Quiz / Meta-questions.
+         It keeps the chosen day. --- #}
     <nav class="tabs past-work-tabs" aria-label="Show work from">
-        <a href="{{ view.link(section=none) }}" class="{{ 'active' if not view.section }}">All</a>
+        <a href="{{ view.link(section='') }}" class="{{ 'active' if not view.section }}">All</a>
         {% for key, label in view.sections.items() %}
         <a href="{{ view.link(section=key) }}" class="{{ 'active' if view.section == key }}">{{ label }}</a>
         {% endfor %}
     </nav>
 
-    {% if view.events %}
-    {# groupby("day") makes one group per day. It sorts the groups oldest
-       first, so "| reverse" puts the newest day at the top. #}
-    {% for group in view.events | groupby("day") | reverse %}
-    {% set days_ago = (view.today - group.grouper).days %}
-    <h3 class="day-heading">
-        {% if days_ago == 0 %}Today{% elif days_ago == 1 %}Yesterday{% else %}{{ group.grouper.strftime("%a %d/%m/%Y") }}{% endif %}
+    {# --- The strip of days. It scrolls sideways (swipe, trackpad, or the
+         ◀ ▶ buttons). day_strip.js scrolls the chosen day into view and
+         makes the buttons work; without it the strip still scrolls. --- #}
+    <div class="day-strip-row">
+        <button type="button" class="strip-arrow" data-strip-move="-1" aria-label="Earlier days">◀</button>
+        <div class="day-strip" id="day-strip">
+            {% for d in view.strip %}
+            {# Each day is a link. "active" = the chosen day; "empty" = nothing
+               happened (greyed out, but you can still choose it).
+               aria-current tells screen readers which day is chosen. #}
+            <a href="{{ view.link(day=d.day) }}"
+               class="day-tile {{ 'active' if d.day == view.day }} {{ 'empty' if not d.count }}"
+               {% if d.day == view.day %}aria-current="date"{% endif %}>
+                {# %a = short weekday name, e.g. Mon #}
+                <span class="day-tile-name">{{ "Today" if d.day == view.today else d.day.strftime("%a") }}</span>
+                <span class="day-tile-date">{{ d.day.strftime("%d/%m") }}</span>
+                <span class="day-tile-count">{{ "● " ~ d.count if d.count else "–" }}</span>
+            </a>
+            {% endfor %}
+        </div>
+        <button type="button" class="strip-arrow" data-strip-move="1" aria-label="Later days">▶</button>
+    </div>
+
+    {# --- The chosen day, written out in full, e.g. "Monday 23/11/2026" --- #}
+    {% set days_ago = (view.today - view.day).days %}
+    <h3 class="chosen-day">
+        {{ view.day.strftime("%A %d/%m/%Y") }}
+        {% if days_ago == 0 %}<span class="muted">(Today)</span>{% elif days_ago == 1 %}<span class="muted">(Yesterday)</span>{% endif %}
     </h3>
-    <ul class="timeline">
-        {# Inside a day, newest first (sorted by the time it happened) #}
-        {% for event in group.list | sort(attribute="when", reverse=true) %}
+
+    {# --- What was due that day, and how much of it was done.
+         For today, anything not done yet just says "to do". --- #}
+    {% if view.due %}
+    <ul class="due-list">
+        {% for d in view.due %}
+        {% set missed = d.due - d.done %}
         <li>
-            <span class="timeline-icon" aria-hidden="true">{{ event.icon }}</span>
-            <span class="timeline-main">
-                <a href="{{ event.url }}">{{ event.text }}</a>
-                {% if event.title %}<span class="timeline-title">{{ event.title }}</span>{% endif %}
-                {% if event.flag %}<span class="incomplete">⚠ {{ event.flag }}</span>{% endif %}
-                {% if show_where %}<span class="muted small timeline-where">{{ event.where }}</span>{% endif %}
-            </span>
-            {# The time, on the 24-hour clock in UK time #}
-            <span class="muted small timeline-time">{{ event.when | uk_time }}</span>
+            🔁 <a href="{{ d.url }}">{{ d.label }}</a>:
+            {{ d.due }} due · <span class="state-done">{{ d.done }} done</span>
+            {% if missed %}· <span class="{{ 'incomplete' if days_ago else 'muted' }}">{{ missed }} {{ "to do" if days_ago == 0 else "not done" }}</span>{% endif %}
         </li>
         {% endfor %}
     </ul>
-    {% endfor %}
-    {% else %}
-    <p class="muted">Nothing {{ "in " ~ view.sections[view.section] ~ " " if view.section }}in the last {{ view.days }} days.</p>
     {% endif %}
 
-    {# --- Show older: go back another 30 days --- #}
-    {% if view.has_older %}
-    <p><a class="button button-secondary button-small" href="{{ view.link(days=view.more_days) }}">Show older</a></p>
-    {% endif %}
+    {# --- The three lists for that day. On a wide screen they sit side by
+         side; on a phone, one under another. --- #}
+    <div class="day-columns">
+        <div class="day-column">
+            <h4>✏️ Started</h4>
+            {% if view.started %}
+            <ul class="timeline">{% for e in view.started %}{{ work_line(e, true) }}{% endfor %}</ul>
+            {% else %}<p class="muted small">Nothing new.</p>{% endif %}
+        </div>
+        <div class="day-column">
+            <h4>✅ Done</h4>
+            {% if view.done %}
+            <ul class="timeline">{% for e in view.done %}{{ work_line(e, true) }}{% endfor %}</ul>
+            {% else %}<p class="muted small">Nothing worked on.</p>{% endif %}
+        </div>
+        <div class="day-column">
+            <h4>⚠ Still incomplete {{ "now" if days_ago == 0 else "at the end of the day" }}</h4>
+            {# Things made before this day; ones made on it are in "Started" #}
+            {% if view.incomplete %}
+            <ul class="timeline">{% for t in view.incomplete %}{{ work_line(t, false) }}{% endfor %}</ul>
+            {% else %}<p class="muted small">Nothing older left unfinished.</p>{% endif %}
+        </div>
+    </div>
 </section>
+
+{# day_strip.js: scrolls the strip to the chosen day, and the ◀ ▶ buttons #}
+<script src="{{ url_for('static', filename='js/day_strip.js') }}"></script>

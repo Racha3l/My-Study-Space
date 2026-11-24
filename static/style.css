@@ -1983,13 +1983,6 @@ textarea {
     margin: 8px 0 4px;
 }
 
-/* "Today", "Yesterday", "Mon 23/11/2026" */
-.day-heading {
-    font-size: 0.95rem;
-    color: var(--muted);
-    margin: 18px 0 4px;
-}
-
 /* One day's events: no bullets, with a thin line between them */
 .timeline {
     list-style: none;
@@ -2037,4 +2030,123 @@ textarea {
 /* The time on the right */
 .timeline-time {
     flex-shrink: 0;
+}
+
+
+/* --- The Past work day view: the strip of days and the chosen day --- */
+
+/* The strip with a ◀ button on the left and ▶ on the right */
+.day-strip-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 12px 0;
+}
+
+/* The row of days. overflow-x: auto lets it scroll sideways instead of
+   squashing the days; position: relative lets day_strip.js measure where
+   each day is inside it. */
+.day-strip {
+    position: relative;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 4px 2px 8px;
+    flex: 1;
+}
+
+/* One day: a small box with the weekday, date and how much happened */
+.day-tile {
+    flex: 0 0 72px;            /* every day the same width, never squashed */
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 4px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+    font-size: 0.85rem;
+}
+
+.day-tile:hover {
+    border-color: var(--accent);
+}
+
+/* A day when nothing happened: greyed out */
+.day-tile.empty {
+    color: var(--muted);
+    background: var(--bg);
+}
+
+/* The chosen day: filled in with the main blue */
+.day-tile.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+}
+
+.day-tile-name {
+    font-weight: 600;
+}
+
+/* "● 5": how many things happened that day */
+.day-tile-count {
+    font-size: 0.8rem;
+    opacity: 0.85;
+}
+
+/* The ◀ ▶ buttons */
+.strip-arrow {
+    flex-shrink: 0;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    width: 32px;
+    height: 32px;
+    cursor: pointer;
+    color: var(--muted);
+}
+
+.strip-arrow:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+}
+
+/* "Monday 23/11/2026 (Yesterday)" */
+.chosen-day {
+    margin: 8px 0;
+    font-size: 1.05rem;
+}
+
+/* "🔁 Error log: 6 due · 4 done · 2 not done" */
+.due-list {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
+}
+
+.due-list li {
+    padding: 2px 0;
+}
+
+/* Green text for things that are done or finished */
+.state-done {
+    color: var(--green);
+    font-weight: 600;
+    font-size: 0.85rem;
+}
+
+/* The three lists (Started / Done / Still incomplete): side by side when
+   there's room (each at least 240px wide), otherwise one under another */
+.day-columns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 8px 24px;
+}
+
+.day-column h4 {
+    margin: 12px 0 4px;
+    font-size: 0.95rem;
 }

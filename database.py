@@ -379,6 +379,18 @@ def create_table():
     add_column_if_missing(connection, "quiz_cards", "copied_from_meta_id",
                           "INTEGER REFERENCES meta_questions(id) ON DELETE SET NULL")
 
+    # --- Phase 2 day view: WHEN things became complete ---
+    # So the Past work day view can show what was still incomplete at the
+    # end of any day. Empty = not complete (yet). If something becomes
+    # incomplete again (e.g. you delete its answer), it's emptied, and set
+    # again when it's next completed. (See record_completion in app.py.)
+    #   error_entries.completed_at   all four required parts filled in
+    #   quiz_cards.completed_at      ready to review (front + back, or a blank)
+    #   meta_questions.answered_at   first given an answer
+    add_column_if_missing(connection, "error_entries", "completed_at", "TEXT")
+    add_column_if_missing(connection, "quiz_cards", "completed_at", "TEXT")
+    add_column_if_missing(connection, "meta_questions", "answered_at", "TEXT")
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

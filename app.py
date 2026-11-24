@@ -1792,9 +1792,11 @@ def save_error_entry(subject_id, entry_id):
         connection.commit()
         connection.close()
 
-    # If it's now complete, schedule its first retest (only the first time).
+    # If it's now complete, schedule its first retest (only the first time),
+    # and note WHEN it became complete (for the Past work day view).
     connection = get_connection()
     schedule_if_ready(connection, get_entry(subject_id, entry_id))
+    record_completion(connection, "error_entries", get_entry(subject_id, entry_id))
     connection.commit()
     connection.close()
     due_at = get_entry(subject_id, entry_id)["due_at"]
@@ -2428,6 +2430,8 @@ def save_quiz_card(subject_id, card_id):
         )
     # Add or remove items to match the card as it is now.
     sync_items(connection, new)
+    # Note when it became ready to review (for the Past work day view).
+    record_completion(connection, "quiz_cards", new)
     connection.commit()
     connection.close()
 
@@ -3096,6 +3100,8 @@ def save_meta(subject_id, meta_id):
             "question_edited_at = ?, answer_edited_at = ? WHERE id = ?",
             (question, answer, question_edited, answer_edited, meta_id),
         )
+        # Note when it was first answered (for the Past work day view).
+        record_completion(connection, "meta_questions", dict(meta, answer=answer))
         connection.commit()
         connection.close()
 
@@ -3146,9 +3152,10 @@ def copy_meta_to_quiz(subject_id, meta_id):
     connection = get_connection()
     cursor = connection.execute(
         "INSERT INTO quiz_cards (subtopic_id, area, card_type, front, back, created_at, "
-        "                        last_edited_at, copied_from_meta_id) "
-        "VALUES (?, ?, 'basic', ?, ?, ?, ?, ?)",
-        (subtopic_id, area, meta["question"], meta["answer"], now, now, meta_id),
+        "                        last_edited_at, copied_from_meta_id, completed_at) "
+        "VALUES (?, ?, 'basic', ?, ?, ?, ?, ?, ?)",
+        # completed_at = now: a copy always has a front and back, so it's ready
+        (subtopic_id, area, meta["question"], meta["answer"], now, now, meta_id, now),
     )
     # Make its review item, so it joins the Quiz straight away as a New card.
     card = connection.execute("SELECT * FROM quiz_cards WHERE id = ?", (cursor.lastrowid,)).fetchone()
@@ -3263,9 +3270,6 @@ def empty_meta_bin(subject_id):
 # The sections the timeline can be filtered to (?section=...), with their labels.
 PAST_WORK_SECTIONS = {"notes": "Notes", "errors": "Error log", "quiz": "Quiz", "meta": "Meta-questions"}
 
-# How many days the timeline shows at first. "Show older" adds this many more.
-PAST_WORK_DAYS = 30
-
 
 def work_in_place(subject_id, topic_id, subtopic_id, columns, table, joins="", extra=""):
     """Run one question about items in a subject, narrowed to one topic or
@@ -3303,52 +3307,124 @@ def short(html_text, length=80):
     return text if len(text) <= length else text[:length - 1].rstrip() + "…"
 
 
-def past_work(subject_id, topic_id=None, subtopic_id=None):
-    """Everything done in one topic or subtopic, newest first.
+# --- When things became complete (for the Past work day view) ---------------
+# For each kind of item: the column that holds WHEN it became complete, and
+# how to tell whether a row is complete right now.
+COMPLETION = {
+    "error_entries": ("completed_at", lambda row: not missing_parts(row)),
+    "quiz_cards": ("completed_at", lambda row: not card_missing(row)),
+    "meta_questions": ("answered_at", lambda row: has_content(row["answer"])),
+}
 
-    Every event is a dictionary in the same shape, so one template can show
-    them all:
+
+def record_completion(connection, table, row):
+    """Called after an item is saved. If it has just become complete, save
+    the time; if it's no longer complete (e.g. its answer was deleted),
+    empty the time again. The table and column names come from COMPLETION
+    above, never from the user."""
+    column, is_complete = COMPLETION[table]
+    complete = is_complete(row)
+    if complete and not row[column]:
+        connection.execute(f"UPDATE {table} SET {column} = ? WHERE id = ?", (now_for_saving(), row["id"]))
+    elif not complete and row[column]:
+        connection.execute(f"UPDATE {table} SET {column} = NULL WHERE id = ?", (row["id"],))
+
+
+def estimate_old_completions():
+    """Things made BEFORE completion times were saved have none, so estimate
+    one: when it was last edited, or its first review if that was earlier
+    (it must have been complete to be reviewed). Runs when the app starts,
+    and only touches complete items that have no time yet."""
+    connection = get_connection()
+    for entry in connection.execute("SELECT * FROM error_entries WHERE completed_at IS NULL").fetchall():
+        if not missing_parts(entry):
+            first_review = connection.execute(
+                "SELECT MIN(reviewed_at) FROM error_reviews WHERE entry_id = ?", (entry["id"],)).fetchone()[0]
+            # min() of the times that exist. They're UTC text in the same
+            # format, so the smallest text is the earliest time.
+            when = min(t for t in (entry["last_edited_at"], first_review) if t)
+            connection.execute("UPDATE error_entries SET completed_at = ? WHERE id = ?", (when, entry["id"]))
+    for card in connection.execute("SELECT * FROM quiz_cards WHERE completed_at IS NULL").fetchall():
+        if not card_missing(card):
+            first_review = connection.execute(
+                "SELECT MIN(quiz_reviews.reviewed_at) FROM quiz_reviews "
+                "JOIN quiz_items ON quiz_reviews.item_id = quiz_items.id WHERE quiz_items.card_id = ?",
+                (card["id"],)).fetchone()[0]
+            when = min(t for t in (card["last_edited_at"], first_review) if t)
+            connection.execute("UPDATE quiz_cards SET completed_at = ? WHERE id = ?", (when, card["id"]))
+    for meta in connection.execute("SELECT * FROM meta_questions WHERE answered_at IS NULL").fetchall():
+        if has_content(meta["answer"]):
+            when = meta["answer_edited_at"] or meta["created_at"]
+            connection.execute("UPDATE meta_questions SET answered_at = ? WHERE id = ?", (when, meta["id"]))
+    connection.commit()
+    connection.close()
+
+
+def past_work(subject_id, topic_id=None, subtopic_id=None):
+    """Everything done in one topic or subtopic. Returns two lists:
+
+    events: things that HAPPENED, each a dictionary in the same shape:
       when    - the time it happened (UTC text, used for sorting)
-      day     - its UK date (for the day headings)
+      day     - its UK date
+      kind    - "started" (something new was made) or "done" (work on it)
       section - "notes", "errors", "quiz" or "meta" (for the filter)
-      icon    - an emoji for the kind of event
-      text    - what happened, e.g. "Wrote a meta-question"
-      title   - a preview, e.g. the note's title
-      url     - where clicking it goes
-      where   - "Topic › Subtopic" (shown on a topic's page)
-      flag    - a small warning, e.g. "Incomplete" (or "")
+      icon, text, title, url, where - what to show and where it links
+      done_day / done_text / todo_text - only on "started" items that can
+          be finished: the day it was finished (or None), and the labels
+          for finished / not finished, e.g. "Finished" / "Incomplete"
+
+    trackables: every item that can be unfinished (error log entries,
+      quiz cards, meta-questions), with the day it was made (created_day)
+      and the day it was finished (done_day, None if not yet). The day view
+      uses these for "Still incomplete at the end of the day".
     """
     # A shortcut, so each question below only says what's different.
     def find(columns, table, joins="", extra=""):
         return work_in_place(subject_id, topic_id, subtopic_id, columns, table, joins, extra)
 
     events = []
+    trackables = []
 
-    def add(when, section, icon, text, title, url, row, flag=""):
-        events.append({
-            "when": when, "day": uk_day(when), "section": section, "icon": icon,
-            "text": text, "title": title, "url": url,
-            "where": f"{row['topic_name']} › {row['subtopic_name']}", "flag": flag,
-        })
+    def add(when, kind, section, icon, text, title, url, row, **more):
+        """Add one event. **more takes any extra parts (e.g. done_day)."""
+        event = {"when": when, "day": uk_day(when), "kind": kind, "section": section,
+                 "icon": icon, "text": text, "title": title, "url": url,
+                 "where": f"{row['topic_name']} › {row['subtopic_name']}"}
+        event.update(more)
+        events.append(event)
 
-    # --- Notes: when each was written (or uploaded), and its last edit.
-    # Only the LATEST edit time is saved, so a note shows at most two lines.
+    def track(row, section, icon, label, title, url, finished_at, done_text, todo_text):
+        """Add an item that can be unfinished: an event for when it was
+        made, a "done" event if it was finished on a LATER day, and an entry
+        in trackables."""
+        done_day = uk_day(finished_at) if finished_at else None
+        add(row["created_at"], "started", section, icon, label, title, url, row,
+            done_day=done_day, done_text=done_text, todo_text=todo_text)
+        trackables.append({"section": section, "icon": icon, "title": title, "url": url,
+                           "where": f"{row['topic_name']} › {row['subtopic_name']}",
+                           "created_day": uk_day(row["created_at"]), "done_day": done_day,
+                           "todo_text": todo_text, "when": row["created_at"]})
+        return done_day
+
+    # --- Notes: written (or uploaded), and edited on a later day.
+    # Only the LATEST edit time is saved, so a note has at most two lines.
     for note in find("notes.*", "notes", extra="AND notes.deleted_at IS NULL"):
         url = url_for("note_page", subject_id=subject_id, note_id=note["id"])
         if note["kind"] == "file":
-            add(note["created_at"], "notes", "📎", "Uploaded a file", note["title"], url, note)
+            add(note["created_at"], "started", "notes", "📎", "Uploaded a file", note["title"], url, note)
         else:
-            add(note["created_at"], "notes", "📝", "Wrote a note", note["title"], url, note)
-            # Edited on a later day than it was written? Show that as well.
+            add(note["created_at"], "started", "notes", "📝", "Wrote a note", note["title"], url, note)
             if uk_day(note["last_edited_at"]) != uk_day(note["created_at"]):
-                add(note["last_edited_at"], "notes", "✏️", "Edited a note", note["title"], url, note)
+                add(note["last_edited_at"], "done", "notes", "✏️", "Edited a note", note["title"], url, note)
 
-    # --- Error log: each mistake logged ---
+    # --- Error log entries: logged, and finished ---
     for entry in find("error_entries.*", "error_entries", extra="AND error_entries.deleted_at IS NULL"):
-        add(entry["created_at"], "errors", "❌", "Logged a mistake",
-            short(entry["question"]) or "(No question written yet)",
-            url_for("error_entry", subject_id=subject_id, entry_id=entry["id"]), entry,
-            "Incomplete" if missing_parts(entry) else "")
+        url = url_for("error_entry", subject_id=subject_id, entry_id=entry["id"])
+        title = short(entry["question"]) or "(No question written yet)"
+        done_day = track(entry, "errors", "❌", "Logged a mistake", title, url,
+                         entry["completed_at"], "Finished", "Incomplete")
+        if done_day and done_day != uk_day(entry["created_at"]):
+            add(entry["completed_at"], "done", "errors", "✅", "Finished an error log entry", title, url, entry)
 
     # --- Error log retests: ONE line per day per subtopic ---
     # groups: (day, subtopic id) -> [latest time, how many, how many correct, a row]
@@ -3361,18 +3437,21 @@ def past_work(subject_id, topic_id=None, subtopic_id=None):
         group[1] += 1
         group[2] += r["correct"]
     for (day, sub_id), (when, count, right, row) in groups.items():
-        add(when, "errors", "🔁",
+        add(when, "done", "errors", "🔁",
             f"Retested {count} question{'' if count == 1 else 's'}: {right} correct", "",
             url_for("error_log", subject_id=subject_id, folder=f"subtopic-{sub_id}"), row)
 
-    # --- Quiz: each card made (or copied from a meta-question) ---
+    # --- Quiz cards: made (or copied from a meta-question), and finished ---
     for card in find("quiz_cards.*", "quiz_cards", extra="AND quiz_cards.deleted_at IS NULL"):
         area = QUIZ_AREAS.get(card["area"], card["area"])
-        text = (f"Copied a meta-question into {area}" if card["copied_from_meta_id"]
-                else f"Made a {area} card")
-        add(card["created_at"], "quiz", "🃏", text, short(card["front"]) or "(Empty card)",
-            url_for("quiz_card", subject_id=subject_id, card_id=card["id"]), card,
-            "Incomplete" if card_missing(card) else "")
+        url = url_for("quiz_card", subject_id=subject_id, card_id=card["id"])
+        title = short(card["front"]) or "(Empty card)"
+        label = (f"Copied a meta-question into {area}" if card["copied_from_meta_id"]
+                 else f"Made a {area} card")
+        done_day = track(card, "quiz", "🃏", label, title, url,
+                         card["completed_at"], "Finished", "Incomplete")
+        if done_day and done_day != uk_day(card["created_at"]):
+            add(card["completed_at"], "done", "quiz", "✅", f"Finished a {area} card", title, url, card)
 
     # --- Quiz reviews: ONE line per day, per subtopic, per area ---
     groups = {}
@@ -3386,27 +3465,92 @@ def past_work(subject_id, topic_id=None, subtopic_id=None):
         group[1] += 1
         group[2] += r["correct"]
     for (day, sub_id, area), (when, count, right, row) in groups.items():
-        add(when, "quiz", "🔁",
+        add(when, "done", "quiz", "🔁",
             f"Reviewed {count} {QUIZ_AREAS.get(area, area)} card{'' if count == 1 else 's'}: {right} correct", "",
             url_for("quiz", subject_id=subject_id, area=area, folder=f"subtopic-{sub_id}"), row)
 
-    # --- Meta-questions: written, and answered. Answered on the same day
-    # it was written? Then one line says both.
+    # --- Meta-questions: written, and answered ---
     for meta in find("meta_questions.*", "meta_questions", extra="AND meta_questions.deleted_at IS NULL"):
         url = url_for("meta_questions", subject_id=subject_id, folder=f"subtopic-{meta['subtopic_id']}")
         title = short(meta["question"]) or "(No question written yet)"
-        answered = meta["answer_edited_at"] and has_content(meta["answer"])
-        if answered and uk_day(meta["answer_edited_at"]) == uk_day(meta["created_at"]):
-            add(meta["created_at"], "meta", "❓", "Wrote and answered a meta-question", title, url, meta)
-        else:
-            add(meta["created_at"], "meta", "❓", "Wrote a meta-question", title, url, meta)
-            if answered:
-                add(meta["answer_edited_at"], "meta", "💬", "Answered a meta-question", title, url, meta)
+        done_day = track(meta, "meta", "❓", "Wrote a meta-question", title, url,
+                         meta["answered_at"], "Answered", "Needs an answer")
+        if done_day and done_day != uk_day(meta["created_at"]):
+            add(meta["answered_at"], "done", "meta", "💬", "Answered a meta-question", title, url, meta)
 
-    # Newest first. Times are UTC text in the same format, so sorting the
-    # text sorts them in time order.
-    events.sort(key=lambda event: event["when"], reverse=True)
-    return events
+    return events, trackables
+
+
+def due_on_day(subject_id, day, topic_id=None, subtopic_id=None):
+    """What was due for review on one day, and how much of it was done.
+    Returns a list like
+      [{"section": "errors", "label": "Error log", "due": 6, "done": 4, "url": ...}, ...]
+    (only lines with something due).
+
+    The app only stores each item's CURRENT due date, so past due dates
+    are worked out from the review history: after each review, the next
+    due date = that review + the gap it set. Something counts as due on a
+    day if, at the start of that day, its next due date had arrived (so an
+    overdue item counts every day until it's done). It counts as done if
+    it was reviewed that day."""
+    def find(columns, table, joins="", extra=""):
+        return work_in_place(subject_id, topic_id, subtopic_id, columns, table, joins, extra)
+    folder = f"subtopic-{subtopic_id}" if subtopic_id is not None else f"topic-{topic_id}"
+    lines = []
+
+    # --- Error log: first due the day after it was completed, then after
+    # each retest, the gap (in days) that retest set. ---
+    entries = find("error_entries.id, error_entries.completed_at", "error_entries",
+                   extra="AND error_entries.deleted_at IS NULL AND error_entries.completed_at IS NOT NULL")
+    retests = {}   # entry id -> its retests, oldest first
+    for r in find("error_reviews.entry_id, error_reviews.reviewed_at, error_reviews.gap_days", "error_entries",
+                  joins="error_reviews JOIN error_entries ON error_reviews.entry_id = error_entries.id",
+                  extra="AND error_entries.deleted_at IS NULL"):
+        retests.setdefault(r["entry_id"], []).append(r)
+    due = done = 0
+    for entry in entries:
+        history = sorted(retests.get(entry["id"], []), key=lambda r: r["reviewed_at"])
+        next_due = uk_day(entry["completed_at"]) + timedelta(days=1)
+        for r in history:
+            if uk_day(r["reviewed_at"]) < day:
+                next_due = uk_day(r["reviewed_at"]) + timedelta(days=r["gap_days"])
+        if next_due <= day:
+            due += 1
+            if any(uk_day(r["reviewed_at"]) == day for r in history):
+                done += 1
+    if due:
+        lines.append({"section": "errors", "label": "Error log", "due": due, "done": done,
+                      "url": url_for("error_log", subject_id=subject_id, folder=folder)})
+
+    # --- Quiz, per area: an item is only scheduled after its first review,
+    # so new cards are never "due". After each review, the next due time is
+    # that review + the gap it set (in seconds). ---
+    reviews = {}   # item id -> (area, its reviews)
+    for r in find("quiz_reviews.item_id, quiz_reviews.reviewed_at, quiz_reviews.gap_seconds, quiz_cards.area",
+                  "quiz_cards",
+                  joins="quiz_reviews JOIN quiz_items ON quiz_reviews.item_id = quiz_items.id "
+                        "JOIN quiz_cards ON quiz_items.card_id = quiz_cards.id",
+                  extra="AND quiz_cards.deleted_at IS NULL"):
+        reviews.setdefault(r["item_id"], (r["area"], []))[1].append(r)
+    for area, area_name in QUIZ_AREAS.items():
+        due = done = 0
+        for item_area, history in reviews.values():
+            if item_area != area:
+                continue
+            before = [r for r in history if uk_day(r["reviewed_at"]) < day]
+            if not before:
+                continue   # still new at the start of the day: not due
+            last = max(before, key=lambda r: r["reviewed_at"])
+            next_due = (datetime.fromisoformat(last["reviewed_at"])
+                        + timedelta(seconds=last["gap_seconds"])).astimezone(scheduling.UK).date()
+            if next_due <= day:
+                due += 1
+                if any(uk_day(r["reviewed_at"]) == day for r in history):
+                    done += 1
+        if due:
+            lines.append({"section": "quiz", "label": area_name, "due": due, "done": done,
+                          "url": url_for("quiz", subject_id=subject_id, area=area, folder=folder)})
+    return lines
 
 
 def to_finish(subject_id, topic_id=None, subtopic_id=None):
@@ -3458,38 +3602,83 @@ def past_work_view(subject_id, topic_id=None, subtopic_id=None):
     """Everything the "Past work" part of a topic or subtopic page needs,
     using the choices in the address:
       ?section=notes|errors|quiz|meta   only one section
-      ?days=60                          how far back to show (default 30)"""
+      ?day=2026-11-23                   which day is selected (default today)"""
     section = request.args.get("section", "")
     if section not in PAST_WORK_SECTIONS:
         section = ""
-    days = request.args.get("days", PAST_WORK_DAYS, type=int)
-    days = max(days or PAST_WORK_DAYS, 1)
-
-    events = past_work(subject_id, topic_id, subtopic_id)
+    events, trackables = past_work(subject_id, topic_id, subtopic_id)
     if section:
         events = [e for e in events if e["section"] == section]
-    # Only the last "days" days (today counts as day 1).
-    first_day = today_uk() - timedelta(days=days - 1)
-    shown = [e for e in events if e["day"] >= first_day]
+        trackables = [t for t in trackables if t["section"] == section]
+
+    # --- The strip of days: from the first day anything happened to today ---
+    today = today_uk()
+    first_day = min([e["day"] for e in events] + [today])
+    # How much happened on each day (the number on each day's tile).
+    counts = {}
+    for e in events:
+        counts[e["day"]] = counts.get(e["day"], 0) + 1
+    strip = [{"day": first_day + timedelta(days=n), "count": counts.get(first_day + timedelta(days=n), 0)}
+             for n in range((today - first_day).days + 1)]
+
+    # --- The selected day. strptime reads "2026-11-23" as a date; anything
+    # that isn't a real date, or is outside the strip, means "today". ---
+    try:
+        day = datetime.strptime(request.args.get("day", ""), "%Y-%m-%d").date()
+    except ValueError:
+        day = today
+    if not first_day <= day <= today:
+        day = today
+
+    # --- That day: started, done, and still incomplete at its end ---
+    on_day = sorted((e for e in events if e["day"] == day), key=lambda e: e["when"], reverse=True)
+    started = [e for e in on_day if e["kind"] == "started"]
+    done = [e for e in on_day if e["kind"] == "done"]
+    # Each started item that can be finished: was it finished by the END of
+    # that day? (A later finish doesn't count for that day.)
+    for e in started:
+        if "todo_text" in e:
+            finished = e["done_day"] is not None and e["done_day"] <= day
+            e["state"] = e["done_text"] if finished else e["todo_text"]
+            e["finished"] = finished
+    # Made on or before that day, and not finished by the end of it.
+    # (Ones made that same day are already in "Started", so leave them out.)
+    incomplete = sorted(
+        (t for t in trackables
+         if t["created_day"] < day and (t["done_day"] is None or t["done_day"] > day)),
+        key=lambda t: t["when"], reverse=True)
+
+    # What was due that day, and how much of it was done.
+    due = due_on_day(subject_id, day, topic_id, subtopic_id)
+    if section:
+        due = [d for d in due if d["section"] == section]
+
     # link(...): the address of THIS page with different choices, e.g.
-    # link(section="notes"). It keeps the page's own id (topic or subtopic)
-    # from request.view_args, and adds #past-work so the browser scrolls
-    # straight to the timeline. A value of None leaves that choice out.
-    def link(section=section or None, days=days if days != PAST_WORK_DAYS else None):
+    # link(day=...). It keeps the page's own id (topic or subtopic) from
+    # request.view_args, and adds #past-work so the browser scrolls straight
+    # to this part. Today's date is left out of the address (it's the default).
+    def link(section=section, day=day):
         return url_for(request.endpoint, **request.view_args, section=section or None,
-                       days=days, _anchor="past-work")
+                       day=day.isoformat() if day != today else None, _anchor="past-work")
 
     return {
         "link": link,
-        "events": shown,
-        "has_older": len(shown) < len(events),   # is there anything before first_day?
         "section": section,
         "sections": PAST_WORK_SECTIONS,
-        "days": days,
-        "more_days": days + PAST_WORK_DAYS,
-        "today": today_uk(),
+        "strip": strip,
+        "day": day,
+        "today": today,
+        "started": started,
+        "done": done,
+        "incomplete": incomplete,
+        "due": due,
         "to_finish": to_finish(subject_id, topic_id, subtopic_id),
     }
+
+
+# Give older items an estimated completion time (see the function above).
+# This runs once, each time the app starts.
+estimate_old_completions()
 
 
 # --- Start the app ---------------------------------------------------
