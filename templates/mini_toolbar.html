@@ -8,10 +8,14 @@
    inside double curly brackets wherever a toolbar is needed.
    "field" says which editor this toolbar controls; the page's script
    reads it from data-for.
+   "start_closed" (optional): True to hide the toolbar at first. A page
+   that uses it adds its own "Aa Formatting" button to open and close it
+   (meta-questions do this, so the boxes look tidier).
    ------------------------------------------------------------------ #}
 
-{% macro mini_toolbar(field) %}
-<div class="toolbar mini-toolbar" data-for="{{ field }}" role="toolbar" aria-label="Formatting">
+{% macro mini_toolbar(field, start_closed=false) %}
+{# "hidden" (when start_closed is True) keeps the toolbar out of sight until it is opened #}
+<div class="toolbar mini-toolbar" data-for="{{ field }}" role="toolbar" aria-label="Formatting" {{ "hidden" if start_closed }}>
     <button type="button" data-command="bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
     <button type="button" data-command="italic" title="Italic (Ctrl+I)"><em>I</em></button>
     <button type="button" data-command="underline" title="Underline (Ctrl+U)"><u>U</u></button>

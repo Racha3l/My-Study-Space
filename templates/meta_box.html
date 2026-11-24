@@ -49,13 +49,24 @@
     </div>
 
     {# --- The question --- #}
-    <p class="meta-label"><span class="meta-letter">Q</span> Question</p>
-    {{ mini_toolbar("question") }}
+    {# The label, with the "Aa Formatting" button on the right. The toolbar
+         starts closed; the button opens and closes it (meta_questions.js).
+         aria-expanded tells screen readers whether it's open. #}
+    <div class="meta-label">
+        <span><span class="meta-letter">Q</span> Question</span>
+        <button type="button" class="format-toggle" data-format-toggle="question" aria-expanded="false"
+                title="Show or hide the formatting tools">Aa Formatting <span aria-hidden="true">▸</span></button>
+    </div>
+    {{ mini_toolbar("question", start_closed=true) }}
     <div class="mini-editor meta-editor" data-editor="question"></div>
 
     {# --- The answer (can be left empty and filled in later) --- #}
-    <p class="meta-label"><span class="meta-letter meta-letter-answer">A</span> Answer</p>
-    {{ mini_toolbar("answer") }}
+    <div class="meta-label">
+        <span><span class="meta-letter meta-letter-answer">A</span> Answer</span>
+        <button type="button" class="format-toggle" data-format-toggle="answer" aria-expanded="false"
+                title="Show or hide the formatting tools">Aa Formatting <span aria-hidden="true">▸</span></button>
+    </div>
+    {{ mini_toolbar("answer", start_closed=true) }}
     <div class="mini-editor meta-editor" data-editor="answer"></div>
 
     {# --- The dates. Each part keeps its own "edited" time. The script

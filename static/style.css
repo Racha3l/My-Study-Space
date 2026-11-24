@@ -1805,10 +1805,38 @@ textarea {
     font-weight: 600;
 }
 
-/* "Q Question" / "A Answer" above each editor */
+/* "Q Question" / "A Answer" above each editor, with the "Aa Formatting"
+   button pushed to the right-hand end */
 .meta-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     margin: 12px 0 6px;
     font-weight: 600;
+}
+
+/* "Aa Formatting ▸": a small, quiet button that opens the toolbar */
+.format-toggle {
+    background: transparent;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 2px 10px;
+    font-family: inherit;
+    font-size: 0.85rem;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.format-toggle:hover, .format-toggle[aria-expanded="true"] {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+}
+
+/* With its toolbar closed, the editor box gets all four corners rounded
+   (normally the top corners are square, to join onto the toolbar).
+   "+" means "the editor straight after a hidden toolbar". */
+.mini-toolbar[hidden] + .mini-editor {
+    border-radius: var(--radius);
 }
 
 /* The round Q and A letters: blue for the question, green for the answer */

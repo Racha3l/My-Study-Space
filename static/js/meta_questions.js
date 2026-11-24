@@ -113,6 +113,17 @@
       });
     });
 
+    // "Aa Formatting": open or close the toolbar above that editor.
+    // The arrow turns from ▸ (closed) to ▾ (open).
+    box.querySelectorAll("[data-format-toggle]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        const toolbar = box.querySelector('.mini-toolbar[data-for="' + button.dataset.formatToggle + '"]');
+        toolbar.hidden = !toolbar.hidden;
+        button.setAttribute("aria-expanded", toolbar.hidden ? "false" : "true");
+        button.querySelector("span").textContent = toolbar.hidden ? "▸" : "▾";
+      });
+    });
+
     box.querySelector("[data-meta-bin]").addEventListener("click", () => moveToBin(state));
     allBoxes.push(state);
     return state;
