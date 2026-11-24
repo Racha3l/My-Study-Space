@@ -1,0 +1,98 @@
+{# ------------------------------------------------------------------
+   search.html: the search results page. It searches notes, error log
+   entries, quiz cards and meta-questions in this subject (not the Bin).
+   app.py sends this template (see search() and searchable_items()):
+     subject  = the subject you're in
+     query    = what was typed
+     results  = the matches, best first. Each has section, title_html and
+                extract_html (already made safe, with matches highlighted),
+                url, where, edited and label
+     counts   = how many matches in each section (for the tabs)
+     total    = how many matches altogether
+     search_sections = section key -> (label, icon). (Not "sections":
+                base.html uses that name for the menu.)
+     filters  = the section and folder chosen
+     tree     = topics and subtopics, for the topic/subtopic dropdown
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Search</h1>
+        <p class="muted small">Notes, error log, quiz cards and meta-questions in {{ subject["name"] }}.
+            Put words in "quotes" to find an exact phrase.</p>
+    </div>
+</div>
+
+{# --- The search form: the words, and which topic or subtopic. The section
+     tab is sent too (as a hidden value), so it stays chosen. The dropdown
+     sends the form as soon as it changes (the small script at the bottom). --- #}
+<form method="get" class="filter-bar" id="search-form" role="search">
+    <input type="search" name="q" value="{{ query }}" class="search-box search-page-box"
+           placeholder="Search…" aria-label="Search for" autofocus>
+    <select name="folder" class="compact-select" aria-label="Topic or subtopic">
+        <option value="">All topics</option>
+        {% for item in tree %}
+        <option value="topic-{{ item.topic['id'] }}" {{ "selected" if filters.folder == "topic-" ~ item.topic["id"] }}>{{ item.topic["name"] }}</option>
+        {% for sub in item.subtopics %}
+        <option value="subtopic-{{ sub.id }}" {{ "selected" if filters.folder == "subtopic-" ~ sub.id }}>&nbsp;&nbsp;&nbsp;{{ sub.name }}</option>
+        {% endfor %}
+        {% endfor %}
+    </select>
+    {% if filters.section %}<input type="hidden" name="section" value="{{ filters.section }}">{% endif %}
+    <button type="submit" class="button button-small">Search</button>
+</form>
+
+{% if query %}
+{# --- Tabs: All, then each section with how many matches it has.
+     "or none" leaves empty choices out of the address. --- #}
+<nav class="tabs" aria-label="Search results by section">
+    <a href="{{ url_for('search', subject_id=subject['id'], q=query, folder=filters.folder or none) }}"
+       class="{{ 'active' if not filters.section }}">All <span class="count">{{ total }}</span></a>
+    {% for key, (label, icon) in search_sections.items() %}
+    <a href="{{ url_for('search', subject_id=subject['id'], q=query, folder=filters.folder or none, section=key) }}"
+       class="{{ 'active' if filters.section == key }}">{{ icon }} {{ label }} <span class="count">{{ counts[key] }}</span></a>
+    {% endfor %}
+</nav>
+
+{% if results %}
+<ul class="card item-list search-results">
+    {% for r in results %}
+    <li>
+        <div class="search-result">
+            {# The title (with matches highlighted), linking to the item.
+               title_html and extract_html were made safe in app.py, so
+               they're shown as they are. #}
+            <a class="search-title" href="{{ r.url }}">
+                <span aria-hidden="true">{{ search_sections[r.section][1] }}</span> {{ r.title_html }}
+            </a>
+            <div class="muted small">
+                <span class="chip">{{ search_sections[r.section][0] }}</span>
+                {% if r.label %}<span class="chip">{{ r.label }}</span>{% endif %}
+                {{ r.where }} · Edited {{ r.edited | uk_date }}
+            </div>
+            {# A short piece of the text around the first match #}
+            {% if r.extract_html %}<p class="search-extract">{{ r.extract_html }}</p>{% endif %}
+        </div>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">
+    Nothing found for "{{ query }}"{{ " in " ~ search_sections[filters.section][0] if filters.section }}.
+    Try fewer or shorter words{{ ", or All topics" if filters.folder }}.
+</p>
+{% endif %}
+{% else %}
+<p class="empty">Type what you're looking for above, then press Enter.</p>
+{% endif %}
+
+<script>
+  // Send the search again as soon as the topic/subtopic dropdown changes.
+  document.querySelector("#search-form select").addEventListener("change", function (event) {
+    event.target.form.submit();
+  });
+</script>
+{% endblock %}

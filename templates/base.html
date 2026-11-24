@@ -46,6 +46,14 @@
             <div class="current-subject">
                 {# The subject you're in, shown as a coloured label #}
                 <span class="subject-chip">{{ subject["name"] }}</span>
+                {# The search box: searches everything in this subject. On the
+                   results page it keeps what you typed. role="search" tells
+                   screen readers this is the site's search. #}
+                <form class="header-search" method="get" role="search"
+                      action="{{ url_for('search', subject_id=subject['id']) }}">
+                    <input type="search" name="q" placeholder="🔍 Search…" aria-label="Search {{ subject['name'] }}"
+                           value="{{ request.args.get('q', '') if request.endpoint == 'search' }}">
+                </form>
                 {# The overall Bin for this subject. bin_total (from app.py) counts
                    everything in it; the red badge only shows if it's not empty. #}
                 {% set in_bin = bin_total(subject["id"]) %}

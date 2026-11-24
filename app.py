@@ -30,6 +30,11 @@ import uuid
 #   send_from_directory - sends a file from a folder to the browser, safely
 from flask import (Flask, abort, jsonify, redirect, render_template, request,
                    send_from_directory, url_for)
+# markupsafe comes with Flask (it's how templates keep pages safe):
+#   escape - turns text into safe text for a page, e.g. "<b>" becomes "&lt;b&gt;"
+#   Markup - marks text as already safe, so the template shows it as it is
+#   (used by search, to highlight matching words without any risk)
+from markupsafe import Markup, escape
 
 # Our own functions and settings, from our other files.
 from database import create_table, get_connection
@@ -3674,6 +3679,187 @@ def past_work_view(subject_id, topic_id=None, subtopic_id=None):
         "due": due,
         "to_finish": to_finish(subject_id, topic_id, subtopic_id),
     }
+
+
+# --- Search (Phase 2) ----------------------------------------------------------
+# One search box (in the header) that looks through notes, error log
+# entries, quiz cards and meta-questions in the current subject, leaving
+# out anything in the Bin. Results page: /subjects/<id>/search?q=...
+
+# The sections search looks in, with their labels and icons (in this order).
+SEARCH_SECTIONS = {
+    "notes": ("Notes", "📝"),
+    "errors": ("Error log", "❌"),
+    "quiz": ("Quiz", "🃏"),
+    "meta": ("Meta-questions", "❓"),
+}
+
+
+def search_terms(query):
+    """Split what was typed into the things to look for, in lower case.
+    Words in "quotes" stay together as one exact phrase; everything else
+    is split into single words. For example:
+      'mitosis "cell plate" Spindle' -> ["mitosis", "cell plate", "spindle"]
+    The pattern means: EITHER a quote, then anything that isn't a quote
+    (kept, in brackets), then a quote; OR a run of non-space characters."""
+    terms = []
+    for phrase, word in re.findall(r'"([^"]+)"|(\S+)', query):
+        term = (phrase or word).strip().lower()
+        if term and term not in terms:
+            terms.append(term)
+    return terms
+
+
+def highlight(text, terms):
+    """Make text safe to show in a page, with every search term wrapped in
+    <mark> so it's highlighted. Safe means: anything typed into a note (or
+    the search) that looks like HTML is shown as plain text, never run.
+
+    It splits the text at each match, makes each piece safe with escape(),
+    and only then adds the <mark> tags. Markup(...) tells the template
+    "this is already safe, don't escape it again"."""
+    if not terms:
+        return escape(text)
+    # One pattern that finds any of the terms. re.escape makes characters
+    # like "." or "(" in a search mean themselves; IGNORECASE ignores capitals.
+    pattern = re.compile("|".join(re.escape(term) for term in terms), re.IGNORECASE)
+    pieces = []
+    last_end = 0
+    for match in pattern.finditer(text):
+        pieces.append(escape(text[last_end:match.start()]))
+        pieces.append(Markup("<mark>") + escape(match.group()) + Markup("</mark>"))
+        last_end = match.end()
+    pieces.append(escape(text[last_end:]))
+    return Markup("").join(pieces)
+
+
+def extract(text, terms, width=160):
+    """A short piece of text around the first match, e.g. "…the spindle
+    fibres pull the chromatids apart…", highlighted. If no term is in the
+    text (e.g. it only matched the title), the start of the text."""
+    lower = text.lower()
+    # Where each term first appears (find gives -1 if it isn't there).
+    places = [lower.find(term) for term in terms if lower.find(term) != -1]
+    start = max(min(places) - width // 3, 0) if places else 0
+    piece = text[start:start + width]
+    # "…" shows that text was cut off at either end.
+    before = "…" if start > 0 else ""
+    after = "…" if start + width < len(text) else ""
+    return Markup(before) + highlight(piece, terms) + Markup(after)
+
+
+def searchable_items(subject_id, topic_id=None, subtopic_id=None):
+    """Everything search can find, in one shape, so it can all be searched
+    and shown the same way. Each item has:
+      section, title, text (all its words, as plain text), url, where,
+      edited (when it was last changed), and label (an extra chip, e.g.
+      "Flashcards", or "")."""
+    def find(columns, table, extra):
+        return work_in_place(subject_id, topic_id, subtopic_id, columns, table, extra=extra)
+
+    def where(row):
+        return f"{row['topic_name']} › {row['subtopic_name']}"
+
+    items = []
+
+    # Notes. Written notes: their text. Uploaded files: just their file name
+    # (reading inside PDFs and Word files is left for later).
+    for note in find("notes.*", "notes", "AND notes.deleted_at IS NULL"):
+        text = note["file_name"] if note["kind"] == "file" else plain_text(note["content"])
+        items.append({"section": "notes", "title": note["title"], "text": text or "",
+                      "url": url_for("note_page", subject_id=subject_id, note_id=note["id"]),
+                      "where": where(note), "edited": note["last_edited_at"],
+                      "label": "File" if note["kind"] == "file" else ""})
+
+    # Error log entries: every part you write.
+    for entry in find("error_entries.*", "error_entries", "AND error_entries.deleted_at IS NULL"):
+        parts = [plain_text(entry["question"]), plain_text(entry["mark_scheme"]),
+                 plain_text(entry["model_answer"]), entry["why_wrong"], entry["trigger_note"], entry["source"]]
+        items.append({"section": "errors", "title": short(entry["question"]) or "(No question written yet)",
+                      # " · " between the parts, leaving out empty ones
+                      "text": " · ".join(part for part in parts if part),
+                      "url": url_for("error_entry", subject_id=subject_id, entry_id=entry["id"]),
+                      "where": where(entry), "edited": entry["last_edited_at"], "label": ""})
+
+    # Quiz cards (Flashcards and Blurting): front and back.
+    for card in find("quiz_cards.*", "quiz_cards", "AND quiz_cards.deleted_at IS NULL"):
+        parts = [plain_text(card["front"]), plain_text(card["back"])]
+        items.append({"section": "quiz", "title": short(card["front"]) or "(Empty card)",
+                      "text": " · ".join(part for part in parts if part),
+                      "url": url_for("quiz_card", subject_id=subject_id, card_id=card["id"]),
+                      "where": where(card), "edited": card["last_edited_at"],
+                      "label": QUIZ_AREAS.get(card["area"], card["area"])})
+
+    # Meta-questions: question and answer. Last changed = the latest of
+    # its created / question edited / answer edited times.
+    for meta in find("meta_questions.*", "meta_questions", "AND meta_questions.deleted_at IS NULL"):
+        parts = [plain_text(meta["question"]), plain_text(meta["answer"])]
+        times = [t for t in (meta["created_at"], meta["question_edited_at"], meta["answer_edited_at"]) if t]
+        items.append({"section": "meta", "title": short(meta["question"]) or "(No question written yet)",
+                      "text": " · ".join(part for part in parts if part),
+                      "url": url_for("meta_questions", subject_id=subject_id, folder=f"subtopic-{meta['subtopic_id']}"),
+                      "where": where(meta), "edited": max(times), "label": ""})
+    return items
+
+
+@app.route("/subjects/<int:subject_id>/search")
+def search(subject_id):
+    """The search results page. The choices are in the address:
+      ?q=words                           what to search for
+      ?section=notes|errors|quiz|meta    only one section
+      ?folder=topic-N | subtopic-N       only one topic or subtopic"""
+    subject = get_subject(subject_id)
+    query = request.args.get("q", "").strip()
+    terms = search_terms(query)
+
+    # Which topic or subtopic (the same "topic-3" / "subtopic-7" values as
+    # the other filters). Anything else means "all topics".
+    folder = request.args.get("folder", "")
+    kind, _, number = folder.partition("-")
+    topic_id = subtopic_id = None
+    if kind == "topic" and number.isdigit():
+        topic_id = get_topic(subject_id, int(number))["id"]          # 404 if not in this subject
+    elif kind == "subtopic" and number.isdigit():
+        subtopic_id = get_subtopic(subject_id, int(number))["id"]
+    else:
+        folder = ""
+
+    section = request.args.get("section", "")
+    if section not in SEARCH_SECTIONS:
+        section = ""
+
+    results = []
+    counts = {key: 0 for key in SEARCH_SECTIONS}
+    if terms:
+        for item in searchable_items(subject_id, topic_id, subtopic_id):
+            everything = (item["title"] + " " + item["text"]).lower()
+            # all(...) is True only if EVERY term is somewhere in the item.
+            if all(term in everything for term in terms):
+                counts[item["section"]] += 1
+                if not section or item["section"] == section:
+                    results.append(item)
+        # Best first: results with a term in the TITLE, then the most
+        # recently changed. Sorting twice works because Python's sort keeps
+        # the earlier order when the second sort sees a tie.
+        results.sort(key=lambda item: item["edited"], reverse=True)
+        results.sort(key=lambda item: not any(term in item["title"].lower() for term in terms))
+        # Add the highlighted title and extract, ready for the page.
+        for item in results:
+            item["title_html"] = highlight(item["title"], terms)
+            item["extract_html"] = extract(item["text"], terms)
+
+    return render_template(
+        "search.html",
+        subject=subject,
+        query=query,
+        results=results,
+        counts=counts,
+        total=sum(counts.values()),
+        # Not called just "sections": base.html already uses that name for the menu.
+        search_sections=SEARCH_SECTIONS,
+        filters={"section": section, "folder": folder},
+        tree=get_folder_tree(subject_id),
+    )
 
 
 # Give older items an estimated completion time (see the function above).

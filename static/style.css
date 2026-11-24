@@ -2150,3 +2150,64 @@ textarea {
     margin: 12px 0 4px;
     font-size: 0.95rem;
 }
+
+
+/* ====================================================================
+   SEARCH (Phase 2)
+   ==================================================================== */
+
+/* The header's subject area can wrap onto two lines on a phone */
+.current-subject {
+    flex-wrap: wrap;
+}
+
+/* The small search box in the header */
+.header-search input {
+    width: 180px;
+    max-width: 100%;
+    padding: 5px 10px;
+    font-size: 0.9rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;      /* rounded ends, like the subject label */
+    background: var(--bg);
+}
+
+.header-search input:focus {
+    background: var(--surface);
+    border-color: var(--accent);
+    outline: none;
+}
+
+/* The bigger box on the results page */
+.search-page-box {
+    width: 320px;
+}
+
+/* The results card: space inside, like the notes lists */
+.search-results {
+    padding: 4px 20px;
+}
+
+/* Each result: the title, its details, then the extract */
+.search-results li {
+    display: block;
+}
+
+.search-title {
+    font-weight: 600;
+}
+
+.search-extract {
+    margin: 6px 0 0;
+    color: var(--text);
+    font-size: 0.92rem;
+    overflow-wrap: anywhere;   /* long words wrap instead of spilling out */
+}
+
+/* The words that matched: a soft yellow highlighter, like the editor's */
+mark {
+    background: #fff3a3;
+    color: inherit;
+    padding: 0 1px;
+    border-radius: 2px;
+}
