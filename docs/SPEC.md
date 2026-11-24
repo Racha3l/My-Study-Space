@@ -72,6 +72,17 @@ and help the user finish what they started, rather than being a separate tool.
 - Could also use the exam specification ("spec") to make sure every skill or ability is covered.
 - Measures how much depth you know about the subject by showing your accuracy and retention.
 - Suggested measure (open to better, more accurate ideas): **Progression ratio = total questions correct ÷ total questions attempted**, which is the user's actual accuracy.
+- **Decided: the tracker measures MASTERY, so it's built AFTER the Training ground (Phase 3)**, which
+  provides the data. Error log retests and quiz/blurting reviews do NOT count towards it: retests only
+  cover questions already got wrong (and repeat the same question, so they measure memory of that
+  answer), and quiz/blurting show recall of facts, not applying them to unseen questions.
+  Mastery rules (the Training ground must save what these need):
+  1. **Marks, not just right/wrong:** progression ratio = marks scored ÷ marks available.
+  2. **Correct answers count too:** every attempt is recorded (ticks as well as crosses).
+  3. **First attempts only:** a second go at the same question is memory, not mastery.
+  4. **A minimum number of questions** before a subtopic's ratio is shown (no 100% from one question).
+  5. **Recent attempts:** a time range (e.g. last 30 days), since mastery changes.
+  Retention (quiz/error log) can be shown on the tracker later, but clearly labelled and kept OUT of the ratio.
 
 ## Error log
 
