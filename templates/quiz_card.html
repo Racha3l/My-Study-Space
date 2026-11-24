@@ -6,6 +6,7 @@
      "New blank"); the second is optional Extra information.
    quiz_card.js swaps the labels and buttons when the type changes.
    app.py sends this template:
+     copied_from = where the meta-question it was copied from is (or nothing)
      subject    = the subject you're in
      card       = this card (plus topic_name, subtopic_name, topic_id)
      items      = how many items (cards to review) it makes right now
@@ -63,6 +64,16 @@
         <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
     </form>
 </div>
+
+{# --- Copied from a meta-question? (Meta-questions 2) Link back to it,
+     so the thinking behind the card is easy to find. The card is a separate
+     copy: changing one doesn't change the other. --- #}
+{% if copied_from %}
+<p class="muted small copied-from">
+    ❓ Copied from a meta-question in
+    <a href="{{ url_for('meta_questions', subject_id=subject['id'], folder='subtopic-' ~ copied_from['subtopic_id']) }}">{{ copied_from["topic_name"] }} &rsaquo; {{ copied_from["subtopic_name"] }}</a>
+</p>
+{% endif %}
 
 {# --- Ready, or what's still needed. quiz_card.js updates this. --- #}
 {% set missing = card_missing(card) %}

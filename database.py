@@ -370,6 +370,15 @@ def create_table():
     #                 Empty until that part is first written.
     #   deleted_at    for the Bin. Empty = not in the Bin.
 
+    # --- Meta-questions 2: copying a meta-question into the Quiz ---
+    #   copied_from_meta_id  on quiz_cards: which meta-question the card was
+    #                        copied from (empty for cards written normally).
+    #                        The copy is separate: it's only a link back.
+    #                        ON DELETE SET NULL: if that meta-question is
+    #                        deleted for good, the card stays, unlinked.
+    add_column_if_missing(connection, "quiz_cards", "copied_from_meta_id",
+                          "INTEGER REFERENCES meta_questions(id) ON DELETE SET NULL")
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

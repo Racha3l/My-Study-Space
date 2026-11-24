@@ -1904,3 +1904,48 @@ textarea {
     font-weight: 400;
     cursor: help;          /* the mouse pointer becomes a question mark */
 }
+
+
+/* ====================================================================
+   META-QUESTIONS 2: copying into the Quiz
+   ==================================================================== */
+
+/* The row under a box's dates: "🃏 Add to Flashcards", the copies, "Copy again…" */
+.meta-copy {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+}
+
+/* A greyed-out button (e.g. before the question and answer are written) */
+.button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* "✓ In Flashcards › Mitosis": green, like other "done" ticks */
+.meta-copies {
+    color: var(--green);
+    font-weight: 600;
+}
+
+/* The "Copy into" chooser, under the buttons in a pale blue strip */
+.meta-copy-chooser {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+    padding: 8px 12px;
+    background: var(--accent-soft);
+    border-radius: var(--radius);
+}
+
+/* "❓ Copied from a meta-question in ..." on a quiz card's page */
+.copied-from {
+    margin: 0 0 12px;
+}

@@ -2100,6 +2100,9 @@ def error_types(subject_id):
 
 # The Quiz's areas, each reviewed separately. ("meta" comes later.)
 QUIZ_AREAS = {"flashcards": "Flashcards", "blurting": "Blurting"}
+# Also let every template use it, as quiz_areas (e.g. the "Copy into"
+# chooser on meta-questions).
+app.add_template_global(QUIZ_AREAS, "quiz_areas")
 
 # The kinds of card, and their names.
 CARD_TYPES = {"basic": "Basic", "reversed": "Basic and reversed", "cloze": "Cloze"}
@@ -2344,8 +2347,23 @@ def quiz_card(subject_id, card_id):
     ).fetchall()
     connection.close()
 
+    # If this card was copied from a meta-question (and it still exists and
+    # isn't in the Bin), say where, so you can find the thinking behind it.
+    copied_from = None
+    if card["copied_from_meta_id"]:
+        connection = get_connection()
+        copied_from = connection.execute(
+            "SELECT meta_questions.subtopic_id, subtopics.name AS subtopic_name, topics.name AS topic_name "
+            "FROM meta_questions JOIN subtopics ON meta_questions.subtopic_id = subtopics.id "
+            "JOIN topics ON subtopics.topic_id = topics.id "
+            "WHERE meta_questions.id = ? AND meta_questions.deleted_at IS NULL",
+            (card["copied_from_meta_id"],),
+        ).fetchone()
+        connection.close()
+
     return render_template(
         "quiz_card.html",
+        copied_from=copied_from,
         card_items=card_items,
         history=history,
         item_label=item_label,
@@ -2907,9 +2925,14 @@ def meta_item(subject_id, row):
     on_note = row["note_id"] and not row["note_deleted_at"]
     return {
         "id": row["id"],
+        "subtopic_id": row["subtopic_id"],
         "question": row["question"],
         "answer": row["answer"],
         "answered": has_content(row["answer"]),
+        # Ready to copy into the Quiz: both the question and answer written
+        "ready": has_content(row["question"]) and has_content(row["answer"]),
+        # The quiz cards copied from it (see meta_copies)
+        "copies": meta_copies(subject_id, row["id"]),
         "created": uk_datetime(row["created_at"]),
         # "" (empty) if that part hasn't been written yet
         "question_edited": uk_datetime(row["question_edited_at"]) if row["question_edited_at"] else "",
@@ -2921,7 +2944,25 @@ def meta_item(subject_id, row):
         "delete_url": url_for("delete_meta", subject_id=subject_id, meta_id=row["id"]),
         "restore_url": url_for("restore_meta", subject_id=subject_id, meta_id=row["id"]),
         "image_url": url_for("upload_meta_image", subject_id=subject_id, meta_id=row["id"]),
+        "copy_url": url_for("copy_meta_to_quiz", subject_id=subject_id, meta_id=row["id"]),
     }
+
+
+def meta_copies(subject_id, meta_id):
+    """The quiz cards copied from one meta-question (not in the Bin), oldest
+    first, each as {"label": "Flashcards › Mitosis", "url": <the card's page>}."""
+    connection = get_connection()
+    cards = connection.execute(
+        "SELECT quiz_cards.id, quiz_cards.area, subtopics.name AS subtopic_name "
+        "FROM quiz_cards JOIN subtopics ON quiz_cards.subtopic_id = subtopics.id "
+        "WHERE quiz_cards.copied_from_meta_id = ? AND quiz_cards.deleted_at IS NULL "
+        "ORDER BY quiz_cards.created_at, quiz_cards.id",
+        (meta_id,),
+    ).fetchall()
+    connection.close()
+    return [{"label": f"{QUIZ_AREAS.get(c['area'], c['area'])} › {c['subtopic_name']}",
+             "url": url_for("quiz_card", subject_id=subject_id, card_id=c["id"])}
+            for c in cards]
 
 
 # The Meta-questions tab. The choices are in the address, like the error log:
@@ -3060,6 +3101,7 @@ def save_meta(subject_id, meta_id):
         question_edited=item["question_edited"],
         answer_edited=item["answer_edited"],
         answered=item["answered"],
+        ready=item["ready"],
     )
 
 
@@ -3069,6 +3111,49 @@ def upload_meta_image(subject_id, meta_id):
     get_subject(subject_id)
     get_meta(subject_id, meta_id)
     return save_uploaded_image()
+
+
+# "🃏 Add to Flashcards" and "Copy again…" (Meta-questions 2).
+# meta_questions.js sends JSON: {"area": "blurting", "subtopic_id": 7}.
+# Both are optional: the first copy uses Flashcards and the meta-question's
+# own subtopic. The copy is a normal Basic quiz card (front = question,
+# back = answer) that remembers where it came from (copied_from_meta_id).
+@app.route("/subjects/<int:subject_id>/meta/<int:meta_id>/copy", methods=["POST"])
+def copy_meta_to_quiz(subject_id, meta_id):
+    """Copy a meta-question into the Quiz as a new card. Replies with JSON."""
+    get_subject(subject_id)
+    meta = get_meta(subject_id, meta_id)
+    if meta["deleted_at"]:
+        abort(400)
+    # A card needs a front AND a back to be reviewed.
+    if not (has_content(meta["question"]) and has_content(meta["answer"])):
+        return jsonify(copied=False, error="Write the question and answer first."), 400
+
+    data = request.get_json(silent=True) or {}
+    area = data.get("area", "flashcards")
+    subtopic_id = data.get("subtopic_id", meta["subtopic_id"])
+    if area not in QUIZ_AREAS or not isinstance(subtopic_id, int):
+        return jsonify(copied=False, error="Choose an area and a subtopic."), 400
+    subtopic = get_subtopic(subject_id, subtopic_id)   # 404 if not in this subject
+
+    now = now_for_saving()
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO quiz_cards (subtopic_id, area, card_type, front, back, created_at, "
+        "                        last_edited_at, copied_from_meta_id) "
+        "VALUES (?, ?, 'basic', ?, ?, ?, ?, ?)",
+        (subtopic_id, area, meta["question"], meta["answer"], now, now, meta_id),
+    )
+    # Make its review item, so it joins the Quiz straight away as a New card.
+    card = connection.execute("SELECT * FROM quiz_cards WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    sync_items(connection, card)
+    connection.commit()
+    connection.close()
+    return jsonify(
+        copied=True,
+        label=f"{QUIZ_AREAS[area]} › {subtopic['name']}",
+        copies=meta_copies(subject_id, meta_id),
+    )
 
 
 # --- Meta-questions and the Bin ---

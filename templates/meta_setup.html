@@ -17,6 +17,30 @@
     {{ meta_box(none, meta_show_where) }}
 </template>
 
+{# --- "Copy into": the chooser for "Copy again…". There's only ONE on the
+     page; meta_questions.js moves it into whichever box you're copying from.
+     quiz_areas comes from app.py (Flashcards, Blurting); tree is the
+     topics and subtopics the page already has. --- #}
+<div id="meta-copy-chooser" class="meta-copy-chooser" hidden>
+    <span class="small"><strong>Copy into</strong></span>
+    <select id="meta-copy-area" class="compact-select" aria-label="Quiz area">
+        {% for value, label in quiz_areas.items() %}
+        <option value="{{ value }}">{{ label }}</option>
+        {% endfor %}
+    </select>
+    <select id="meta-copy-subtopic" class="compact-select" aria-label="Subtopic">
+        {% for item in tree if item.subtopics %}
+        <optgroup label="{{ item.topic['name'] }}">
+            {% for sub in item.subtopics %}
+            <option value="{{ sub.id }}">{{ sub.name }}</option>
+            {% endfor %}
+        </optgroup>
+        {% endfor %}
+    </select>
+    <button type="button" class="button button-small" id="meta-copy-go">Copy</button>
+    <button type="button" class="button button-secondary button-small" id="meta-copy-cancel">Cancel</button>
+</div>
+
 {# A hidden "choose a file" box, used by every box's 🖼 Image buttons.
    (It has its own id, so it doesn't clash with a note's own image picker.) #}
 <input type="file" id="meta-image-picker" accept="image/png,image/jpeg,image/gif,image/webp" hidden>

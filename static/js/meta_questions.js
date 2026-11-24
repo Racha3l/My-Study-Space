@@ -7,7 +7,10 @@
 //   2. AUTOSAVES each box on its own, 1 second after you stop typing
 //      (the same idea as notes: see note_editor.js for more detail),
 //   3. "+ Add meta-question" makes a new box without reloading the page,
-//   4. "Move to Bin" removes a box and offers "Undo".
+//   4. "Move to Bin" removes a box and offers "Undo",
+//   5. (Meta-questions 2) copies a meta-question into the Quiz as a card:
+//      "🃏 Add to Flashcards" the first time, then "Copy again…" to choose
+//      any area and subtopic.
 // It needs tiptap.js, editor_setup.js and editor_tools.js loaded first.
 // ------------------------------------------------------------------
 
@@ -58,6 +61,8 @@
       timer: null,          // the 1-second wait before saving
       saving: false,        // a save is on its way right now
       saveAgain: false,     // more changes came in during that save
+      subtopicId: item.subtopic_id,   // its own subtopic (the default for copies)
+      copies: item.copies || [],      // the quiz cards copied from it
     };
 
     ["question", "answer"].forEach(function (part) {
@@ -88,7 +93,11 @@
             return true;
           },
         },
-        onUpdate: () => scheduleSave(state),
+        // Each change: save soon, and check whether it can be copied yet.
+        onUpdate: () => {
+          scheduleSave(state);
+          updateCopyButtons(state);
+        },
         // After any change (even moving the cursor), update this editor's
         // toolbar so buttons like Bold look pressed when they're on.
         onTransaction: () => updateToolbar(state, part),
@@ -125,6 +134,12 @@
     });
 
     box.querySelector("[data-meta-bin]").addEventListener("click", () => moveToBin(state));
+
+    // Copying into the Quiz (part 5, below).
+    box.querySelector("[data-copy-first]").addEventListener("click", () => copyToQuiz(state, {}));
+    box.querySelector("[data-copy-again]").addEventListener("click", () => openChooser(state));
+    showCopies(state);
+
     allBoxes.push(state);
     return state;
   }
@@ -269,6 +284,7 @@
     box.dataset.deleteUrl = item.delete_url;
     box.dataset.restoreUrl = item.restore_url;
     box.dataset.imageUrl = item.image_url;
+    box.dataset.copyUrl = item.copy_url;
     box.classList.toggle("unanswered", !item.answered);
     // Where it is (only on the tab; on a note page these aren't in the box).
     const where = box.querySelector("[data-where]");
@@ -340,6 +356,9 @@
       setStatus(state, "Couldn't move it to the Bin. Please try again.", true);
       return;
     }
+    // If the "Copy into" chooser is open in this box, close it and keep it
+    // on the page (it's shared by every box).
+    if (chooserState === state) closeChooser();
     // Remove its editors and stop tracking it.
     state.editors.question.destroy();
     state.editors.answer.destroy();
@@ -372,6 +391,100 @@
       }
     });
   }
+
+
+  // --- 5. Copying into the Quiz -----------------------------------------------
+  // A copy needs both a question and an answer (a card needs a back).
+  // isEmpty is TipTap's own check; an image or formula counts as content.
+  function isReady(state) {
+    return !state.editors.question.isEmpty && !state.editors.answer.isEmpty;
+  }
+
+  // Show the right buttons for this box (see meta_box.html):
+  //   no copies yet -> "Add to Flashcards" (greyed out + hint until ready)
+  //   copies        -> the list of copies and "Copy again…"
+  function updateCopyButtons(state) {
+    if (!state.editors.answer) return;   // still starting up
+    const ready = isReady(state);
+    const hasCopies = state.copies.length > 0;
+    const first = state.box.querySelector("[data-copy-first]");
+    const again = state.box.querySelector("[data-copy-again]");
+    first.hidden = hasCopies;
+    first.disabled = !ready;
+    again.hidden = !hasCopies;
+    again.disabled = !ready;
+    state.box.querySelector("[data-copy-hint]").hidden = ready;
+  }
+
+  // List the copies, e.g. "✓ In Flashcards › Mitosis · Blurting › Meiosis",
+  // each one a link to that card. Built with createElement (not by typing
+  // HTML) so a subtopic name can never be mistaken for page code.
+  function showCopies(state) {
+    const place = state.box.querySelector("[data-copies]");
+    place.textContent = "";
+    if (state.copies.length > 0) place.append("✓ In ");
+    state.copies.forEach(function (copy, index) {
+      if (index > 0) place.append(" · ");
+      const link = document.createElement("a");
+      link.href = copy.url;
+      link.textContent = copy.label;
+      place.append(link);
+    });
+    updateCopyButtons(state);
+  }
+
+  // Make a copy. choice is {} for the first copy (Flashcards, same
+  // subtopic), or {area: ..., subtopic_id: ...} from the chooser.
+  async function copyToQuiz(state, choice) {
+    // Save first, so the copy has your latest words.
+    if (state.changeCount !== state.savedCount) await saveNow(state);
+    setStatus(state, "Copying…");
+    try {
+      const response = await fetch(state.box.dataset.copyUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(choice),
+      });
+      const reply = await response.json();
+      if (!response.ok || !reply.copied) throw new Error(reply.error || "Copy failed");
+      state.copies = reply.copies;
+      showCopies(state);
+      setStatus(state, "Copied to " + reply.label);
+    } catch (error) {
+      setStatus(state, "Couldn't copy it: " + error.message, true);
+    }
+  }
+
+  // The "Copy into" chooser. There's one on the page, moved into the box
+  // you're copying from. chooserState remembers which box that is.
+  const chooser = document.getElementById("meta-copy-chooser");
+  const chooserArea = document.getElementById("meta-copy-area");
+  const chooserSubtopic = document.getElementById("meta-copy-subtopic");
+  let chooserState = null;
+
+  function openChooser(state) {
+    chooserState = state;
+    // Start on Flashcards and the meta-question's own subtopic.
+    chooserArea.value = "flashcards";
+    chooserSubtopic.value = String(state.subtopicId);
+    state.box.querySelector(".meta-copy").after(chooser);   // put it under the buttons
+    chooser.hidden = false;
+    chooserArea.focus();
+  }
+
+  function closeChooser() {
+    chooser.hidden = true;
+    chooserState = null;
+    document.body.append(chooser);   // keep it safe on the page, out of any box
+  }
+
+  document.getElementById("meta-copy-go").addEventListener("click", function () {
+    const state = chooserState;
+    const choice = { area: chooserArea.value, subtopic_id: Number(chooserSubtopic.value) };
+    closeChooser();
+    copyToQuiz(state, choice);
+  });
+  document.getElementById("meta-copy-cancel").addEventListener("click", closeChooser);
 
 
   // --- Start: set up every box that's already on the page ---------------------

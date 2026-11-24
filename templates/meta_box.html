@@ -26,7 +26,8 @@
          data-save-url="{{ item.get('save_url', '') }}"
          data-delete-url="{{ item.get('delete_url', '') }}"
          data-restore-url="{{ item.get('restore_url', '') }}"
-         data-image-url="{{ item.get('image_url', '') }}">
+         data-image-url="{{ item.get('image_url', '') }}"
+         data-copy-url="{{ item.get('copy_url', '') }}">
 
     {# --- The top row: where it is, the save message and the Bin button --- #}
     <div class="meta-box-head">
@@ -78,5 +79,18 @@
         <span data-date-row="answer" {{ "hidden" if not item.get("answer_edited") }}>
             · Answer edited <span data-date="answer">{{ item.get("answer_edited", "") }}</span></span>
     </p>
+
+    {# --- Copying it into the Quiz (Meta-questions 2). meta_questions.js
+         decides which of these to show:
+           - no copies yet: "🃏 Add to Flashcards" (greyed out, with the
+             hint, until the question and answer are both written)
+           - after that: the list of copies, and "Copy again…", which opens
+             the "Copy into" chooser to pick any area and subtopic --- #}
+    <div class="meta-copy">
+        <button type="button" class="button button-secondary button-small" data-copy-first>🃏 Add to Flashcards</button>
+        <span class="muted small" data-copy-hint hidden>Write the question and answer first</span>
+        <span class="meta-copies small" data-copies></span>
+        <button type="button" class="button button-secondary button-small" data-copy-again hidden>Copy again…</button>
+    </div>
 </article>
 {% endmacro %}
