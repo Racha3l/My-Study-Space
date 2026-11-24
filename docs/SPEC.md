@@ -50,6 +50,11 @@ and help the user finish what they started, rather than being a separate tool.
 - Organises all meta-questions into Subject → Topic → Subtopic, and by session, including the date and time each was created.
 - The date and time is updated when a meta-question is edited. If only the question or only the answer was edited, save the date and time for that part.
 - Easy to search: a search bar, plus folders, with search bars inside the folders too.
+- **Not quizzed on their own** (decided, and reconsidered: kept). Meta-questions are for understanding,
+  so they're viewed in the Meta-questions tab, not reviewed in the Quiz. Any meta-question can be
+  **copied** into a Quiz deck of the user's choosing (any area and subtopic) when it's worth reviewing.
+  Option kept for later if this changes: a separate Meta-questions review area with an opt-out switch
+  per meta-question and "I could explain it / I couldn't" buttons.
 
 ## Quiz section (flashcards)
 
