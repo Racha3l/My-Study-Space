@@ -754,6 +754,8 @@ def note_page(subject_id, note_id):
         tree=get_folder_tree(subject_id),
         previously_opened=previously_opened,
         file_text=file_text,
+        # The meta-questions written on this note (for its meta-questions area)
+        meta_items=[meta_item(subject_id, m) for m in meta_rows(subject_id, note_id=note_id)],
     )
 
 
@@ -801,6 +803,13 @@ def save_note(subject_id, note_id):
             "last_edited_at = ? WHERE id = ?",
             (title, content, subtopic_id, last_edited, note_id),
         )
+        # Moving the note to another subtopic takes its meta-questions with it,
+        # so they stay in the same folder as the note they belong to.
+        if subtopic_id != note["subtopic_id"]:
+            connection.execute(
+                "UPDATE meta_questions SET subtopic_id = ? WHERE note_id = ?",
+                (subtopic_id, note_id),
+            )
         connection.commit()
     connection.close()
 
@@ -957,14 +966,15 @@ def note_file(subject_id, note_id):
 # any of them does the same thing.
 
 # The Bin pages, by the short name forms use for them (see back_to_bin).
-BIN_PAGES = {"notes": "notes_bin", "errors": "error_bin", "quiz": "quiz_bin", "all": "bin_all"}
+BIN_PAGES = {"notes": "notes_bin", "errors": "error_bin", "quiz": "quiz_bin",
+             "meta": "meta_bin", "all": "bin_all"}
 
 
 def bin_status(subject_id):
     """How full this subject's Bin is, and whether to show the reminder.
 
     Returns a dictionary like:
-      {"notes": 3, "errors": 2, "quiz": 1, "count": 6, "bytes": 180000000, "remind": False}
+      {"notes": 3, "errors": 2, "quiz": 1, "meta": 1, "count": 7, "bytes": 180000000, "remind": False}
     "count" is everything in the Bin; the reminder is based on that total.
     """
     connection = get_connection()
@@ -991,6 +1001,13 @@ def bin_status(subject_id):
         "WHERE topics.subject_id = ? AND quiz_cards.deleted_at IS NOT NULL",
         (subject_id,),
     ).fetchone()[0]
+    meta_count = connection.execute(
+        "SELECT COUNT(*) FROM meta_questions "
+        "JOIN subtopics ON meta_questions.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND meta_questions.deleted_at IS NOT NULL",
+        (subject_id,),
+    ).fetchone()[0]
     # When "Remind me later" was last pressed, it saved a time until which
     # the reminder stays hidden. Look it up (it may not exist).
     snoozed = connection.execute(
@@ -999,7 +1016,7 @@ def bin_status(subject_id):
     ).fetchone()
     connection.close()
 
-    total = notes_row["count"] + errors_count + quiz_count
+    total = notes_row["count"] + errors_count + quiz_count + meta_count
     is_full = (total >= BIN_REMINDER_NOTES
                or notes_row["bytes"] >= BIN_REMINDER_MB * 1024 * 1024)
     # Saved times are UTC text, which sorts in time order, so comparing the
@@ -1009,6 +1026,7 @@ def bin_status(subject_id):
         "notes": notes_row["count"],
         "errors": errors_count,
         "quiz": quiz_count,
+        "meta": meta_count,
         "count": total,
         "bytes": notes_row["bytes"],
         "remind": is_full and not is_snoozed,
@@ -1025,7 +1043,7 @@ def add_bin_total():
 
 def back_to_bin(subject_id, default):
     """After deleting or emptying, go back to whichever Bin page you were on.
-    The forms send a hidden "back" value: "notes", "errors" or "all"."""
+    The forms send a hidden "back" value: "notes", "errors", "quiz", "meta" or "all"."""
     page = BIN_PAGES.get(request.form.get("back"), BIN_PAGES[default])
     return redirect(url_for(page, subject_id=subject_id))
 
@@ -1074,11 +1092,11 @@ def remove_upload(stored_name):
         os.remove(path)
 
 
-def remove_unused_images(connection, content, note_id=0, entry_id=0, card_id=0):
+def remove_unused_images(connection, content, note_id=0, entry_id=0, card_id=0, meta_id=0):
     """Delete the images inside some editor HTML, but only the ones that
     nothing else uses.
 
-    note_id / entry_id / card_id: the item being deleted, which doesn't
+    note_id / entry_id / card_id / meta_id: the item being deleted, which doesn't
     count as "something else". (0 means "none": no real item has id 0.)
     """
     # re.findall finds every image address in the HTML, e.g.
@@ -1086,15 +1104,17 @@ def remove_unused_images(connection, content, note_id=0, entry_id=0, card_id=0):
     # "note-images/3f9c...a1.png". set(...) removes repeats.
     for image in set(re.findall(r"/uploads/(note-images/[0-9a-f]+\.\w+)", content or "")):
         pattern = f"%{image}%"   # LIKE '%x%' means "contains x"
-        # Is it used by any OTHER note, error log entry or quiz card?
+        # Is it used by any OTHER note, error log entry, quiz card or meta-question?
         # (Items in the Bin count too: they might be restored.)
         # UNION joins the answers to two questions into one.
         used_elsewhere = connection.execute(
             "SELECT 1 FROM notes WHERE id != ? AND content LIKE ? "
             "UNION SELECT 1 FROM error_entries WHERE id != ? "
             "  AND (question LIKE ? OR mark_scheme LIKE ? OR model_answer LIKE ?) "
-            "UNION SELECT 1 FROM quiz_cards WHERE id != ? AND (front LIKE ? OR back LIKE ?)",
-            (note_id, pattern, entry_id, pattern, pattern, pattern, card_id, pattern, pattern),
+            "UNION SELECT 1 FROM quiz_cards WHERE id != ? AND (front LIKE ? OR back LIKE ?) "
+            "UNION SELECT 1 FROM meta_questions WHERE id != ? AND (question LIKE ? OR answer LIKE ?)",
+            (note_id, pattern, entry_id, pattern, pattern, pattern, card_id, pattern, pattern,
+             meta_id, pattern, pattern),
         ).fetchone()
         if not used_elsewhere:
             remove_upload(image)
@@ -1251,7 +1271,7 @@ def empty_error_bin(subject_id):
 @app.route("/subjects/<int:subject_id>/bin")
 def bin_all(subject_id):
     """Show everything in this subject's Bin, newest first, labelled by section.
-    ?section=notes or ?section=errors shows just one section."""
+    ?section=notes, errors, quiz or meta shows just one section."""
     subject = get_subject(subject_id)
     section = request.args.get("section", "")
 
@@ -1293,6 +1313,18 @@ def bin_all(subject_id):
                 "restore_url": url_for("restore_quiz_card", subject_id=subject_id, card_id=card["id"]),
                 "delete_url": url_for("delete_quiz_card_for_good", subject_id=subject_id, card_id=card["id"]),
             })
+    if section in ("", "meta"):
+        for meta in binned_meta(subject_id):
+            items.append({
+                "section": "meta",
+                "title": plain_text(meta["question"])[:120] or "(No question written)",
+                "icon": "❓",
+                "where": f"{meta['topic_name']} › {meta['subtopic_name']}",
+                "deleted_at": meta["deleted_at"],
+                "size": None,
+                "restore_url": url_for("restore_meta", subject_id=subject_id, meta_id=meta["id"]),
+                "delete_url": url_for("delete_meta_for_good", subject_id=subject_id, meta_id=meta["id"]),
+            })
     # Newest deletions first, across all sections. key= says what to sort
     # by; reverse=True means biggest (latest) first.
     items.sort(key=lambda item: item["deleted_at"], reverse=True)
@@ -1312,6 +1344,8 @@ def empty_all_bins(subject_id):
         delete_entry_forever(connection, entry)
     for card in binned_quiz_cards(subject_id):
         delete_quiz_card_forever(connection, card)
+    for meta in binned_meta(subject_id):
+        delete_meta_forever(connection, meta)
     connection.commit()
     connection.close()
     return redirect(url_for("bin_all", subject_id=subject_id))
@@ -2809,6 +2843,324 @@ def empty_quiz_bin(subject_id):
     connection.commit()
     connection.close()
     return back_to_bin(subject_id, "quiz")
+
+
+# --- Meta-questions ----------------------------------------------------------
+# Questions about a question, e.g. "Why are you asking that?" or "What
+# assumption does this rely on?". Each one has a question and an answer
+# (small editors, like the error log), is inside a subtopic, and may belong
+# to the note it was written on. They're shown in two places: the
+# Meta-questions tab, and the meta-questions area at the bottom of each note.
+# Both use the same boxes (templates/meta_box.html) and the same script
+# (static/js/meta_questions.js).
+
+# The start of every question that looks up meta-questions: each one with
+# its subtopic and topic names, and the title of the note it's linked to.
+# LEFT JOIN notes: a meta-question with no note still comes back (with an
+# empty note_title), which a normal JOIN would leave out.
+META_SELECT = (
+    "SELECT meta_questions.*, subtopics.name AS subtopic_name, "
+    "       topics.id AS topic_id, topics.name AS topic_name, "
+    "       notes.title AS note_title, notes.deleted_at AS note_deleted_at "
+    "FROM meta_questions "
+    "JOIN subtopics ON meta_questions.subtopic_id = subtopics.id "
+    "JOIN topics ON subtopics.topic_id = topics.id "
+    "LEFT JOIN notes ON meta_questions.note_id = notes.id "
+)
+
+
+def meta_rows(subject_id, note_id=None):
+    """The meta-questions in this subject (not in the Bin), sorted by topic,
+    then subtopic, then the order they were written. If note_id is given,
+    only the ones written on that note."""
+    sql = META_SELECT + "WHERE topics.subject_id = ? AND meta_questions.deleted_at IS NULL "
+    values = [subject_id]
+    if note_id is not None:
+        sql += "AND meta_questions.note_id = ? "
+        values.append(note_id)
+    sql += "ORDER BY topics.name, subtopics.name, meta_questions.created_at, meta_questions.id"
+    connection = get_connection()
+    rows = connection.execute(sql, values).fetchall()
+    connection.close()
+    return rows
+
+
+def get_meta(subject_id, meta_id):
+    """Find one meta-question in this subject (in the Bin or not), or show 404."""
+    connection = get_connection()
+    row = connection.execute(
+        META_SELECT + "WHERE meta_questions.id = ? AND topics.subject_id = ?",
+        (meta_id, subject_id),
+    ).fetchone()
+    connection.close()
+    if row is None:
+        abort(404)
+    return row
+
+
+def meta_item(subject_id, row):
+    """Turn a meta-question from the database into what the pages need:
+    its text, its dates already in UK format, and the addresses to save,
+    bin, restore and upload images to. The same shape is used by the
+    templates AND sent to meta_questions.js, so both always agree."""
+    # The note it's on, but only if that note isn't in the Bin.
+    on_note = row["note_id"] and not row["note_deleted_at"]
+    return {
+        "id": row["id"],
+        "question": row["question"],
+        "answer": row["answer"],
+        "answered": has_content(row["answer"]),
+        "created": uk_datetime(row["created_at"]),
+        # "" (empty) if that part hasn't been written yet
+        "question_edited": uk_datetime(row["question_edited_at"]) if row["question_edited_at"] else "",
+        "answer_edited": uk_datetime(row["answer_edited_at"]) if row["answer_edited_at"] else "",
+        "where": f"{row['topic_name']} › {row['subtopic_name']}",
+        "note_title": row["note_title"] if on_note else "",
+        "note_url": url_for("note_page", subject_id=subject_id, note_id=row["note_id"]) if on_note else "",
+        "save_url": url_for("save_meta", subject_id=subject_id, meta_id=row["id"]),
+        "delete_url": url_for("delete_meta", subject_id=subject_id, meta_id=row["id"]),
+        "restore_url": url_for("restore_meta", subject_id=subject_id, meta_id=row["id"]),
+        "image_url": url_for("upload_meta_image", subject_id=subject_id, meta_id=row["id"]),
+    }
+
+
+# The Meta-questions tab. The choices are in the address, like the error log:
+#   ?folder=topic-3 or ?folder=subtopic-7   which topic or subtopic
+#   ?q=assumption                           search the questions and answers
+#   ?show=answered or ?show=unanswered      only those that have / need an answer
+@app.route("/subjects/<int:subject_id>/meta")
+def meta_questions(subject_id):
+    """Show the folder list and the meta-questions that match the filters."""
+    subject = get_subject(subject_id)
+    rows = meta_rows(subject_id)
+
+    # How many meta-questions each subtopic has (for the numbers in the
+    # folder list), counted BEFORE filtering, so they don't change as you search.
+    counts = {}
+    for row in rows:
+        counts[row["subtopic_id"]] = counts.get(row["subtopic_id"], 0) + 1
+
+    # --- Which folder. partition splits "topic-3" into "topic", "-", "3". ---
+    folder = request.args.get("folder", "")
+    kind, _, number = folder.partition("-")
+    selected_topic = None
+    selected_subtopic = None
+    if kind == "topic" and number.isdigit():
+        selected_topic = get_topic(subject_id, int(number))       # 404 if not in this subject
+        rows = [r for r in rows if r["topic_id"] == selected_topic["id"]]
+    elif kind == "subtopic" and number.isdigit():
+        selected_subtopic = get_subtopic(subject_id, int(number))
+        rows = [r for r in rows if r["subtopic_id"] == selected_subtopic["id"]]
+    else:
+        folder = ""   # anything else means "All"
+
+    # --- Answered / still needs an answer ---
+    show = request.args.get("show", "")
+    if show == "answered":
+        rows = [r for r in rows if has_content(r["answer"])]
+    elif show == "unanswered":
+        rows = [r for r in rows if not has_content(r["answer"])]
+    else:
+        show = ""
+
+    # --- Search: keep the ones whose question or answer contains the words.
+    # Plain text (no HTML tags), ignoring capital letters, like the Quiz search.
+    search = request.args.get("q", "").strip()
+    if search:
+        needle = search.lower()
+        rows = [r for r in rows
+                if needle in plain_text(r["question"]).lower() or needle in plain_text(r["answer"]).lower()]
+
+    return render_template(
+        "meta_questions.html",
+        subject=subject,
+        tree=get_folder_tree(subject_id),
+        counts=counts,
+        total=sum(counts.values()),
+        items=[meta_item(subject_id, r) for r in rows],
+        filters={"folder": folder, "show": show, "q": search},
+        selected_topic=selected_topic,
+        selected_subtopic=selected_subtopic,
+        bin=bin_status(subject_id),
+    )
+
+
+# "+ Add meta-question" (on the tab and on notes). meta_questions.js sends
+# JSON: {"subtopic_id": 7} from the tab, or {"note_id": 12} from a note.
+# It replies with the new meta-question, so the page can add its box
+# without reloading.
+@app.route("/subjects/<int:subject_id>/meta/new", methods=["POST"])
+def new_meta(subject_id):
+    """Create an empty meta-question and reply with it as JSON."""
+    get_subject(subject_id)
+    data = request.get_json(silent=True) or {}
+    note_id = data.get("note_id")
+    if isinstance(note_id, int):
+        # Written on a note: it goes in the same subtopic as the note.
+        note = get_note(subject_id, note_id)
+        subtopic_id = note["subtopic_id"]
+    else:
+        note_id = None
+        subtopic_id = data.get("subtopic_id")
+        if not isinstance(subtopic_id, int):
+            return jsonify(saved=False, error="Choose a subtopic first."), 400
+        get_subtopic(subject_id, subtopic_id)   # 404 if it's not in this subject
+
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO meta_questions (subtopic_id, note_id, created_at) VALUES (?, ?, ?)",
+        (subtopic_id, note_id, now_for_saving()),
+    )
+    connection.commit()
+    meta_id = cursor.lastrowid
+    connection.close()
+    return jsonify(saved=True, item=meta_item(subject_id, get_meta(subject_id, meta_id)))
+
+
+# The autosave address for one meta-question. meta_questions.js sends
+# {"question": "<p>...</p>", "answer": "<p>...</p>"}.
+@app.route("/subjects/<int:subject_id>/meta/<int:meta_id>/save", methods=["POST"])
+def save_meta(subject_id, meta_id):
+    """Save a meta-question. Each part's "edited" time only changes if
+    THAT part changed, so the question and answer keep separate times."""
+    get_subject(subject_id)
+    meta = get_meta(subject_id, meta_id)
+    data = request.get_json(silent=True) or {}
+    question = str(data.get("question", meta["question"]))
+    answer = str(data.get("answer", meta["answer"]))
+
+    # Did each part really change? An empty editor sends "<p></p>", which
+    # isn't a change from "nothing written yet", so empty = empty.
+    def changed(new, old):
+        if not has_content(new) and not has_content(old):
+            return False
+        return new != old
+    question_changed = changed(question, meta["question"])
+    answer_changed = changed(answer, meta["answer"])
+
+    now = now_for_saving()
+    # Only the part that changed gets a new "edited" time.
+    question_edited = now if question_changed else meta["question_edited_at"]
+    answer_edited = now if answer_changed else meta["answer_edited_at"]
+    if question_changed or answer_changed:
+        connection = get_connection()
+        connection.execute(
+            "UPDATE meta_questions SET question = ?, answer = ?, "
+            "question_edited_at = ?, answer_edited_at = ? WHERE id = ?",
+            (question, answer, question_edited, answer_edited, meta_id),
+        )
+        connection.commit()
+        connection.close()
+
+    # Reply with the new dates, so the box can show them straight away.
+    item = meta_item(subject_id, get_meta(subject_id, meta_id))
+    return jsonify(
+        saved=True,
+        saved_at=uk_time(now),
+        question_edited=item["question_edited"],
+        answer_edited=item["answer_edited"],
+        answered=item["answered"],
+    )
+
+
+@app.route("/subjects/<int:subject_id>/meta/<int:meta_id>/images", methods=["POST"])
+def upload_meta_image(subject_id, meta_id):
+    """Save an image pasted or inserted into a meta-question (like notes)."""
+    get_subject(subject_id)
+    get_meta(subject_id, meta_id)
+    return save_uploaded_image()
+
+
+# --- Meta-questions and the Bin ---
+
+def binned_meta(subject_id):
+    """The meta-questions in this subject's Bin, most recently deleted first."""
+    connection = get_connection()
+    rows = connection.execute(
+        META_SELECT + "WHERE topics.subject_id = ? AND meta_questions.deleted_at IS NOT NULL "
+        "ORDER BY meta_questions.deleted_at DESC",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def delete_meta_forever(connection, meta):
+    """Delete one meta-question for good: images in it that nothing else
+    uses, then the meta-question itself."""
+    for field in ("question", "answer"):
+        remove_unused_images(connection, meta[field], meta_id=meta["id"])
+    connection.execute("DELETE FROM meta_questions WHERE id = ?", (meta["id"],))
+
+
+# "Move to Bin" is pressed inside a box, so meta_questions.js sends it in
+# the background and replies with JSON (the box then offers "Undo").
+@app.route("/subjects/<int:subject_id>/meta/<int:meta_id>/delete", methods=["POST"])
+def delete_meta(subject_id, meta_id):
+    """Move a meta-question to the Bin."""
+    get_subject(subject_id)
+    get_meta(subject_id, meta_id)
+    connection = get_connection()
+    connection.execute(
+        "UPDATE meta_questions SET deleted_at = ? WHERE id = ?", (now_for_saving(), meta_id)
+    )
+    connection.commit()
+    connection.close()
+    return jsonify(binned=True)
+
+
+# Restoring happens in two ways:
+#   - "Undo" in a box: meta_questions.js sends JSON and gets the item back,
+#     so it can put the box back where it was.
+#   - "Restore" on a Bin page: a normal form, so go to its folder afterwards.
+@app.route("/subjects/<int:subject_id>/meta/<int:meta_id>/restore", methods=["POST"])
+def restore_meta(subject_id, meta_id):
+    """Take a meta-question out of the Bin."""
+    get_subject(subject_id)
+    meta = get_meta(subject_id, meta_id)
+    connection = get_connection()
+    connection.execute("UPDATE meta_questions SET deleted_at = NULL WHERE id = ?", (meta_id,))
+    connection.commit()
+    connection.close()
+    # request.is_json is True when the page sent JSON (the Undo button).
+    if request.is_json:
+        return jsonify(restored=True, item=meta_item(subject_id, get_meta(subject_id, meta_id)))
+    return redirect(url_for("meta_questions", subject_id=subject_id,
+                            folder=f"subtopic-{meta['subtopic_id']}"))
+
+
+@app.route("/subjects/<int:subject_id>/meta/<int:meta_id>/delete-forever", methods=["POST"])
+def delete_meta_for_good(subject_id, meta_id):
+    """Delete one meta-question from the Bin for good."""
+    get_subject(subject_id)
+    meta = get_meta(subject_id, meta_id)
+    if not meta["deleted_at"]:
+        abort(400)   # only things already in the Bin
+    connection = get_connection()
+    delete_meta_forever(connection, meta)
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "meta")
+
+
+@app.route("/subjects/<int:subject_id>/meta/bin")
+def meta_bin(subject_id):
+    """Show the meta-questions in this subject's Bin."""
+    subject = get_subject(subject_id)
+    return render_template("meta_bin.html", subject=subject, items=binned_meta(subject_id),
+                           bin=bin_status(subject_id))
+
+
+@app.route("/subjects/<int:subject_id>/meta/bin/empty", methods=["POST"])
+def empty_meta_bin(subject_id):
+    """Delete every META-QUESTION in this subject's Bin for good."""
+    get_subject(subject_id)
+    connection = get_connection()
+    for meta in binned_meta(subject_id):
+        delete_meta_forever(connection, meta)
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "meta")
 
 
 # --- Start the app ---------------------------------------------------

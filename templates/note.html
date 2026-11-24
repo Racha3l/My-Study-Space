@@ -158,12 +158,26 @@
 {# --- The maths box: shared with the error log, so it's in its own file --- #}
 {% include "math_dialog.html" %}
 
-{# --- Meta-questions: coming in a later step --- #}
-<div class="card">
-    <h2>Meta-questions</h2>
-    <p class="muted small">Questions about this note (e.g. "Why does this happen?") will go here.
-        <span class="badge">Coming soon</span></p>
-</div>
+{# --- Meta-questions about this note. Each box is made by meta_box.html
+     and run by meta_questions.js. They also appear in the Meta-questions tab. --- #}
+{% from "meta_box.html" import meta_box %}
+<section class="meta-area" id="meta-questions">
+    <div class="page-header card-header">
+        <h2>Meta-questions {% include "meta_info.html" %}</h2>
+        <a class="small" href="{{ url_for('meta_questions', subject_id=subject['id'], folder='subtopic-' ~ note['subtopic_id']) }}">See all in this subtopic</a>
+    </div>
+    {# The boxes, in the order they were written #}
+    <div id="meta-list">
+        {% for item in meta_items %}
+        {{ meta_box(item, false) }}
+        {% endfor %}
+    </div>
+    <p class="empty" id="meta-empty" {{ "hidden" if meta_items }}>No meta-questions on this note yet.</p>
+    <div class="meta-add-row">
+        <button type="button" class="button" data-meta-add>+ Add meta-question</button>
+        <span id="meta-add-status" class="save-error small" aria-live="polite"></span>
+    </div>
+</section>
 
 {# --- Data for the JavaScript. "tojson" turns the values into JSON and
      makes them safe to put inside the page. note_editor.js reads this block. --- #}
@@ -185,4 +199,9 @@
 {# editor_tools.js: the maths box and image uploading (shared with the error log) #}
 <script src="{{ url_for('static', filename='js/editor_tools.js') }}"></script>
 <script src="{{ url_for('static', filename='js/note_editor.js') }}"></script>
+{# The meta-questions area's script and data (after the editor scripts,
+   which it uses). meta_note_id: new meta-questions belong to this note. #}
+{% set meta_note_id = note["id"] %}
+{% set meta_show_where = false %}
+{% include "meta_setup.html" %}
 {% endblock %}

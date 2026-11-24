@@ -1,0 +1,36 @@
+{# ------------------------------------------------------------------
+   meta_setup.html: what meta_questions.js needs, included ONCE on any page
+   that shows meta-question boxes (the Meta-questions tab and notes).
+   Include it AFTER the editor scripts (tiptap.js, editor_setup.js and
+   editor_tools.js), because meta_questions.js uses them straight away.
+   Before including it, the page sets:
+     meta_items      = the meta-questions on the page (from meta_item() in app.py)
+     meta_note_id    = the note's id on a note page, or none on the tab
+     meta_show_where = True on the tab (boxes show "Topic › Subtopic")
+   ------------------------------------------------------------------ #}
+
+{% from "meta_box.html" import meta_box %}
+
+{# A <template> is kept by the browser but never shown. meta_questions.js
+   copies this blank box each time you press "+ Add meta-question". #}
+<template id="meta-box-template">
+    {{ meta_box(none, meta_show_where) }}
+</template>
+
+{# A hidden "choose a file" box, used by every box's 🖼 Image buttons.
+   (It has its own id, so it doesn't clash with a note's own image picker.) #}
+<input type="file" id="meta-image-picker" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+
+{# --- Data for meta_questions.js. tojson makes it safe to put in the page.
+     items = the meta-questions on the page, with their saved question and
+     answer. The editor HTML is only ever passed like this and drawn by the
+     editor, never put into the page directly. --- #}
+<script type="application/json" id="meta-data">
+{{ {
+    "items": meta_items,
+    "add_url": url_for("new_meta", subject_id=subject["id"]),
+    "note_id": meta_note_id
+} | tojson }}
+</script>
+
+<script src="{{ url_for('static', filename='js/meta_questions.js') }}"></script>

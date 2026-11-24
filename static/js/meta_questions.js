@@ -1,0 +1,372 @@
+// meta_questions.js
+// ------------------------------------------------------------------
+// Runs the meta-question boxes (templates/meta_box.html), on the
+// Meta-questions tab AND in the meta-questions area on each note:
+//   1. turns each box's two empty areas into small editors (question and
+//      answer), with working toolbars, image pasting and maths,
+//   2. AUTOSAVES each box on its own, 1 second after you stop typing
+//      (the same idea as notes: see note_editor.js for more detail),
+//   3. "+ Add meta-question" makes a new box without reloading the page,
+//   4. "Move to Bin" removes a box and offers "Undo".
+// It needs tiptap.js, editor_setup.js and editor_tools.js loaded first.
+// ------------------------------------------------------------------
+
+(function () {
+  // The data block from meta_setup.html: the meta-questions on the page,
+  // the address for adding new ones, and (on a note page) the note's id.
+  const pageData = JSON.parse(document.getElementById("meta-data").textContent);
+  // The list the boxes are in, and where new boxes are added.
+  const list = document.getElementById("meta-list");
+  // The blank box that gets copied for each new meta-question.
+  const template = document.getElementById("meta-box-template");
+  // "No meta-questions yet" (hidden once there's one).
+  const emptyMessage = document.getElementById("meta-empty");
+
+  // The grey hint shown in each editor while it's empty.
+  const hints = {
+    question: "Type a meta-question… e.g. Why does this happen?",
+    answer: "Answer it now, or come back to it later…",
+  };
+
+  // What each toolbar button does, for a given editor (as in error_entry.js).
+  const commands = {
+    bold: (editor) => editor.chain().focus().toggleBold().run(),
+    italic: (editor) => editor.chain().focus().toggleItalic().run(),
+    underline: (editor) => editor.chain().focus().toggleUnderline().run(),
+    highlight: (editor) => editor.chain().focus().toggleHighlight({ color: "#fff3a3" }).run(),
+    bulletList: (editor) => editor.chain().focus().toggleBulletList().run(),
+    orderedList: (editor) => editor.chain().focus().toggleOrderedList().run(),
+    mathInline: (editor) => EditorTools.openMathBox(editor, "inline"),
+    mathBlock: (editor) => EditorTools.openMathBox(editor, "block"),
+  };
+
+  // Every box on the page that's set up, so we can save them all when
+  // you leave the page. Each one is a "state" object (see setUpBox).
+  const allBoxes = [];
+
+
+  // --- 1. Setting up a box ------------------------------------------------
+  // box  = the <article> element
+  // item = its saved data (question, answer...) from app.py
+  function setUpBox(box, item) {
+    // Everything this box needs to remember, kept together in one object.
+    const state = {
+      box: box,
+      editors: {},          // editors.question and editors.answer
+      changeCount: 0,       // how many changes have been made...
+      savedCount: 0,        // ...and how many of those are saved
+      timer: null,          // the 1-second wait before saving
+      saving: false,        // a save is on its way right now
+      saveAgain: false,     // more changes came in during that save
+    };
+
+    ["question", "answer"].forEach(function (part) {
+      state.editors[part] = new TipTap.Editor({
+        element: box.querySelector('[data-editor="' + part + '"]'),
+        // The same features as notes (editor_setup.js). Clicking a
+        // formula opens the maths box for THIS editor.
+        extensions: noteEditorExtensions(
+          false,
+          (kind, node, pos) => EditorTools.openMathBox(state.editors[part], kind, node, pos),
+          hints[part]
+        ),
+        content: item[part],
+        editorProps: {
+          // Pasting or dropping images uploads them (like notes).
+          handlePaste: function (view, event) {
+            const images = EditorTools.imagesIn(event.clipboardData);
+            if (images.length === 0) return false;
+            images.forEach((file) => uploadImage(state, part, file, null));
+            return true;
+          },
+          handleDrop: function (view, event, slice, moved) {
+            const images = EditorTools.imagesIn(event.dataTransfer);
+            if (moved || images.length === 0) return false;
+            event.preventDefault();
+            const place = view.posAtCoords({ left: event.clientX, top: event.clientY });
+            images.forEach((file) => uploadImage(state, part, file, place ? place.pos : null));
+            return true;
+          },
+        },
+        onUpdate: () => scheduleSave(state),
+        // After any change (even moving the cursor), update this editor's
+        // toolbar so buttons like Bold look pressed when they're on.
+        onTransaction: () => updateToolbar(state, part),
+      });
+    });
+
+    // The two toolbars in this box. data-for says which editor each controls.
+    box.querySelectorAll(".mini-toolbar").forEach(function (toolbar) {
+      const part = toolbar.dataset.for;
+      toolbar.addEventListener("click", function (event) {
+        const button = event.target.closest("button[data-command]");
+        if (!button) return;
+        if (button.dataset.command === "image") {
+          chooseImage(state, part);
+        } else {
+          commands[button.dataset.command](state.editors[part]);
+        }
+      });
+      // Don't take the cursor out of the editor when a button is pressed.
+      toolbar.addEventListener("mousedown", function (event) {
+        if (event.target.closest("button")) event.preventDefault();
+      });
+    });
+
+    box.querySelector("[data-meta-bin]").addEventListener("click", () => moveToBin(state));
+    allBoxes.push(state);
+    return state;
+  }
+
+  // Make one editor's toolbar buttons look pressed when they're switched on.
+  function updateToolbar(state, part) {
+    const editor = state.editors[part];
+    if (!editor) return;   // still starting up
+    const toolbar = state.box.querySelector('.mini-toolbar[data-for="' + part + '"]');
+    ["bold", "italic", "underline", "highlight", "bulletList", "orderedList"].forEach(function (name) {
+      const button = toolbar.querySelector('[data-command="' + name + '"]');
+      button.setAttribute("aria-pressed", editor.isActive(name) ? "true" : "false");
+    });
+  }
+
+  // Show a message in a box's status area. isError turns it red.
+  function setStatus(state, message, isError) {
+    const status = state.box.querySelector(".meta-status");
+    status.textContent = message;
+    status.classList.toggle("save-error", Boolean(isError));
+  }
+
+
+  // --- Images ---------------------------------------------------------------
+  // One hidden file picker is shared by every 🖼 Image button on the page.
+  // imageTarget remembers which box and editor the chosen image goes in.
+  const imagePicker = document.getElementById("meta-image-picker");
+  let imageTarget = null;
+
+  function chooseImage(state, part) {
+    imageTarget = { state: state, part: part };
+    imagePicker.click();
+  }
+
+  imagePicker.addEventListener("change", function () {
+    if (imagePicker.files.length > 0 && imageTarget) {
+      uploadImage(imageTarget.state, imageTarget.part, imagePicker.files[0], null);
+    }
+    imagePicker.value = "";   // so choosing the same file again still works
+  });
+
+  // Upload an image into one editor (the work is in editor_tools.js).
+  function uploadImage(state, part, file, position) {
+    return EditorTools.uploadImage({
+      editor: state.editors[part],
+      url: state.box.dataset.imageUrl,
+      file: file,
+      position: position,
+      setStatus: (message, isError) => setStatus(state, message, isError),
+    });
+  }
+
+
+  // --- 2. Autosave (each box saves on its own) -------------------------------
+  function currentContent(state) {
+    return {
+      question: state.editors.question.getHTML(),
+      answer: state.editors.answer.getHTML(),
+    };
+  }
+
+  function scheduleSave(state) {
+    state.changeCount += 1;
+    setStatus(state, "Unsaved changes…");
+    clearTimeout(state.timer);
+    state.timer = setTimeout(() => saveNow(state), 1000);
+  }
+
+  // "async" lets us "await" the reply without freezing the page.
+  async function saveNow(state) {
+    clearTimeout(state.timer);
+    if (state.saving) {
+      state.saveAgain = true;     // save again once this one finishes
+      return;
+    }
+    state.saving = true;
+    const sendingCount = state.changeCount;
+    setStatus(state, "Saving…");
+    try {
+      const response = await fetch(state.box.dataset.saveUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(currentContent(state)),
+      });
+      const reply = await response.json();
+      if (!response.ok || !reply.saved) throw new Error(reply.error || "Save failed");
+      state.savedCount = sendingCount;
+      showDates(state.box, reply);
+      // Answered now? Then the orange "Still needs an answer" goes away.
+      state.box.classList.toggle("unanswered", !reply.answered);
+      if (state.savedCount === state.changeCount) setStatus(state, "Saved " + reply.saved_at);
+    } catch (error) {
+      setStatus(state, "Couldn't save. Trying again…", true);
+      state.timer = setTimeout(() => saveNow(state), 3000);
+    } finally {
+      state.saving = false;
+      if (state.saveAgain) {
+        state.saveAgain = false;
+        saveNow(state);
+      }
+    }
+  }
+
+  // Show a box's "Question edited" and "Answer edited" times. A part
+  // that hasn't been written yet has no time, so its line stays hidden.
+  function showDates(box, item) {
+    ["question", "answer"].forEach(function (part) {
+      const when = item[part + "_edited"];
+      box.querySelector('[data-date="' + part + '"]').textContent = when;
+      box.querySelector('[data-date-row="' + part + '"]').hidden = !when;
+    });
+  }
+
+  // Leaving the page with changes still waiting: send them straight away.
+  // sendBeacon still delivers them even though the page is closing.
+  window.addEventListener("pagehide", function () {
+    allBoxes.forEach(function (state) {
+      if (state.changeCount !== state.savedCount) {
+        const body = new Blob([JSON.stringify(currentContent(state))], { type: "application/json" });
+        navigator.sendBeacon(state.box.dataset.saveUrl, body);
+      }
+    });
+  });
+
+  // Ctrl+S saves every box with unsaved changes, straight away.
+  document.addEventListener("keydown", function (event) {
+    if ((event.ctrlKey || event.metaKey) && event.key === "s") {
+      event.preventDefault();
+      allBoxes.forEach(function (state) {
+        if (state.changeCount !== state.savedCount) saveNow(state);
+      });
+    }
+  });
+
+
+  // --- 3. Adding a meta-question ---------------------------------------------
+  // Make a new box from the blank copy, and fill in its details.
+  function makeBox(item) {
+    const box = template.content.querySelector(".meta-box").cloneNode(true);
+    box.dataset.id = item.id;
+    box.dataset.saveUrl = item.save_url;
+    box.dataset.deleteUrl = item.delete_url;
+    box.dataset.restoreUrl = item.restore_url;
+    box.dataset.imageUrl = item.image_url;
+    box.classList.toggle("unanswered", !item.answered);
+    // Where it is (only on the tab; on a note page these aren't in the box).
+    const where = box.querySelector("[data-where]");
+    if (where) where.textContent = item.where;
+    const noteRow = box.querySelector("[data-note]");
+    if (noteRow) {
+      noteRow.hidden = !item.note_title;
+      const link = noteRow.querySelector("[data-note-link]");
+      link.textContent = item.note_title;
+      link.href = item.note_url;
+    }
+    box.querySelector('[data-date="created"]').textContent = item.created;
+    showDates(box, item);
+    return box;
+  }
+
+  // Each "+ Add meta-question" button. On a note, the new one belongs to
+  // the note. On the tab, it goes in the subtopic you're viewing
+  // (data-subtopic-id on the button) or the one chosen in the dropdown.
+  document.querySelectorAll("[data-meta-add]").forEach(function (button) {
+    button.addEventListener("click", async function () {
+      const message = document.getElementById("meta-add-status");
+      const chooser = document.getElementById("meta-new-subtopic");
+      let request;
+      if (pageData.note_id) {
+        request = { note_id: pageData.note_id };
+      } else {
+        const subtopicId = button.dataset.subtopicId || (chooser && chooser.value);
+        if (!subtopicId) {
+          message.textContent = "Choose a subtopic first.";
+          return;
+        }
+        request = { subtopic_id: Number(subtopicId) };
+      }
+      button.disabled = true;   // stop double-clicks making two
+      try {
+        const response = await fetch(pageData.add_url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request),
+        });
+        const reply = await response.json();
+        if (!response.ok || !reply.saved) throw new Error(reply.error || "Couldn't add it");
+        if (message) message.textContent = "";
+        const box = makeBox(reply.item);
+        list.append(box);
+        if (emptyMessage) emptyMessage.hidden = true;
+        const state = setUpBox(box, reply.item);
+        // Scroll to the new box and put the cursor in its question.
+        box.scrollIntoView({ behavior: "smooth", block: "center" });
+        state.editors.question.commands.focus();
+      } catch (error) {
+        if (message) message.textContent = "Couldn't add a meta-question: " + error.message;
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+
+
+  // --- 4. Move to Bin, and Undo -------------------------------------------------
+  async function moveToBin(state) {
+    // Save anything that's still waiting first, so nothing is lost.
+    if (state.changeCount !== state.savedCount) await saveNow(state);
+    try {
+      const response = await fetch(state.box.dataset.deleteUrl, { method: "POST" });
+      if (!response.ok) throw new Error("Bin failed");
+    } catch (error) {
+      setStatus(state, "Couldn't move it to the Bin. Please try again.", true);
+      return;
+    }
+    // Remove its editors and stop tracking it.
+    state.editors.question.destroy();
+    state.editors.answer.destroy();
+    allBoxes.splice(allBoxes.indexOf(state), 1);
+
+    // Put a small "Moved to the Bin · Undo" message where the box was.
+    const notice = document.createElement("div");
+    notice.className = "notice meta-binned";
+    notice.innerHTML = '<span>Meta-question moved to the Bin.</span>' +
+      '<button type="button" class="button button-secondary button-small">Undo</button>';
+    const restoreUrl = state.box.dataset.restoreUrl;
+    state.box.replaceWith(notice);
+
+    notice.querySelector("button").addEventListener("click", async function () {
+      try {
+        // Sending JSON tells app.py to reply with the meta-question.
+        const response = await fetch(restoreUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        const reply = await response.json();
+        if (!response.ok || !reply.restored) throw new Error("Restore failed");
+        // Put a fresh box back exactly where the message is.
+        const box = makeBox(reply.item);
+        notice.replaceWith(box);
+        setUpBox(box, reply.item);
+      } catch (error) {
+        notice.querySelector("span").textContent = "Couldn't restore it. You can still restore it from the Bin.";
+      }
+    });
+  }
+
+
+  // --- Start: set up every box that's already on the page ---------------------
+  // Each item's id matches a box's data-id.
+  pageData.items.forEach(function (item) {
+    const box = list.querySelector('.meta-box[data-id="' + item.id + '"]');
+    if (box) setUpBox(box, item);
+  });
+})();

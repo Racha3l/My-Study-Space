@@ -1747,3 +1747,132 @@ textarea {
 .chart-grid + .table-card, .stat-grid + .table-card {
     margin-top: 16px;
 }
+
+
+/* ====================================================================
+   META-QUESTIONS (Meta-questions 1)
+   ==================================================================== */
+
+/* One meta-question box. The blue line down the left side shows the
+   boxes are a set, like cards in a list. */
+.meta-box {
+    border-left: 4px solid var(--accent);
+    margin-bottom: 16px;
+}
+
+/* A box that still needs an answer: the line turns amber, so it stands
+   out without looking like an error */
+.meta-box.unanswered {
+    border-left-color: var(--amber);
+}
+
+/* The top row of a box: where it is on the left; the message, the save
+   status and the Bin button on the right. Wraps on small screens. */
+.meta-box-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin-bottom: 8px;
+}
+
+/* "Cells › Mitosis · on note ..." takes up the spare space, pushing the
+   rest to the right */
+.meta-where {
+    flex: 1;
+    min-width: 0;
+}
+
+/* "Still needs an answer": an amber label, only shown on unanswered boxes */
+.meta-flag {
+    display: none;
+    padding: 2px 10px;
+    border-radius: 999px;
+    background: #fff6e5;
+    color: #9a5b00;
+    font-size: 0.8rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.meta-box.unanswered .meta-flag {
+    display: inline-block;
+}
+
+/* The same amber, for "2 still need an answer" above the list */
+.meta-flag-text {
+    color: #9a5b00;
+    font-weight: 600;
+}
+
+/* "Q Question" / "A Answer" above each editor */
+.meta-label {
+    margin: 12px 0 6px;
+    font-weight: 600;
+}
+
+/* The round Q and A letters: blue for the question, green for the answer */
+.meta-letter {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin-right: 4px;
+    border-radius: 50%;
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 0.8rem;
+}
+
+.meta-letter-answer {
+    background: var(--green);
+}
+
+/* The editors in a box are a bit shorter than the error log's */
+.meta-editor .ProseMirror {
+    min-height: 60px;
+}
+
+/* The dates under a box */
+.meta-dates {
+    margin: 10px 0 0;
+}
+
+/* Save problems (in a box, or when adding one) show in red */
+.meta-status.save-error, #meta-add-status {
+    color: var(--red);
+    font-weight: 600;
+}
+
+/* The "+ Add meta-question" row */
+.meta-add-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    margin: 8px 0 24px;
+}
+
+/* "Add one in" next to the subtopic dropdown: no space above it */
+.inline-label {
+    margin: 0;
+}
+
+/* The meta-questions area at the bottom of a note */
+.meta-area {
+    margin-top: 32px;
+}
+
+/* "Meta-question moved to the Bin. Undo" where a box used to be */
+.meta-binned {
+    margin-bottom: 16px;
+}
+
+/* The ⓘ next to "Meta-questions": hovering over it explains what they are */
+.info-icon {
+    color: var(--accent);
+    font-size: 0.9em;
+    font-weight: 400;
+    cursor: help;          /* the mouse pointer becomes a question mark */
+}

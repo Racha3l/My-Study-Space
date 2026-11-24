@@ -1,0 +1,65 @@
+{# ------------------------------------------------------------------
+   meta_bin.html: the meta-questions in this subject's Bin.
+   Each can be restored or deleted for good.
+   app.py sends this template:
+     subject = the subject you're in
+     items   = the meta-questions in the Bin, most recently deleted first
+               (each with topic_name and subtopic_name)
+     bin     = what's in the Bin: notes, errors, quiz, meta, count (total)...
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('meta_questions', subject_id=subject['id']) }}">Meta-questions</a> &rsaquo; Bin</p>
+
+<div class="page-header">
+    <div>
+        <h1>🗑 Meta-questions Bin</h1>
+        <p class="muted small">
+            {{ bin.meta }} meta-question{{ "" if bin.meta == 1 else "s" }}
+            · They stay here until you restore them or empty the Bin.
+            <a href="{{ url_for('bin_all', subject_id=subject['id']) }}">See everything in the Bin</a>
+        </p>
+    </div>
+    {% if items %}
+    {# data-confirm: confirm.js asks "are you sure?" before sending #}
+    <form method="post" action="{{ url_for('empty_meta_bin', subject_id=subject['id']) }}"
+          data-confirm="Delete all {{ bin.meta }} meta-questions in the Bin for good? This can't be undone.">
+        <input type="hidden" name="back" value="meta">
+        <button type="submit" class="button button-danger">Empty Meta-questions Bin</button>
+    </form>
+    {% endif %}
+</div>
+
+{% if items %}
+<ul class="card item-list note-list">
+    {% for m in items %}
+    <li>
+        <span>
+            <span aria-hidden="true">❓</span>
+            {# The question as plain text, cut short with "…" #}
+            <strong>{{ (m["question"] | plain_text | truncate(100, end="…")) or "(No question written)" }}</strong>
+            <span class="muted small note-path">
+                Was in {{ m["topic_name"] }} &rsaquo; {{ m["subtopic_name"] }}
+                · Deleted {{ m["deleted_at"] | uk_datetime }}
+            </span>
+        </span>
+        <span class="header-actions">
+            <form method="post" action="{{ url_for('restore_meta', subject_id=subject['id'], meta_id=m['id']) }}">
+                <button type="submit" class="button button-secondary button-small">Restore</button>
+            </form>
+            {# back=meta: come back to this page afterwards #}
+            <form method="post" action="{{ url_for('delete_meta_for_good', subject_id=subject['id'], meta_id=m['id']) }}"
+                  data-confirm="Delete this meta-question for good? This can't be undone.">
+                <input type="hidden" name="back" value="meta">
+                <button type="submit" class="button button-danger button-small">Delete forever</button>
+            </form>
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">The Meta-questions Bin is empty.</p>
+{% endif %}
+{% endblock %}

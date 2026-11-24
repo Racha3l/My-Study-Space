@@ -16,24 +16,9 @@
 
 {% extends "base.html" %}
 
-{# A small toolbar for one of the editors. A "macro" is like a function
-   inside a template: write it once, then use it three times below with
-   {{ mini_toolbar("question") }}. "field" says which editor it controls. #}
-{% macro mini_toolbar(field) %}
-<div class="toolbar mini-toolbar" data-for="{{ field }}" role="toolbar" aria-label="Formatting">
-    <button type="button" data-command="bold" title="Bold (Ctrl+B)"><strong>B</strong></button>
-    <button type="button" data-command="italic" title="Italic (Ctrl+I)"><em>I</em></button>
-    <button type="button" data-command="underline" title="Underline (Ctrl+U)"><u>U</u></button>
-    <button type="button" data-command="highlight" title="Highlight">🖍</button>
-    <span class="toolbar-divider"></span>
-    <button type="button" data-command="bulletList" title="Bullet list">• List</button>
-    <button type="button" data-command="orderedList" title="Numbered list">1. List</button>
-    <span class="toolbar-divider"></span>
-    <button type="button" data-command="mathInline" title="Maths in a line">∑ Maths</button>
-    <button type="button" data-command="mathBlock" title="Maths on its own line">∑ Own line</button>
-    <button type="button" data-command="image" title="Add an image (or paste / drag one in)">🖼 Image</button>
-</div>
-{% endmacro %}
+{# The small toolbar above each editor, shared with meta-questions
+   (see mini_toolbar.html). Used below as mini_toolbar("question") etc. #}
+{% from "mini_toolbar.html" import mini_toolbar %}
 
 {% block content %}
 {# Breadcrumb: Error log > topic > subtopic. The ids let error_entry.js

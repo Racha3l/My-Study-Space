@@ -337,6 +337,39 @@ def create_table():
     #   gap_seconds   how long until it's due again, in seconds (quiz cards
     #                 can come back in minutes, so days aren't precise enough)
 
+    # --- meta_questions: questions about a question (Meta-questions 1) ---
+    # e.g. "Why are you asking that?" or "What assumption does this rely on?"
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS meta_questions (
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            subtopic_id        INTEGER NOT NULL REFERENCES subtopics(id),
+            note_id            INTEGER REFERENCES notes(id) ON DELETE SET NULL,
+            session_id         INTEGER,
+            question           TEXT NOT NULL DEFAULT '',
+            answer             TEXT NOT NULL DEFAULT '',
+            created_at         TEXT NOT NULL,
+            question_edited_at TEXT,
+            answer_edited_at   TEXT,
+            deleted_at         TEXT
+        )
+        """
+    )
+    # What the parts mean:
+    #   subtopic_id   every meta-question is in a subtopic, so it's never unsorted
+    #   note_id       the note it was written on, or empty if it was written in
+    #                 the Meta-questions tab. ON DELETE SET NULL: if that note is
+    #                 deleted for good, the meta-question stays (just unlinked).
+    #   session_id    empty for now. Sessions come in a later phase; this is
+    #                 the space for linking a meta-question to the session it
+    #                 was written in.
+    #   question, answer   editor HTML from the small editors, like notes
+    #   question_edited_at / answer_edited_at
+    #                 when each part was last changed (UTC), kept SEPARATELY,
+    #                 so you can see whether the question or the answer changed.
+    #                 Empty until that part is first written.
+    #   deleted_at    for the Bin. Empty = not in the Bin.
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

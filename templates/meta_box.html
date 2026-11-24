@@ -1,0 +1,71 @@
+{# ------------------------------------------------------------------
+   meta_box.html: ONE meta-question box: a Q editor, an A editor, its
+   dates and a "Move to Bin" button. Written once here and used by:
+     - the Meta-questions tab (meta_questions.html)
+     - the meta-questions area at the bottom of each note (note.html)
+     - the blank copy that meta_questions.js fills in when you press
+       "+ Add meta-question" (in meta_setup.html)
+   It's a macro: meta_box(item, show_where)
+     item       = one meta-question as made by meta_item() in app.py
+                  (or nothing, for the blank copy)
+     show_where = True to show "Topic › Subtopic" and its note (on the tab;
+                  on a note page you already know where you are)
+   The editors are empty boxes here; meta_questions.js turns them into
+   editors and fills them in. The data-... settings tell the script which
+   meta-question this is and where to save it.
+   ------------------------------------------------------------------ #}
+
+{% from "mini_toolbar.html" import mini_toolbar %}
+
+{% macro meta_box(item, show_where) %}
+{# "or {}" means: if there's no item (the blank copy), use an empty
+   dictionary, so item.get(...) below just gives nothing instead of failing #}
+{% set item = item or {} %}
+<article class="card meta-box {{ 'unanswered' if not item.get('answered') }}"
+         data-id="{{ item.get('id', '') }}"
+         data-save-url="{{ item.get('save_url', '') }}"
+         data-delete-url="{{ item.get('delete_url', '') }}"
+         data-restore-url="{{ item.get('restore_url', '') }}"
+         data-image-url="{{ item.get('image_url', '') }}">
+
+    {# --- The top row: where it is, the save message and the Bin button --- #}
+    <div class="meta-box-head">
+        <span class="meta-where muted small">
+            {% if show_where %}
+            {# data-where: the script fills these in for a new box #}
+            <span data-where>{{ item.get("where", "") }}</span>
+            {# The note it was written on, if any (hidden when there isn't one) #}
+            <span data-note {{ "hidden" if not item.get("note_title") }}>
+                · on note <a data-note-link href="{{ item.get('note_url', '') }}">{{ item.get("note_title", "") }}</a>
+            </span>
+            {% endif %}
+        </span>
+        {# "Still needs an answer": shown (by the CSS) only while the box has
+           the "unanswered" class #}
+        <span class="meta-flag">Still needs an answer</span>
+        {# Saving… / Saved 14:05. aria-live reads changes out to screen readers. #}
+        <span class="meta-status muted small" aria-live="polite"></span>
+        <button type="button" class="button button-secondary button-small" data-meta-bin>🗑 Move to Bin</button>
+    </div>
+
+    {# --- The question --- #}
+    <p class="meta-label"><span class="meta-letter">Q</span> Question</p>
+    {{ mini_toolbar("question") }}
+    <div class="mini-editor meta-editor" data-editor="question"></div>
+
+    {# --- The answer (can be left empty and filled in later) --- #}
+    <p class="meta-label"><span class="meta-letter meta-letter-answer">A</span> Answer</p>
+    {{ mini_toolbar("answer") }}
+    <div class="mini-editor meta-editor" data-editor="answer"></div>
+
+    {# --- The dates. Each part keeps its own "edited" time. The script
+         updates these after each save; a part not written yet is hidden. --- #}
+    <p class="meta-dates muted small">
+        Created <span data-date="created">{{ item.get("created", "") }}</span>
+        <span data-date-row="question" {{ "hidden" if not item.get("question_edited") }}>
+            · Question edited <span data-date="question">{{ item.get("question_edited", "") }}</span></span>
+        <span data-date-row="answer" {{ "hidden" if not item.get("answer_edited") }}>
+            · Answer edited <span data-date="answer">{{ item.get("answer_edited", "") }}</span></span>
+    </p>
+</article>
+{% endmacro %}
