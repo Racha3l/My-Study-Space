@@ -138,3 +138,11 @@ QUIZ_KNOWN_DAYS = 21
 # How many FIRST attempts a subtopic needs before its mastery percentage is
 # shown. Fewer than this shows "–", so one question never shows as 0% or 100%.
 MASTERY_MIN_QUESTIONS = 3
+
+# Cautious mastery: every subtopic starts as if you'd scored
+# MASTERY_PRIOR_PERCENT on MASTERY_PRIOR_MARKS imaginary marks, and your real
+# marks gradually outweigh them. So a few lucky questions can't make it look
+# high: 4/4 real marks shows about 64%, not 100%. Only after MANY good
+# questions does it climb near your real percentage.
+MASTERY_PRIOR_PERCENT = 50
+MASTERY_PRIOR_MARKS = 10

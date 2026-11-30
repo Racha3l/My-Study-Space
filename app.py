@@ -46,7 +46,7 @@ from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
 import scheduling
 from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_DAYS,
                       FIRST_REVIEW_GAP, MAX_NOTE_FILE_MB, MAX_REQUEST_MB, MAX_UPLOAD_MB,
-                      MASTERY_MIN_QUESTIONS, NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION,
+                      MASTERY_MIN_QUESTIONS, MASTERY_PRIOR_MARKS, MASTERY_PRIOR_PERCENT, NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION,
                       RESOURCE_CATEGORIES, REVIEW_GAPS, UPLOAD_FOLDER)
 
 
@@ -5660,13 +5660,22 @@ def first_attempts(subject_id, kind=""):
 
 
 def mastery_of(attempts):
-    """{"count", "scored", "available", "percent"} for some first attempts.
-    percent is None if there are fewer than MASTERY_MIN_QUESTIONS."""
+    """Mastery for some first attempts:
+      count / scored / available  the real numbers
+      percent  CAUTIOUS mastery: (scored + the imaginary marks you "got")
+               ÷ (available + the imaginary marks), e.g. 4/4 real marks
+               -> (4 + 5) ÷ (4 + 10) = 64%. None if there are fewer than
+               MASTERY_MIN_QUESTIONS first attempts.
+      plain    the plain percentage (scored ÷ available), or None
+      enough   True if there are at least MASTERY_MIN_QUESTIONS"""
     scored = sum(a["marks_scored"] for a in attempts)
     available = sum(a["marks_available"] for a in attempts)
-    enough = len(attempts) >= MASTERY_MIN_QUESTIONS and available
-    return {"count": len(attempts), "scored": scored, "available": available,
-            "percent": round(100 * scored / available) if enough else None}
+    enough = bool(len(attempts) >= MASTERY_MIN_QUESTIONS and available)
+    prior_scored = MASTERY_PRIOR_MARKS * MASTERY_PRIOR_PERCENT / 100   # e.g. 5 of the 10 imaginary marks
+    cautious = 100 * (scored + prior_scored) / (available + MASTERY_PRIOR_MARKS)
+    return {"count": len(attempts), "scored": scored, "available": available, "enough": enough,
+            "percent": round(cautious) if enough else None,
+            "plain": round(100 * scored / available) if available else None}
 
 
 def change_between(now, before):
@@ -5722,16 +5731,27 @@ def mastery_data(subject_id, range_key, kind=""):
         topic_now = mastery_of([a for a in in_range if a["top_id"] == item["topic"]["id"]])
         topics.append({
             "id": item["topic"]["id"], "name": item["topic"]["name"], **topic_now,
+            # Coverage for the topic: its subtopics practised enough in this time
+            "covered": sum(1 for s in sub_rows if s["enough"]),
+            "sub_total": len(sub_rows),
             "change": change_between(topic_now, mastery_of([a for a in before if a["top_id"] == item["topic"]["id"]])),
             "last": max([s["last"] for s in sub_rows if s["last"]], default=None),
             "subtopics": sub_rows,
         })
 
-    # --- Needs attention: the weakest subtopics (with enough first attempts),
-    # and the subtopics you've never practised ---
+    # --- Needs attention, in this order: subtopics never practised, then
+    # those without enough first attempts in this time, then the weakest ---
     all_subs = [dict(s, topic_name=t["name"]) for t in topics for s in t["subtopics"]]
-    weakest = sorted((s for s in all_subs if s["percent"] is not None), key=lambda s: s["percent"])[:5]
     never = [s for s in all_subs if s["never"]]
+    not_enough = [s for s in all_subs if not s["never"] and not s["enough"]]
+    weakest = sorted((s for s in all_subs if s["percent"] is not None), key=lambda s: s["percent"])[:5]
+
+    # --- Coverage: subtopics practised enough (MASTERY_MIN_QUESTIONS first
+    # attempts) in this time, out of all of them ---
+    covered = sum(1 for s in all_subs if s["enough"])
+    # --- Readiness: the average cautious mastery across ALL subtopics, with
+    # any not practised enough counted as 0. Each subtopic counts equally.
+    readiness = round(sum(s["percent"] or 0 for s in all_subs) / len(all_subs)) if all_subs else None
 
     # --- Each week: mastery %, and how many first attempts ---
     week_of = lambda day: day - timedelta(days=day.weekday())   # that week's Monday
@@ -5753,6 +5773,13 @@ def mastery_data(subject_id, range_key, kind=""):
         "topics": topics,
         "weakest": weakest,
         "never": never,
+        "not_enough": not_enough,
+        "covered": covered,
+        "sub_total": len(all_subs),
+        "coverage": round(100 * covered / len(all_subs)) if all_subs else None,
+        "readiness": readiness,
+        "prior_marks": MASTERY_PRIOR_MARKS,
+        "prior_percent": MASTERY_PRIOR_PERCENT,
         "chart": {"weeks": [w["label"] for w in weeks],
                   "mastery": [w["percent"] for w in weeks],
                   "counts": [w["count"] for w in weeks]},

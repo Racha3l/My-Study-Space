@@ -31,7 +31,8 @@
 {# --- Its mastery: marks on first attempts in the Training ground --- #}
 <p class="mastery-line small">
     🎯 <a href="{{ url_for('tracker', subject_id=subject['id']) }}">Mastery</a>:
-    {% if mastery.percent is not none %}<strong>{{ mastery.percent }}%</strong> from {{ mastery.count }} first attempt{{ "" if mastery.count == 1 else "s" }} ({{ mastery.scored }} / {{ mastery.available }} marks)
+    {# Cautious mastery (see the Progress tracker), with the real marks #}
+    {% if mastery.percent is not none %}<strong>{{ mastery.percent }}%</strong> ({{ mastery.scored }} / {{ mastery.available }} marks from {{ mastery.count }} first attempt{{ "" if mastery.count == 1 else "s" }})
     {% elif mastery.count %}not enough first attempts yet ({{ mastery.count }} so far)
     {% else %}<span class="muted">not practised in the Training ground yet</span>{% endif %}
 </p>

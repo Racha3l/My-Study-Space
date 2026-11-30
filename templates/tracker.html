@@ -7,8 +7,11 @@
      subject   = the subject you're in
      range_key = "30", "90" or "all";  kind = "", "exam" or "practice"
      kinds     = the type filter's choices
-     data      = overall, change, never_count, topics (each with its
-                 subtopics), weakest, never, chart, has_attempts, minimum
+     data      = overall, change, readiness, coverage / covered / sub_total,
+                 topics (each with its subtopics), never, not_enough,
+                 weakest, chart, has_attempts, minimum, prior_marks, prior_percent
+   Mastery here is CAUTIOUS (see mastery_of in app.py): a few questions
+   can't make it look high. The real marks are always shown beside it.
      memory    = errors / flashcards / blurting tiles from their own pages
    ------------------------------------------------------------------ #}
 
@@ -47,26 +50,45 @@
 {# --- Headline numbers --- #}
 <div class="stat-grid overview-stats">
     <div class="card stat-tile">
-        <p class="stat-label">Mastery</p>
-        <p class="stat-value">{{ pct(o) }}</p>
-        <p class="stat-note">{% if o.available %}{{ o.scored }} / {{ o.available }} marks{% else %}no first attempts in this time{% endif %}</p>
+        {# The headline: good AND covered (unpractised subtopics count as 0) #}
+        <p class="stat-label">Readiness</p>
+        <p class="stat-value">{{ data.readiness ~ "%" if data.readiness is not none else "–" }}</p>
+        <p class="stat-note">across all {{ data.sub_total }} subtopic{{ "" if data.sub_total == 1 else "s" }}</p>
     </div>
     <div class="card stat-tile">
-        <p class="stat-label">Questions</p>
-        <p class="stat-value">{{ o.count }}</p>
-        <p class="stat-note">first attempts</p>
+        <p class="stat-label">Mastery</p>
+        <p class="stat-value">{{ pct(o) }}</p>
+        <p class="stat-note">{% if o.available %}{{ o.scored }} / {{ o.available }} marks · {{ o.count }} question{{ "" if o.count == 1 else "s" }}{% else %}no first attempts in this time{% endif %}</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Coverage</p>
+        <p class="stat-value">{{ data.covered }} <span class="stat-pct">of {{ data.sub_total }}</span></p>
+        <p class="stat-note">subtopics practised enough{{ " (" ~ data.coverage ~ "%)" if data.coverage is not none }}</p>
     </div>
     <div class="card stat-tile">
         <p class="stat-label">Change</p>
         <p class="stat-value">{{ change(data.change) if data.change is not none else "–" }}</p>
-        <p class="stat-note">{{ "vs the same time before" if range_key != "all" else "not for All time" }}</p>
-    </div>
-    <div class="card stat-tile">
-        <p class="stat-label">Not practised yet</p>
-        <p class="stat-value">{{ data.never_count }}</p>
-        <p class="stat-note">subtopic{{ "" if data.never_count == 1 else "s" }}</p>
+        <p class="stat-note">{{ "mastery vs the same time before" if range_key != "all" else "not for All time" }}</p>
     </div>
 </div>
+
+{# --- How the numbers are worked out (opens and closes, no JavaScript) --- #}
+<details class="card how-worked-out">
+    <summary>How these are worked out</summary>
+    <ul class="small">
+        <li><strong>Only your first attempts count</strong>: your first go at each Training ground question.
+            Second goes and retests are memory, not mastery.</li>
+        <li><strong>Mastery is cautious.</strong> Each subtopic starts as if you'd scored {{ data.prior_percent }}% on
+            {{ data.prior_marks }} imaginary marks, and your real marks gradually outweigh them. So a few lucky
+            questions can't make it look high: 4 / 4 real marks shows 64%, not 100%. It only climbs near your
+            real percentage after many questions. Your real marks are always shown beside it.</li>
+        <li><strong>A dash</strong> means fewer than {{ data.minimum }} first attempts in this time: not enough to say.</li>
+        <li><strong>Coverage</strong>: how many subtopics you've practised enough ({{ data.minimum }}+ first attempts)
+            in this time, out of all of them.</li>
+        <li><strong>Readiness</strong>: the average mastery across <em>all</em> subtopics, counting any not practised
+            enough as 0. It's only high when you're both good and have covered the course.</li>
+    </ul>
+</details>
 
 {% if not data.has_attempts %}
 <p class="empty">No first attempts yet. Work through a question set in the
@@ -77,16 +99,7 @@
 <div class="chart-grid">
     <section class="card chart-card">
         <h2>Needs attention</h2>
-        {% if data.weakest %}
-        <ul class="attention-list">
-            {% for s in data.weakest %}
-            <li><a href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=s.id) }}">{{ s.topic_name }} &rsaquo; {{ s.name }}</a>
-                <span class="small">{{ pct(s) }} <span class="muted">from {{ s.count }}</span></span></li>
-            {% endfor %}
-        </ul>
-        {% else %}
-        <p class="muted small">Shows once a subtopic has {{ data.minimum }} first attempts in this time.</p>
-        {% endif %}
+        {# In order: never practised, not enough first attempts yet, weakest #}
         {% if data.never %}
         <h3 class="attention-heading">Never practised</h3>
         <ul class="attention-list">
@@ -95,16 +108,37 @@
             {% endfor %}
         </ul>
         {% endif %}
+        {% if data.not_enough %}
+        <h3 class="attention-heading">Not enough first attempts yet</h3>
+        <ul class="attention-list">
+            {% for s in data.not_enough %}
+            <li><a href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=s.id) }}">{{ s.topic_name }} &rsaquo; {{ s.name }}</a>
+                <span class="small muted">{{ s.count }} of {{ data.minimum }}</span></li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+        {% if data.weakest %}
+        <h3 class="attention-heading">Weakest</h3>
+        <ul class="attention-list">
+            {% for s in data.weakest %}
+            <li><a href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=s.id) }}">{{ s.topic_name }} &rsaquo; {{ s.name }}</a>
+                <span class="small">{{ pct(s) }} <span class="muted">· {{ s.scored }} / {{ s.available }} marks</span></span></li>
+            {% endfor %}
+        </ul>
+        {% endif %}
     </section>
 
     {# --- The weekly chart (drawn by tracker.js) --- #}
     <section class="card chart-card">
-        <h2>Mastery by week</h2>
-        <div class="chart-box"><canvas id="chart-mastery" role="img" aria-label="Mastery each week, with how many first attempts"></canvas></div>
+        <h2>Marks % by week</h2>
+        {# The PLAIN marks % each week (a single week has too few questions for
+           the cautious figure to mean much) #}
+        <p class="muted small">Your plain marks on first attempts each week.</p>
+        <div class="chart-box"><canvas id="chart-mastery" role="img" aria-label="Plain marks percentage each week, with how many first attempts"></canvas></div>
         <details class="chart-table">
             <summary>Show as a table</summary>
             <table>
-                <thead><tr><th>Week starting</th><th>Mastery</th><th>First attempts</th></tr></thead>
+                <thead><tr><th>Week starting</th><th>Marks %</th><th>First attempts</th></tr></thead>
                 <tbody>
                     {% for week, value, count in zip(data.chart.weeks, data.chart.mastery, data.chart.counts) if count %}
                     <tr><td>{{ week }}</td><td>{{ value }}%</td><td>{{ count }}</td></tr>
@@ -120,7 +154,7 @@
 <section class="card table-card">
     <h2 class="table-title">By topic</h2>
     <table class="topic-table">
-        <thead><tr><th>Topic / subtopic</th><th>Questions</th><th>Marks</th><th>Mastery</th><th>Change</th><th>Last practised</th></tr></thead>
+        <thead><tr><th>Topic / subtopic</th><th>Questions</th><th>Marks</th><th>Mastery</th><th>Coverage</th><th>Change</th><th>Last practised</th></tr></thead>
         {% for t in data.topics %}
         <tbody>
             <tr class="topic-row">
@@ -128,6 +162,8 @@
                 <td>{{ t.count }}</td>
                 <td>{{ (t.scored ~ " / " ~ t.available) if t.available else "–" }}</td>
                 <td>{{ pct(t) }}</td>
+                {# e.g. "2 of 3": the topic's subtopics practised enough #}
+                <td>{{ t.covered }} of {{ t.sub_total }}</td>
                 <td>{{ change(t.change) }}</td>
                 <td>{{ t.last | uk_date if t.last else "–" }}</td>
             </tr>
@@ -137,6 +173,7 @@
                 <td>{{ s.count }}</td>
                 <td>{{ (s.scored ~ " / " ~ s.available) if s.available else "–" }}</td>
                 <td>{{ pct(s) }}</td>
+                <td>{{ "✓" if s.enough else "–" }}</td>
                 <td>{{ change(s.change) }}</td>
                 <td>{% if s.never %}<span class="incomplete">Never</span>{% else %}{{ s.last | uk_date }}{% endif %}</td>
             </tr>
@@ -144,7 +181,8 @@
         </tbody>
         {% endfor %}
     </table>
-    <p class="muted small table-note">A dash means fewer than {{ data.minimum }} first attempts in this time. Topics add up all their subtopics.</p>
+    <p class="muted small table-note">Mastery is cautious (see "How these are worked out"). A dash means fewer than {{ data.minimum }} first attempts in this time.
+        Topics add up all their subtopics; Coverage is how many of them are practised enough.</p>
 </section>
 
 {# --- Memory, not mastery: kept separate on purpose --- #}

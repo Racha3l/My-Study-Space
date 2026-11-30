@@ -2982,3 +2982,19 @@ mark {
 .mastery-line {
     margin: 0 0 12px;
 }
+
+/* "How these are worked out": a quiet card that opens */
+.how-worked-out summary {
+    cursor: pointer;
+    color: var(--accent);
+    font-weight: 600;
+}
+
+.how-worked-out ul {
+    margin: 8px 0 0;
+    padding-left: 18px;
+}
+
+.how-worked-out li {
+    margin-bottom: 6px;
+}

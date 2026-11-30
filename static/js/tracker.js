@@ -1,9 +1,9 @@
 // tracker.js
 // ------------------------------------------------------------------
-// Draws the Progress tracker's "Mastery by week" chart (tracker.html),
+// Draws the Progress tracker's "Marks % by week" chart (tracker.html),
 // using Chart.js and the shared settings in charts.js (ChartKit):
 //   - bars (pale) for how many first attempts each week, on the right axis
-//   - a line (blue) for that week's mastery %, on the left axis (0-100%)
+//   - a line (blue) for that week's PLAIN marks %, on the left axis (0-100%)
 // Weeks with no first attempts have a gap in the line.
 // ------------------------------------------------------------------
 
@@ -17,7 +17,7 @@
       datasets: [
         {
           type: "line",
-          label: "Mastery %",
+          label: "Marks %",
           data: numbers.mastery,
           borderColor: c.blue,
           backgroundColor: c.blue,
