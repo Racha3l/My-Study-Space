@@ -5667,13 +5667,15 @@ def mastery_of(attempts):
                -> (4 + 5) ÷ (4 + 10) = 64%. None if there are fewer than
                MASTERY_MIN_QUESTIONS first attempts.
       plain    the plain percentage (scored ÷ available), or None
-      enough   True if there are at least MASTERY_MIN_QUESTIONS"""
+      enough   True if there are at least MASTERY_MIN_QUESTIONS
+      incorrect  how many of them lost at least one mark"""
     scored = sum(a["marks_scored"] for a in attempts)
     available = sum(a["marks_available"] for a in attempts)
     enough = bool(len(attempts) >= MASTERY_MIN_QUESTIONS and available)
     prior_scored = MASTERY_PRIOR_MARKS * MASTERY_PRIOR_PERCENT / 100   # e.g. 5 of the 10 imaginary marks
     cautious = 100 * (scored + prior_scored) / (available + MASTERY_PRIOR_MARKS)
     return {"count": len(attempts), "scored": scored, "available": available, "enough": enough,
+            "incorrect": sum(1 for a in attempts if not a["correct"]),
             "percent": round(cautious) if enough else None,
             "plain": round(100 * scored / available) if available else None}
 
@@ -5769,6 +5771,9 @@ def mastery_data(subject_id, range_key, kind=""):
     return {
         "overall": overall,
         "change": change_between(overall, overall_before),
+        # The earlier period "change" compares with (None for All time)
+        "previous_first": previous_first,
+        "previous_last": previous_last,
         "never_count": len(never),
         "topics": topics,
         "weakest": weakest,

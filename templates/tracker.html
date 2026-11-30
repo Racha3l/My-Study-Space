@@ -58,7 +58,9 @@
     <div class="card stat-tile">
         <p class="stat-label">Mastery</p>
         <p class="stat-value">{{ pct(o) }}</p>
-        <p class="stat-note">{% if o.available %}{{ o.scored }} / {{ o.available }} marks · {{ o.count }} question{{ "" if o.count == 1 else "s" }}{% else %}no first attempts in this time{% endif %}</p>
+        {# The real marks, then how many questions, and how many lost marks #}
+        <p class="stat-note">{% if o.available %}{{ o.scored }} / {{ o.available }} marks<br>
+            Questions: {{ o.count }} · Incorrect: {{ o.incorrect }}{% else %}no first attempts in this time{% endif %}</p>
     </div>
     <div class="card stat-tile">
         <p class="stat-label">Coverage</p>
@@ -68,7 +70,15 @@
     <div class="card stat-tile">
         <p class="stat-label">Change</p>
         <p class="stat-value">{{ change(data.change) if data.change is not none else "–" }}</p>
-        <p class="stat-note">{{ "mastery vs the same time before" if range_key != "all" else "not for All time" }}</p>
+        {# Says exactly what it compares with, e.g. "Mastery compared with the
+           30 days before (01/10/2026 – 30/10/2026)" #}
+        <p class="stat-note">
+            {% if range_key == "all" %}Not shown for All time (there's nothing before it to compare with)
+            {% elif data.change is none %}Mastery compared with the {{ "30 days" if range_key == "30" else "3 months" }} before
+                ({{ data.previous_first.strftime("%d/%m/%Y") }} – {{ data.previous_last.strftime("%d/%m/%Y") }}): not enough first attempts in one of them
+            {% else %}Mastery compared with the {{ "30 days" if range_key == "30" else "3 months" }} before
+                ({{ data.previous_first.strftime("%d/%m/%Y") }} – {{ data.previous_last.strftime("%d/%m/%Y") }}){% endif %}
+        </p>
     </div>
 </div>
 
