@@ -46,7 +46,7 @@ from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
 import scheduling
 from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_DAYS,
                       FIRST_REVIEW_GAP, MAX_NOTE_FILE_MB, MAX_REQUEST_MB, MAX_UPLOAD_MB,
-                      NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION,
+                      MASTERY_MIN_QUESTIONS, NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION,
                       RESOURCE_CATEGORIES, REVIEW_GAPS, UPLOAD_FOLDER)
 
 
@@ -271,23 +271,18 @@ def name_taken(table, parent_column, parent_id, name, ignore_id=None):
 
 @app.route("/subjects/<int:subject_id>/tracker")
 def tracker(subject_id):
-    """Show this subject's subtopics in a table."""
+    """The Progress tracker: MASTERY (marks on first attempts), by topic and
+    subtopic. ?range=30|90|all and ?kind=exam|practice (empty = both)."""
     subject = get_subject(subject_id)
-
-    connection = get_connection()
-    # Get every subtopic in this subject, with its topic's name.
-    # The JOIN connects each subtopic to its topic, and the WHERE keeps only
-    # topics in this subject. ORDER BY: soonest review first, then by name.
-    subtopics = connection.execute(
-        "SELECT subtopics.*, topics.name AS topic_name "
-        "FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
-        "WHERE topics.subject_id = ? "
-        "ORDER BY subtopics.next_review, subtopics.name",
-        (subject_id,),
-    ).fetchall()
-    connection.close()
-
-    return render_template("tracker.html", subject=subject, subtopics=subtopics)
+    range_key = request.args.get("range", "30")
+    if range_key not in PROGRESS_RANGES:
+        range_key = "30"
+    kind = request.args.get("kind", "")
+    if kind not in MASTERY_KINDS:
+        kind = ""
+    return render_template("tracker.html", subject=subject, range_key=range_key, kind=kind,
+                           kinds=MASTERY_KINDS, data=mastery_data(subject_id, range_key, kind),
+                           memory=memory_data(subject_id, range_key))
 
 
 # --- Topics page: all topics in a subject, as folders ------------------
@@ -517,6 +512,8 @@ def subtopic_page(subject_id, subtopic_id):
         view=past_work_view(subject_id, subtopic_id=subtopic_id),
         # Its resources
         resources=resources_in(subject_id, subtopic_id=subtopic_id),
+        # Its mastery (first attempts in the Training ground), for one line
+        mastery=subtopic_mastery(subject_id, subtopic_id),
         topics=all_topics,
         notes=subtopic_notes,
         entries=subtopic_entries,
@@ -535,13 +532,21 @@ def subtopic_page(subject_id, subtopic_id):
 
 @app.route("/subjects/<int:subject_id>/review")
 def review(subject_id):
-    """Subtopic review: will list subtopics due today or earlier."""
-    return render_template(
-        "coming_soon.html",
-        subject=get_subject(subject_id),
-        title="Subtopic review",
-        description="See which subtopics are due for review today.",
-    )
+    """Subtopic review: the Red/Amber/Green table of subtopics (moved here
+    from the Progress tracker, unchanged), soonest review first."""
+    subject = get_subject(subject_id)
+    connection = get_connection()
+    # Every subtopic in this subject, with its topic's name. The JOIN
+    # connects each subtopic to its topic; ORDER BY: soonest review first.
+    subtopics = connection.execute(
+        "SELECT subtopics.*, topics.name AS topic_name "
+        "FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? "
+        "ORDER BY subtopics.next_review, subtopics.name",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+    return render_template("review.html", subject=subject, subtopics=subtopics)
 
 
 @app.route("/subjects/<int:subject_id>/blurt")
@@ -5620,6 +5625,155 @@ def question_set_overview(subject_id, set_id):
         return redirect(url_for("training_bin", subject_id=subject_id))
     return render_template("training_overview.html", subject=subject, qset=qset,
                            data=set_overview_data(subject_id, set_id))
+
+
+# --- The Progress tracker: MASTERY ------------------------------------------------
+# Mastery = marks scored ÷ marks available, on your FIRST attempts only (your
+# first go at each Training ground question; question_attempts.is_first).
+# Retests, reviews and second goes are memory, not mastery, so they're kept
+# out of it (the rules are in docs/SPEC.md).
+
+# The type filter: every set, or only exam / practice sets.
+MASTERY_KINDS = {"": "Exam and practice", "exam": "Exam questions", "practice": "Practice questions"}
+
+
+def first_attempts(subject_id, kind=""):
+    """Every FIRST attempt in this subject (sets not in the Bin), oldest
+    first, with its question's subtopic and topic. kind: "", "exam" or "practice"."""
+    sql = ("SELECT question_attempts.*, subtopics.id AS sub_id, subtopics.name AS subtopic_name, "
+           "       topics.id AS top_id, topics.name AS topic_name "
+           "FROM question_attempts "
+           "JOIN set_questions ON question_attempts.question_id = set_questions.id "
+           "JOIN question_sets ON set_questions.set_id = question_sets.id "
+           "JOIN subtopics ON set_questions.subtopic_id = subtopics.id "
+           "JOIN topics ON subtopics.topic_id = topics.id "
+           "WHERE topics.subject_id = ? AND question_sets.deleted_at IS NULL AND question_attempts.is_first = 1 ")
+    values = [subject_id]
+    if kind in ("exam", "practice"):
+        sql += "AND question_sets.category = ? "
+        values.append(kind)
+    sql += "ORDER BY question_attempts.attempted_at, question_attempts.id"
+    connection = get_connection()
+    rows = connection.execute(sql, values).fetchall()
+    connection.close()
+    return rows
+
+
+def mastery_of(attempts):
+    """{"count", "scored", "available", "percent"} for some first attempts.
+    percent is None if there are fewer than MASTERY_MIN_QUESTIONS."""
+    scored = sum(a["marks_scored"] for a in attempts)
+    available = sum(a["marks_available"] for a in attempts)
+    enough = len(attempts) >= MASTERY_MIN_QUESTIONS and available
+    return {"count": len(attempts), "scored": scored, "available": available,
+            "percent": round(100 * scored / available) if enough else None}
+
+
+def change_between(now, before):
+    """The change in mastery from an earlier period, in percentage points,
+    or None if either period doesn't have enough first attempts."""
+    if now["percent"] is None or before["percent"] is None:
+        return None
+    return now["percent"] - before["percent"]
+
+
+def mastery_data(subject_id, range_key, kind=""):
+    """Everything the Progress tracker shows."""
+    everything = first_attempts(subject_id, kind)
+    today = today_uk()
+    days = PROGRESS_RANGES.get(range_key, 30)
+    if days is None:
+        # All time: from the first first-attempt (or today), no "change".
+        first_day = min([uk_day(a["attempted_at"]) for a in everything] + [today])
+        previous_first = previous_last = None
+    else:
+        first_day = today - timedelta(days=days - 1)
+        # The same length of time just before, for "change"
+        previous_last = first_day - timedelta(days=1)
+        previous_first = previous_last - timedelta(days=days - 1)
+    in_range = [a for a in everything if first_day <= uk_day(a["attempted_at"]) <= today]
+    before = [a for a in everything if previous_first and previous_first <= uk_day(a["attempted_at"]) <= previous_last]
+
+    overall = mastery_of(in_range)
+    overall_before = mastery_of(before)
+
+    # --- Each subtopic (and topic): this period, the one before, last practised ---
+    # "Last practised" uses ANY attempt (not just first ones), any time.
+    connection = get_connection()
+    last_practised = {row["sub_id"]: row["last"] for row in connection.execute(
+        "SELECT set_questions.subtopic_id AS sub_id, MAX(question_attempts.attempted_at) AS last "
+        "FROM question_attempts JOIN set_questions ON question_attempts.question_id = set_questions.id "
+        "JOIN question_sets ON set_questions.set_id = question_sets.id "
+        "WHERE question_sets.subject_id = ? AND question_sets.deleted_at IS NULL "
+        "GROUP BY set_questions.subtopic_id", (subject_id,))}
+    connection.close()
+    practised_ever = {a["sub_id"] for a in everything}
+    topics = []
+    for item in get_folder_tree(subject_id):
+        sub_rows = []
+        for sub in item["subtopics"]:
+            now_m = mastery_of([a for a in in_range if a["sub_id"] == sub["id"]])
+            sub_rows.append({
+                "id": sub["id"], "name": sub["name"], **now_m,
+                "change": change_between(now_m, mastery_of([a for a in before if a["sub_id"] == sub["id"]])),
+                "last": last_practised.get(sub["id"]),
+                "never": sub["id"] not in practised_ever,
+            })
+        topic_now = mastery_of([a for a in in_range if a["top_id"] == item["topic"]["id"]])
+        topics.append({
+            "id": item["topic"]["id"], "name": item["topic"]["name"], **topic_now,
+            "change": change_between(topic_now, mastery_of([a for a in before if a["top_id"] == item["topic"]["id"]])),
+            "last": max([s["last"] for s in sub_rows if s["last"]], default=None),
+            "subtopics": sub_rows,
+        })
+
+    # --- Needs attention: the weakest subtopics (with enough first attempts),
+    # and the subtopics you've never practised ---
+    all_subs = [dict(s, topic_name=t["name"]) for t in topics for s in t["subtopics"]]
+    weakest = sorted((s for s in all_subs if s["percent"] is not None), key=lambda s: s["percent"])[:5]
+    never = [s for s in all_subs if s["never"]]
+
+    # --- Each week: mastery %, and how many first attempts ---
+    week_of = lambda day: day - timedelta(days=day.weekday())   # that week's Monday
+    weeks = []
+    week = week_of(first_day)
+    while week <= today:
+        in_week = [a for a in in_range if week_of(uk_day(a["attempted_at"])) == week]
+        m = mastery_of(in_week)
+        weeks.append({"label": week.strftime("%d/%m"), "count": m["count"],
+                      # Weekly figures show even below the minimum, but only
+                      # with at least one attempt (the table says how many)
+                      "percent": round(100 * m["scored"] / m["available"]) if m["available"] else None})
+        week += timedelta(days=7)
+
+    return {
+        "overall": overall,
+        "change": change_between(overall, overall_before),
+        "never_count": len(never),
+        "topics": topics,
+        "weakest": weakest,
+        "never": never,
+        "chart": {"weeks": [w["label"] for w in weeks],
+                  "mastery": [w["percent"] for w in weeks],
+                  "counts": [w["count"] for w in weeks]},
+        "has_attempts": bool(everything),
+        "minimum": MASTERY_MIN_QUESTIONS,
+    }
+
+
+def memory_data(subject_id, range_key):
+    """"Memory, not mastery": the Error log's retest accuracy and the Quiz's
+    retention, from their own progress pages. Kept OUT of mastery."""
+    return {
+        "errors": error_progress_data(subject_id, range_key)["tiles"],
+        "flashcards": quiz_progress_data(subject_id, "flashcards", range_key)["tiles"],
+        "blurting": quiz_progress_data(subject_id, "blurting", range_key)["tiles"],
+    }
+
+
+def subtopic_mastery(subject_id, subtopic_id):
+    """A subtopic's all-time mastery, for the line on its page."""
+    return mastery_of([a for a in first_attempts(subject_id) if a["sub_id"] == subtopic_id])
 
 
 # --- Question sets and the Bin ---

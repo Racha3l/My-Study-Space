@@ -133,3 +133,8 @@ NEW_CARDS_PER_DAY = {"flashcards": 20, "blurting": 10}
 # A card counts as "Known" once its gap between reviews is at least this
 # many days (Anki calls these "mature" cards).
 QUIZ_KNOWN_DAYS = 21
+
+# --- Progress tracker (mastery) ---
+# How many FIRST attempts a subtopic needs before its mastery percentage is
+# shown. Fewer than this shows "–", so one question never shows as 0% or 100%.
+MASTERY_MIN_QUESTIONS = 3

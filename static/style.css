@@ -2908,3 +2908,77 @@ mark {
     font-size: 1.5rem;
     white-space: nowrap;
 }
+
+
+/* ====================================================================
+   PROGRESS TRACKER (mastery)
+   ==================================================================== */
+
+/* "↑ 6%" in blue, "↓ 3%" in orange (colour-blind safe, like the charts) */
+.change-up {
+    color: var(--series-1);
+    font-weight: 700;
+}
+
+.change-down {
+    color: var(--series-2);
+    font-weight: 700;
+}
+
+/* "Needs attention": one subtopic per line, its figure on the right */
+.attention-list {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+}
+
+.attention-list li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.attention-heading {
+    font-size: 0.95rem;
+    margin: 14px 0 0;
+}
+
+/* "Memory, not mastery": a quieter card at the bottom */
+.memory-card {
+    margin-top: 16px;
+    background: var(--bg);
+}
+
+.memory-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+    margin-top: 8px;
+}
+
+/* Each figure is a link to its own progress page */
+.memory-item {
+    display: flex;
+    flex-direction: column;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text);
+    text-decoration: none;
+}
+
+.memory-item:hover {
+    border-color: var(--accent);
+}
+
+.memory-item strong {
+    font-size: 1.3rem;
+}
+
+/* The mastery line near the top of a subtopic page */
+.mastery-line {
+    margin: 0 0 12px;
+}

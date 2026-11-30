@@ -1,64 +1,183 @@
 {# ------------------------------------------------------------------
-   tracker.html: this subject's subtopics, in a table.
-   (This is still the OLD Red/Amber/Green table, now with a Topic column.
-   Per the spec, the progress tracker will become accuracy tracking later.)
-   app.py sends this template:
+   tracker.html: the Progress tracker. It measures MASTERY: marks scored
+   ÷ marks available on your FIRST attempts at Training ground questions,
+   by topic and subtopic. (Retests and quiz reviews are memory, shown
+   separately at the bottom and NOT counted in mastery.)
+   app.py sends this template (see mastery_data() and memory_data()):
      subject   = the subject you're in
-     subtopics = a list of this subject's subtopics, each with "topic_name"
+     range_key = "30", "90" or "all";  kind = "", "exam" or "practice"
+     kinds     = the type filter's choices
+     data      = overall, change, never_count, topics (each with its
+                 subtopics), weakest, never, chart, has_attempts, minimum
+     memory    = errors / flashcards / blurting tiles from their own pages
    ------------------------------------------------------------------ #}
 
-{# Use base.html as the layout #}
 {% extends "base.html" %}
 
+{# A mastery percentage, or "–" if there aren't enough first attempts #}
+{% macro pct(row) %}{{ row.percent ~ "%" if row.percent is not none else "–" }}{% endmacro %}
+{# A change, e.g. "↑ 6%" or "↓ 3%" (nothing if it can't be worked out) #}
+{% macro change(value) %}{% if value is not none %}<span class="{{ 'change-up' if value > 0 else 'change-down' if value < 0 else 'muted' }}">{{ "↑" if value > 0 else "↓" if value < 0 else "=" }} {{ value | abs }}%</span>{% endif %}{% endmacro %}
+
 {% block content %}
-{# "page-header" puts the heading on the left and the button on the right #}
+{% set o = data.overall %}
 <div class="page-header">
-    <h1>Progress tracker</h1>
-    {# A link styled as a button. Subtopics are added on the Topics page,
-       so there's just one place to do it. url_for needs the subject's id. #}
-    <a class="button" href="{{ url_for('topics', subject_id=subject['id']) }}">Manage topics</a>
+    <div>
+        <h1>Progress tracker</h1>
+        <p class="muted small">Mastery: the marks you get on your <strong>first attempt</strong> at Training ground questions.
+            Second goes and retests don't count, so this shows what you can really do.</p>
+    </div>
 </div>
 
-{# "if subtopics" is True when the list has at least one subtopic in it #}
-{% if subtopics %}
-{# The table sits inside a white card #}
-<div class="card table-card">
-<table>
-    {# thead is the heading row; th is a heading cell #}
-    <thead>
-        <tr>
-            <th>Topic</th>
-            <th>Subtopic</th>
-            <th>Tag</th>
-            <th>Last blurted</th>
-            <th>Next review</th>
-        </tr>
-    </thead>
-
-    {# tbody holds the data rows #}
-    <tbody>
-        {# A loop: one table row (tr) for each subtopic #}
-        {% for subtopic in subtopics %}
-        <tr>
-            {# topic_name comes from the JOIN in app.py #}
-            <td class="muted">{{ subtopic["topic_name"] }}</td>
-            {# The subtopic's name links to its own page #}
-            <td><a href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=subtopic['id']) }}">{{ subtopic["name"] }}</a></td>
-            {# "| lower" makes the text lowercase: "Amber" becomes "amber".
-               So this builds class="tag tag-amber", which style.css colours. #}
-            <td><span class="tag tag-{{ subtopic['tag'] | lower }}">{{ subtopic["tag"] }}</span></td>
-            {# uk_date (from dates.py) shows the date as DD/MM/YYYY #}
-            <td>{{ subtopic["last_blurted"] | uk_date }}</td>
-            <td>{{ subtopic["next_review"] | uk_date }}</td>
-        </tr>
+{# --- Filters: time range and type. Sent as soon as one changes. --- #}
+<form method="get" class="filter-bar" id="tracker-filters">
+    <select name="range" class="compact-select" aria-label="Time range">
+        {% for value, label in [("30", "Last 30 days"), ("90", "Last 3 months"), ("all", "All time")] %}
+        <option value="{{ value }}" {{ "selected" if range_key == value }}>{{ label }}</option>
         {% endfor %}
-    </tbody>
-</table>
+    </select>
+    <select name="kind" class="compact-select" aria-label="Question type">
+        {% for value, label in kinds.items() %}
+        <option value="{{ value }}" {{ "selected" if kind == value }}>{{ label }}</option>
+        {% endfor %}
+    </select>
+    <noscript><button type="submit" class="button button-small">Show</button></noscript>
+</form>
+
+{# --- Headline numbers --- #}
+<div class="stat-grid overview-stats">
+    <div class="card stat-tile">
+        <p class="stat-label">Mastery</p>
+        <p class="stat-value">{{ pct(o) }}</p>
+        <p class="stat-note">{% if o.available %}{{ o.scored }} / {{ o.available }} marks{% else %}no first attempts in this time{% endif %}</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Questions</p>
+        <p class="stat-value">{{ o.count }}</p>
+        <p class="stat-note">first attempts</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Change</p>
+        <p class="stat-value">{{ change(data.change) if data.change is not none else "–" }}</p>
+        <p class="stat-note">{{ "vs the same time before" if range_key != "all" else "not for All time" }}</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Not practised yet</p>
+        <p class="stat-value">{{ data.never_count }}</p>
+        <p class="stat-note">subtopic{{ "" if data.never_count == 1 else "s" }}</p>
+    </div>
 </div>
 
-{# "else" runs when the list is empty #}
+{% if not data.has_attempts %}
+<p class="empty">No first attempts yet. Work through a question set in the
+    <a href="{{ url_for('training', subject_id=subject['id']) }}">Training ground</a> and your mastery will appear here.</p>
 {% else %}
-<p class="empty">No subtopics yet for {{ subject["name"] }}.
-    <a href="{{ url_for('topics', subject_id=subject['id']) }}">Add topics and subtopics</a>.</p>
+
+{# --- Needs attention: the weakest subtopics, and those never practised --- #}
+<div class="chart-grid">
+    <section class="card chart-card">
+        <h2>Needs attention</h2>
+        {% if data.weakest %}
+        <ul class="attention-list">
+            {% for s in data.weakest %}
+            <li><a href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=s.id) }}">{{ s.topic_name }} &rsaquo; {{ s.name }}</a>
+                <span class="small">{{ pct(s) }} <span class="muted">from {{ s.count }}</span></span></li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="muted small">Shows once a subtopic has {{ data.minimum }} first attempts in this time.</p>
+        {% endif %}
+        {% if data.never %}
+        <h3 class="attention-heading">Never practised</h3>
+        <ul class="attention-list">
+            {% for s in data.never %}
+            <li><a href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=s.id) }}">{{ s.topic_name }} &rsaquo; {{ s.name }}</a></li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </section>
+
+    {# --- The weekly chart (drawn by tracker.js) --- #}
+    <section class="card chart-card">
+        <h2>Mastery by week</h2>
+        <div class="chart-box"><canvas id="chart-mastery" role="img" aria-label="Mastery each week, with how many first attempts"></canvas></div>
+        <details class="chart-table">
+            <summary>Show as a table</summary>
+            <table>
+                <thead><tr><th>Week starting</th><th>Mastery</th><th>First attempts</th></tr></thead>
+                <tbody>
+                    {% for week, value, count in zip(data.chart.weeks, data.chart.mastery, data.chart.counts) if count %}
+                    <tr><td>{{ week }}</td><td>{{ value }}%</td><td>{{ count }}</td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </details>
+    </section>
+</div>
 {% endif %}
+
+{# --- By topic, then subtopic --- #}
+<section class="card table-card">
+    <h2 class="table-title">By topic</h2>
+    <table class="topic-table">
+        <thead><tr><th>Topic / subtopic</th><th>Questions</th><th>Marks</th><th>Mastery</th><th>Change</th><th>Last practised</th></tr></thead>
+        {% for t in data.topics %}
+        <tbody>
+            <tr class="topic-row">
+                <td><strong><a href="{{ url_for('topic_page', subject_id=subject['id'], topic_id=t.id) }}">{{ t.name }}</a></strong></td>
+                <td>{{ t.count }}</td>
+                <td>{{ (t.scored ~ " / " ~ t.available) if t.available else "–" }}</td>
+                <td>{{ pct(t) }}</td>
+                <td>{{ change(t.change) }}</td>
+                <td>{{ t.last | uk_date if t.last else "–" }}</td>
+            </tr>
+            {% for s in t.subtopics %}
+            <tr class="subtopic-row">
+                <td><a href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=s.id) }}">{{ s.name }}</a></td>
+                <td>{{ s.count }}</td>
+                <td>{{ (s.scored ~ " / " ~ s.available) if s.available else "–" }}</td>
+                <td>{{ pct(s) }}</td>
+                <td>{{ change(s.change) }}</td>
+                <td>{% if s.never %}<span class="incomplete">Never</span>{% else %}{{ s.last | uk_date }}{% endif %}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        {% endfor %}
+    </table>
+    <p class="muted small table-note">A dash means fewer than {{ data.minimum }} first attempts in this time. Topics add up all their subtopics.</p>
+</section>
+
+{# --- Memory, not mastery: kept separate on purpose --- #}
+<section class="card memory-card">
+    <h2>Memory, not mastery</h2>
+    <p class="muted small">How well you remember things you've already seen. Useful, but NOT counted in mastery above.</p>
+    <div class="memory-row">
+        <a class="memory-item" href="{{ url_for('error_progress', subject_id=subject['id'], range=range_key) }}">
+            <span class="stat-label">Error log retests</span>
+            <strong>{{ memory.errors.accuracy ~ "%" if memory.errors.accuracy is not none else "–" }}</strong>
+            <span class="muted small">correct, from {{ memory.errors.accuracy_count }}</span>
+        </a>
+        <a class="memory-item" href="{{ url_for('quiz_progress', subject_id=subject['id'], area='flashcards', range=range_key) }}">
+            <span class="stat-label">Flashcards retention</span>
+            <strong>{{ memory.flashcards.retention ~ "%" if memory.flashcards.retention is not none else "–" }}</strong>
+            <span class="muted small">from {{ memory.flashcards.retention_count }} answers</span>
+        </a>
+        <a class="memory-item" href="{{ url_for('quiz_progress', subject_id=subject['id'], area='blurting', range=range_key) }}">
+            <span class="stat-label">Blurting retention</span>
+            <strong>{{ memory.blurting.retention ~ "%" if memory.blurting.retention is not none else "–" }}</strong>
+            <span class="muted small">from {{ memory.blurting.retention_count }} answers</span>
+        </a>
+    </div>
+</section>
+
+{# The chart numbers for tracker.js, then Chart.js, the shared chart
+   settings, and this page's chart #}
+<script type="application/json" id="chart-data">{{ data.chart | tojson }}</script>
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/tracker.js') }}"></script>
+<script>
+  // Send the filters as soon as a dropdown changes.
+  document.getElementById("tracker-filters").addEventListener("change", (e) => e.currentTarget.submit());
+</script>
 {% endblock %}

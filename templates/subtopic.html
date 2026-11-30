@@ -13,6 +13,7 @@
      areas      = the Quiz's area names, e.g. {"flashcards": "Flashcards"}
      view       = "To finish" and "Past work" for this subtopic (past_work_view)
      resources  = this subtopic's resources, newest first
+     mastery    = its mastery: count, scored, available, percent (None if too few)
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -26,6 +27,14 @@
 </p>
 
 <h1>{{ subtopic["name"] }}</h1>
+
+{# --- Its mastery: marks on first attempts in the Training ground --- #}
+<p class="mastery-line small">
+    🎯 <a href="{{ url_for('tracker', subject_id=subject['id']) }}">Mastery</a>:
+    {% if mastery.percent is not none %}<strong>{{ mastery.percent }}%</strong> from {{ mastery.count }} first attempt{{ "" if mastery.count == 1 else "s" }} ({{ mastery.scored }} / {{ mastery.available }} marks)
+    {% elif mastery.count %}not enough first attempts yet ({{ mastery.count }} so far)
+    {% else %}<span class="muted">not practised in the Training ground yet</span>{% endif %}
+</p>
 
 {# --- What's left to finish (or due) in this subtopic --- #}
 {% include "to_finish.html" %}
