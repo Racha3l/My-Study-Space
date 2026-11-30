@@ -43,8 +43,8 @@ from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
 import scheduling
 from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_DAYS,
                       FIRST_REVIEW_GAP, MAX_NOTE_FILE_MB, MAX_REQUEST_MB, MAX_UPLOAD_MB,
-                      NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION, REVIEW_GAPS,
-                      UPLOAD_FOLDER)
+                      NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION,
+                      RESOURCE_CATEGORIES, REVIEW_GAPS, UPLOAD_FOLDER)
 
 
 # --- Set up the app -------------------------------------------------
@@ -978,7 +978,7 @@ def note_file(subject_id, note_id):
 
 # The Bin pages, by the short name forms use for them (see back_to_bin).
 BIN_PAGES = {"notes": "notes_bin", "errors": "error_bin", "quiz": "quiz_bin",
-             "meta": "meta_bin", "all": "bin_all"}
+             "meta": "meta_bin", "resources": "resources_bin", "all": "bin_all"}
 
 
 def bin_status(subject_id):
@@ -1012,6 +1012,13 @@ def bin_status(subject_id):
         "WHERE topics.subject_id = ? AND quiz_cards.deleted_at IS NOT NULL",
         (subject_id,),
     ).fetchone()[0]
+    # Resources: how many, and the size of their files (they count towards
+    # "the Bin is getting full", like uploaded notes).
+    resources_row = connection.execute(
+        "SELECT COUNT(*) AS count, COALESCE(SUM(file_size), 0) AS bytes FROM resources "
+        "WHERE subject_id = ? AND deleted_at IS NOT NULL",
+        (subject_id,),
+    ).fetchone()
     meta_count = connection.execute(
         "SELECT COUNT(*) FROM meta_questions "
         "JOIN subtopics ON meta_questions.subtopic_id = subtopics.id "
@@ -1027,9 +1034,10 @@ def bin_status(subject_id):
     ).fetchone()
     connection.close()
 
-    total = notes_row["count"] + errors_count + quiz_count + meta_count
+    total = notes_row["count"] + errors_count + quiz_count + meta_count + resources_row["count"]
+    total_bytes = notes_row["bytes"] + resources_row["bytes"]
     is_full = (total >= BIN_REMINDER_NOTES
-               or notes_row["bytes"] >= BIN_REMINDER_MB * 1024 * 1024)
+               or total_bytes >= BIN_REMINDER_MB * 1024 * 1024)
     # Saved times are UTC text, which sorts in time order, so comparing the
     # text works: "is the snooze time still in the future?"
     is_snoozed = snoozed is not None and snoozed["value"] > now_for_saving()
@@ -1038,8 +1046,9 @@ def bin_status(subject_id):
         "errors": errors_count,
         "quiz": quiz_count,
         "meta": meta_count,
+        "resources": resources_row["count"],
         "count": total,
-        "bytes": notes_row["bytes"],
+        "bytes": total_bytes,
         "remind": is_full and not is_snoozed,
     }
 
@@ -1054,7 +1063,8 @@ def add_bin_total():
 
 def back_to_bin(subject_id, default):
     """After deleting or emptying, go back to whichever Bin page you were on.
-    The forms send a hidden "back" value: "notes", "errors", "quiz", "meta" or "all"."""
+    The forms send a hidden "back" value: "notes", "errors", "quiz", "meta",
+    "resources" or "all"."""
     page = BIN_PAGES.get(request.form.get("back"), BIN_PAGES[default])
     return redirect(url_for(page, subject_id=subject_id))
 
@@ -1282,7 +1292,7 @@ def empty_error_bin(subject_id):
 @app.route("/subjects/<int:subject_id>/bin")
 def bin_all(subject_id):
     """Show everything in this subject's Bin, newest first, labelled by section.
-    ?section=notes, errors, quiz or meta shows just one section."""
+    ?section=notes, errors, quiz, meta or resources shows just one section."""
     subject = get_subject(subject_id)
     section = request.args.get("section", "")
 
@@ -1336,6 +1346,18 @@ def bin_all(subject_id):
                 "restore_url": url_for("restore_meta", subject_id=subject_id, meta_id=meta["id"]),
                 "delete_url": url_for("delete_meta_for_good", subject_id=subject_id, meta_id=meta["id"]),
             })
+    if section in ("", "resources"):
+        for resource in resource_rows(subject_id, deleted=True):
+            items.append({
+                "section": "resources",
+                "title": resource["title"],
+                "icon": resource_icon(resource),
+                "where": resource_where(resource),
+                "deleted_at": resource["deleted_at"],
+                "size": resource["file_size"],
+                "restore_url": url_for("restore_resource", subject_id=subject_id, resource_id=resource["id"]),
+                "delete_url": url_for("delete_resource_for_good", subject_id=subject_id, resource_id=resource["id"]),
+            })
     # Newest deletions first, across all sections. key= says what to sort
     # by; reverse=True means biggest (latest) first.
     items.sort(key=lambda item: item["deleted_at"], reverse=True)
@@ -1357,6 +1379,8 @@ def empty_all_bins(subject_id):
         delete_quiz_card_forever(connection, card)
     for meta in binned_meta(subject_id):
         delete_meta_forever(connection, meta)
+    for resource in resource_rows(subject_id, deleted=True):
+        delete_resource_forever(connection, resource)
     connection.commit()
     connection.close()
     return redirect(url_for("bin_all", subject_id=subject_id))
@@ -3860,6 +3884,454 @@ def search(subject_id):
         filters={"section": section, "folder": folder},
         tree=get_folder_tree(subject_id),
     )
+
+
+# --- Resources (Phase 2) ---------------------------------------------------------
+# Source material you learn FROM: uploaded files (textbooks, past papers,
+# mark schemes...), YouTube videos (played in the page) and web links.
+# Each is filed at one of three levels: the whole subject, a topic, or a
+# subtopic (see the resources table in database.py).
+
+# The start of every question about resources: each resource with the names
+# of where it's filed. A resource filed in a subtopic only stores the
+# subtopic, so its topic is found THROUGH the subtopic ("sub_topic").
+# LEFT JOIN keeps resources with no topic or subtopic (the whole subject).
+RESOURCE_SELECT = (
+    "SELECT resources.*, "
+    "       subtopics.name AS subtopic_name, "
+    "       COALESCE(topics.id, sub_topic.id) AS place_topic_id, "
+    "       COALESCE(topics.name, sub_topic.name) AS topic_name "
+    "FROM resources "
+    "LEFT JOIN topics ON resources.topic_id = topics.id "
+    "LEFT JOIN subtopics ON resources.subtopic_id = subtopics.id "
+    "LEFT JOIN topics AS sub_topic ON subtopics.topic_id = sub_topic.id "
+)
+# (COALESCE(a, b) means "a, or b if a is empty": the topic is either the
+# one it's filed in directly, or its subtopic's topic.)
+
+
+def resource_place(resource):
+    """Where a resource is filed, as the value the dropdowns use:
+    "subject", "topic-3" or "subtopic-7"."""
+    if resource["subtopic_id"]:
+        return f"subtopic-{resource['subtopic_id']}"
+    if resource["topic_id"]:
+        return f"topic-{resource['topic_id']}"
+    return "subject"
+
+
+def resource_where(resource):
+    """Where a resource is filed, in words: "Whole subject",
+    "Cells" or "Cells › Mitosis"."""
+    if resource["subtopic_id"]:
+        return f"{resource['topic_name']} › {resource['subtopic_name']}"
+    if resource["topic_id"]:
+        return resource["topic_name"]
+    return "Whole subject"
+
+
+def read_place(subject_id, value):
+    """Turn a "subject" / "topic-3" / "subtopic-7" choice from a form into
+    (topic_id, subtopic_id), checking it belongs to this subject (404 if
+    not). Anything else means the whole subject: (None, None)."""
+    kind, _, number = (value or "").partition("-")
+    if kind == "topic" and number.isdigit():
+        return get_topic(subject_id, int(number))["id"], None
+    if kind == "subtopic" and number.isdigit():
+        return None, get_subtopic(subject_id, int(number))["id"]
+    return None, None
+
+
+def youtube_id(url):
+    """The video's id if url is a YouTube video, e.g.
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ" -> "dQw4w9WgXcQ".
+    Works for youtube.com/watch?v=..., youtu.be/..., /shorts/... and
+    /embed/... addresses. Gives None for anything else.
+    A YouTube id is always 11 letters, digits, "-" or "_"."""
+    match = re.match(
+        r"https?://(?:www\.|m\.)?(?:youtube\.com/(?:watch\?(?:.*&)?v=|shorts/|embed/)|youtu\.be/)"
+        r"([A-Za-z0-9_-]{11})",
+        url or "",
+    )
+    return match.group(1) if match else None
+# Templates can use it too, to build the embedded player's address.
+app.add_template_global(youtube_id)
+
+
+def clean_url(url):
+    """Check a web address typed in for a link or video. Only http:// and
+    https:// addresses are allowed: anything else (e.g. "javascript:...")
+    could do harm when clicked. Gives the address, or None if it's not OK."""
+    url = (url or "").strip()[:2000]
+    # A plain "example.com/page" is fine too: add https:// for it.
+    if url and "://" not in url:
+        url = "https://" + url
+    # fullmatch: the WHOLE address must fit the pattern: http(s)://, then a
+    # name with a dot in it (e.g. bbc.co.uk), then anything with no spaces.
+    return url if re.fullmatch(r"https?://[^\s/]+\.\S+", url) else None
+
+
+def get_resource(subject_id, resource_id):
+    """Find a resource in this subject (in the Bin or not), or show 404."""
+    connection = get_connection()
+    resource = connection.execute(
+        RESOURCE_SELECT + "WHERE resources.id = ? AND resources.subject_id = ?",
+        (resource_id, subject_id),
+    ).fetchone()
+    connection.close()
+    if resource is None:
+        abort(404)
+    return resource
+
+
+def resource_rows(subject_id, deleted=False):
+    """Every resource in this subject (or, with deleted=True, every one in
+    the Bin), newest first."""
+    connection = get_connection()
+    rows = connection.execute(
+        RESOURCE_SELECT + "WHERE resources.subject_id = ? AND resources.deleted_at IS "
+        + ("NOT NULL ORDER BY resources.deleted_at DESC" if deleted
+           else "NULL ORDER BY resources.created_at DESC, resources.id DESC"),
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def resource_icon(resource):
+    """An icon for a resource: the file type's icon, ▶️ or 🔗."""
+    if resource["kind"] == "file":
+        return file_type(resource["file_name"])[1]
+    return "▶️" if resource["kind"] == "video" else "🔗"
+app.add_template_global(resource_icon)
+# Templates can use resource_where too, e.g. {{ resource_where(r) }}
+app.add_template_global(resource_where)
+
+
+# The Resources tab. Choices in the address, like the other tabs:
+#   ?folder=subject | topic-3 | subtopic-7   (nothing = all resources)
+#   ?category=textbook ...                    only one category
+#   ?q=words                                  search titles, descriptions, links
+#   ?skipped=2 / ?error=link / ?binned=5      messages after an action
+@app.route("/subjects/<int:subject_id>/resources")
+def resources(subject_id):
+    """Show the folder list and the resources in the chosen folder."""
+    subject = get_subject(subject_id)
+    rows = resource_rows(subject_id)
+    total = len(rows)   # how many altogether, before any filtering
+
+    # How many in each folder, for the numbers in the folder list. A topic's
+    # number includes its subtopics' resources.
+    counts = {"subject": 0}
+    for r in rows:
+        if r["subtopic_id"]:
+            counts[f"subtopic-{r['subtopic_id']}"] = counts.get(f"subtopic-{r['subtopic_id']}", 0) + 1
+        if r["place_topic_id"]:
+            counts[f"topic-{r['place_topic_id']}"] = counts.get(f"topic-{r['place_topic_id']}", 0) + 1
+        else:
+            counts["subject"] += 1
+
+    # --- The chosen folder ---
+    folder = request.args.get("folder", "")
+    kind, _, number = folder.partition("-")
+    folder_name = "All resources"
+    if folder == "subject":
+        rows = [r for r in rows if not r["place_topic_id"]]
+        folder_name = "Whole subject"
+    elif kind == "topic" and number.isdigit():
+        topic = get_topic(subject_id, int(number))
+        rows = [r for r in rows if r["place_topic_id"] == topic["id"]]
+        folder_name = topic["name"]
+    elif kind == "subtopic" and number.isdigit():
+        subtopic = get_subtopic(subject_id, int(number))
+        rows = [r for r in rows if r["subtopic_id"] == subtopic["id"]]
+        folder_name = f"{subtopic['topic_name']} › {subtopic['name']}"
+    else:
+        folder = ""
+
+    # --- Category and search ---
+    category = request.args.get("category", "")
+    if category in RESOURCE_CATEGORIES:
+        rows = [r for r in rows if r["category"] == category]
+    else:
+        category = ""
+    search_words = request.args.get("q", "").strip()
+    if search_words:
+        terms = search_terms(search_words)
+        rows = [r for r in rows
+                if all(term in f"{r['title']} {r['description']} {r['url'] or ''} {r['file_name'] or ''}".lower()
+                       for term in terms)]
+
+    # Something just moved to the Bin? Offer "Undo".
+    binned = None
+    binned_id = request.args.get("binned", type=int)
+    if binned_id:
+        binned = next((r for r in resource_rows(subject_id, deleted=True) if r["id"] == binned_id), None)
+
+    return render_template(
+        "resources.html",
+        subject=subject,
+        tree=get_folder_tree(subject_id),
+        counts=counts,
+        total=total,
+        items=rows,
+        folder=folder,
+        folder_name=folder_name,
+        filters={"category": category, "q": search_words},
+        categories=RESOURCE_CATEGORIES,
+        skipped=request.args.get("skipped", type=int),
+        error=request.args.get("error", ""),
+        binned=binned,
+        bin=bin_status(subject_id),
+        max_file_mb=MAX_NOTE_FILE_MB,
+    )
+
+
+# "⬆ Upload files" on the Resources tab sends the files here, with where
+# to file them ("place"). Several files can be uploaded at once.
+@app.route("/subjects/<int:subject_id>/resources/upload", methods=["POST"])
+def upload_resources(subject_id):
+    """Save each uploaded file as a resource."""
+    get_subject(subject_id)
+    place = request.form.get("place", "subject")
+    topic_id, subtopic_id = read_place(subject_id, place)
+    files = [f for f in request.files.getlist("files") if f and f.filename]
+    os.makedirs(os.path.join(UPLOAD_FOLDER, "resources"), exist_ok=True)
+
+    new_ids = []
+    skipped = 0
+    connection = get_connection()
+    for uploaded in files:
+        # The same checks as uploading notes (see upload_note_files).
+        original_name = os.path.basename(uploaded.filename)
+        ending = original_name.rsplit(".", 1)[-1].lower() if "." in original_name else ""
+        size = file_size_of(uploaded)
+        if ending not in NOTE_FILE_TYPES or size > MAX_NOTE_FILE_MB * 1024 * 1024:
+            skipped += 1
+            continue
+        # Saved under a random name, so two files with the same name never clash.
+        stored_name = f"resources/{uuid.uuid4().hex}.{ending}"
+        uploaded.save(os.path.join(UPLOAD_FOLDER, stored_name))
+        now = now_for_saving()
+        cursor = connection.execute(
+            "INSERT INTO resources (subject_id, topic_id, subtopic_id, kind, category, title, "
+            "                       file_name, stored_file, file_size, created_at, last_edited_at) "
+            "VALUES (?, ?, ?, 'file', 'other', ?, ?, ?, ?, ?, ?)",
+            (subject_id, topic_id, subtopic_id, original_name.rsplit(".", 1)[0][:200] or "Untitled file",
+             original_name, stored_name, size, now, now),
+        )
+        new_ids.append(cursor.lastrowid)
+    connection.commit()
+    connection.close()
+
+    # One file and nothing skipped: open it, so you can set its category.
+    if len(new_ids) == 1 and not skipped:
+        return redirect(url_for("resource_page", subject_id=subject_id, resource_id=new_ids[0]))
+    # Otherwise show the folder they went into (with a message if any were skipped).
+    return redirect(url_for("resources", subject_id=subject_id,
+                            folder=place if (topic_id or subtopic_id) else "subject",
+                            skipped=skipped or None))
+
+
+# "+ Add link" on the Resources tab: a web address, filed in "place".
+@app.route("/subjects/<int:subject_id>/resources/link", methods=["POST"])
+def add_resource_link(subject_id):
+    """Add a web link (or a YouTube video) as a resource, then open it."""
+    get_subject(subject_id)
+    place = request.form.get("place", "subject")
+    topic_id, subtopic_id = read_place(subject_id, place)
+    url = clean_url(request.form.get("url"))
+    if not url:
+        # Not a usable web address: back to the tab with a message.
+        return redirect(url_for("resources", subject_id=subject_id, error="link"))
+
+    # YouTube addresses become videos (played in the page); others are links.
+    # The title starts as the website's name, e.g. "bbc.co.uk"; you can
+    # change it on the resource's page.
+    video = youtube_id(url)
+    site = re.sub(r"^www\.", "", url.split("://", 1)[1].split("/", 1)[0])
+    now = now_for_saving()
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO resources (subject_id, topic_id, subtopic_id, kind, category, title, url, "
+        "                       created_at, last_edited_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (subject_id, topic_id, subtopic_id, "video" if video else "link",
+         "video" if video else "website", "YouTube video" if video else site, url, now, now),
+    )
+    connection.commit()
+    resource_id = cursor.lastrowid
+    connection.close()
+    return redirect(url_for("resource_page", subject_id=subject_id, resource_id=resource_id))
+
+
+def text_of_file(stored_file):
+    """The text inside an uploaded .txt file (the first million characters),
+    or None if the file can't be found. errors="replace" swaps characters
+    that can't be read for a ? instead of crashing."""
+    path = os.path.join(UPLOAD_FOLDER, stored_file)
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8", errors="replace") as text_file:
+        return text_file.read(1_000_000)
+
+
+@app.route("/subjects/<int:subject_id>/resources/<int:resource_id>")
+def resource_page(subject_id, resource_id):
+    """Open a resource: the file, video or link, and its details."""
+    subject = get_subject(subject_id)
+    resource = get_resource(subject_id, resource_id)
+    if resource["deleted_at"]:
+        return redirect(url_for("resources_bin", subject_id=subject_id))
+
+    # Remember when it was opened BEFORE now (to show), then save "now".
+    previously_opened = resource["last_opened_at"]
+    connection = get_connection()
+    connection.execute("UPDATE resources SET last_opened_at = ? WHERE id = ?",
+                       (now_for_saving(), resource_id))
+    connection.commit()
+    connection.close()
+
+    file_text = None
+    if resource["kind"] == "file" and file_type(resource["file_name"])[0] == "Text":
+        file_text = text_of_file(resource["stored_file"])
+
+    return render_template(
+        "resource.html",
+        subject=subject,
+        resource=resource,
+        place=resource_place(resource),
+        tree=get_folder_tree(subject_id),
+        categories=RESOURCE_CATEGORIES,
+        previously_opened=previously_opened,
+        file_text=file_text,
+    )
+
+
+# The autosave address for a resource's details (resource.js sends JSON).
+@app.route("/subjects/<int:subject_id>/resources/<int:resource_id>/save", methods=["POST"])
+def save_resource(subject_id, resource_id):
+    """Save a resource's title, description, category, place and (for links
+    and videos) its web address. Replies with JSON."""
+    get_subject(subject_id)
+    resource = get_resource(subject_id, resource_id)
+    data = request.get_json(silent=True) or {}
+
+    title = str(data.get("title", resource["title"])).strip()[:200] or "Untitled resource"
+    description = str(data.get("description", resource["description"]))[:5000]
+    category = data.get("category", resource["category"])
+    if category not in RESOURCE_CATEGORIES:
+        return jsonify(saved=False, error="Unknown category."), 400
+    topic_id, subtopic_id = read_place(subject_id, data.get("place", resource_place(resource)))
+
+    # Links and videos: the address can be changed. A YouTube address makes
+    # it a video, any other address a link (the page reloads to show it).
+    kind, url = resource["kind"], resource["url"]
+    if kind != "file" and "url" in data:
+        url = clean_url(data["url"])
+        if not url:
+            return jsonify(saved=False, error="That isn't a web address (it should start with https://)."), 400
+        kind = "video" if youtube_id(url) else "link"
+
+    new = (title, description, category, topic_id, subtopic_id, kind, url)
+    old = (resource["title"], resource["description"], resource["category"],
+           resource["topic_id"], resource["subtopic_id"], resource["kind"], resource["url"])
+    last_edited = resource["last_edited_at"]
+    if new != old:
+        last_edited = now_for_saving()
+        connection = get_connection()
+        connection.execute(
+            "UPDATE resources SET title = ?, description = ?, category = ?, topic_id = ?, "
+            "subtopic_id = ?, kind = ?, url = ?, last_edited_at = ? WHERE id = ?",
+            new + (last_edited, resource_id),
+        )
+        connection.commit()
+        connection.close()
+    return jsonify(saved=True, saved_at=uk_time(now_for_saving()), last_edited=uk_datetime(last_edited),
+                   # True if it changed between video and link: the page reloads
+                   reload=kind != resource["kind"])
+
+
+# Sends a file resource's file: shown in the page, or downloaded (?download=1).
+@app.route("/subjects/<int:subject_id>/resources/<int:resource_id>/file")
+def resource_file(subject_id, resource_id):
+    """Send the file of a file resource."""
+    get_subject(subject_id)
+    resource = get_resource(subject_id, resource_id)
+    if resource["kind"] != "file":
+        abort(404)
+    return send_from_directory(UPLOAD_FOLDER, resource["stored_file"],
+                               download_name=resource["file_name"],
+                               as_attachment=request.args.get("download") == "1")
+
+
+# --- Resources and the Bin ---
+
+def delete_resource_forever(connection, resource):
+    """Delete one resource for good: its uploaded file (if it has one), then
+    the resource itself."""
+    if resource["stored_file"]:
+        remove_upload(resource["stored_file"])
+    connection.execute("DELETE FROM resources WHERE id = ?", (resource["id"],))
+
+
+@app.route("/subjects/<int:subject_id>/resources/<int:resource_id>/delete", methods=["POST"])
+def delete_resource(subject_id, resource_id):
+    """Move a resource to the Bin."""
+    get_subject(subject_id)
+    resource = get_resource(subject_id, resource_id)
+    connection = get_connection()
+    connection.execute("UPDATE resources SET deleted_at = ? WHERE id = ?", (now_for_saving(), resource_id))
+    connection.commit()
+    connection.close()
+    # Back to its folder, with "Undo" at the top.
+    return redirect(url_for("resources", subject_id=subject_id,
+                            folder=resource_place(resource), binned=resource_id))
+
+
+@app.route("/subjects/<int:subject_id>/resources/<int:resource_id>/restore", methods=["POST"])
+def restore_resource(subject_id, resource_id):
+    """Take a resource out of the Bin, then open it."""
+    get_subject(subject_id)
+    get_resource(subject_id, resource_id)
+    connection = get_connection()
+    connection.execute("UPDATE resources SET deleted_at = NULL WHERE id = ?", (resource_id,))
+    connection.commit()
+    connection.close()
+    return redirect(url_for("resource_page", subject_id=subject_id, resource_id=resource_id))
+
+
+@app.route("/subjects/<int:subject_id>/resources/<int:resource_id>/delete-forever", methods=["POST"])
+def delete_resource_for_good(subject_id, resource_id):
+    """Delete one resource from the Bin for good."""
+    get_subject(subject_id)
+    resource = get_resource(subject_id, resource_id)
+    if not resource["deleted_at"]:
+        abort(400)   # only things already in the Bin
+    connection = get_connection()
+    delete_resource_forever(connection, resource)
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "resources")
+
+
+@app.route("/subjects/<int:subject_id>/resources/bin")
+def resources_bin(subject_id):
+    """Show the resources in this subject's Bin."""
+    subject = get_subject(subject_id)
+    return render_template("resources_bin.html", subject=subject,
+                           items=resource_rows(subject_id, deleted=True), bin=bin_status(subject_id))
+
+
+@app.route("/subjects/<int:subject_id>/resources/bin/empty", methods=["POST"])
+def empty_resources_bin(subject_id):
+    """Delete every RESOURCE in this subject's Bin for good."""
+    get_subject(subject_id)
+    connection = get_connection()
+    for resource in resource_rows(subject_id, deleted=True):
+        delete_resource_forever(connection, resource)
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "resources")
 
 
 # Give older items an estimated completion time (see the function above).

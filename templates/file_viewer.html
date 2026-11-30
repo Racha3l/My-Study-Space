@@ -1,0 +1,43 @@
+{# ------------------------------------------------------------------
+   file_viewer.html: shows an uploaded file inside the page. Shared by
+   uploaded notes (note_file.html) and file resources (resource.html).
+   PDFs use the browser's own PDF viewer, images and text files are shown
+   directly, and Word / PowerPoint get a Download button (browsers can't
+   show those). Before including it, the page sets:
+     file_url         = the address that sends the file
+     viewer_file_name = the file's original name, e.g. "Cells.pdf"
+     viewer_file_size = its size in bytes
+     viewer_title     = its title (used as the image's description)
+     file_text        = the text of a .txt file (only for text files)
+   ------------------------------------------------------------------ #}
+
+{# file_type(...) gives (type name, icon, can it be shown in the page) #}
+{% set kind_name, icon, can_show = file_type(viewer_file_name) %}
+<div class="card file-card">
+    <div class="page-header card-header">
+        {# e.g. "📕 Cell biology.pdf · PDF · 2.3 MB" #}
+        <span><span aria-hidden="true">{{ icon }}</span> <strong>{{ viewer_file_name }}</strong>
+            <span class="muted small">· {{ kind_name }} · {{ viewer_file_size | readable_size }}</span></span>
+        {# ?download=1 asks app.py to send it as a download #}
+        <a class="button button-secondary button-small" href="{{ file_url }}?download=1">⬇ Download</a>
+    </div>
+
+    {% if kind_name == "PDF" %}
+    {# iframe shows another page inside this one: here, the browser's own
+       PDF viewer (with its own scroll, zoom and search). #}
+    <iframe class="file-viewer" src="{{ file_url }}" title="{{ viewer_file_name }}"></iframe>
+    {% elif kind_name == "Image" %}
+    <img class="file-image" src="{{ file_url }}" alt="{{ viewer_title }}">
+    {% elif kind_name == "Text" %}
+    {# pre keeps the text's own line breaks and spacing #}
+    <pre class="file-text">{{ file_text if file_text is not none else "This file couldn't be found." }}</pre>
+    {% else %}
+    {# Word and PowerPoint: browsers can't show these in a page #}
+    <div class="file-placeholder">
+        <p class="file-placeholder-icon" aria-hidden="true">{{ icon }}</p>
+        <p>{{ kind_name }} files can't be shown inside the browser.</p>
+        <p><a class="button" href="{{ file_url }}?download=1">Download and open in {{ kind_name }}</a></p>
+        <p class="muted small">Tip: save it as a PDF in {{ kind_name }} and upload that instead, and it will show right here.</p>
+    </div>
+    {% endif %}
+</div>

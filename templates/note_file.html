@@ -14,8 +14,6 @@
 {% extends "base.html" %}
 
 {% block content %}
-{# file_type(...) gives (type name, icon, can it be shown in the page) #}
-{% set kind_name, icon, can_show = file_type(note["file_name"]) %}
 {% set file_url = url_for('note_file', subject_id=subject['id'], note_id=note['id']) %}
 
 {# Breadcrumb, with ids so note_file.js can update it after a move #}
@@ -62,35 +60,11 @@
     </form>
 </div>
 
-{# --- The file itself --- #}
-<div class="card file-card">
-    <div class="page-header card-header">
-        {# e.g. "📕 Cell biology.pdf · PDF · 2.3 MB" #}
-        <span><span aria-hidden="true">{{ icon }}</span> <strong>{{ note["file_name"] }}</strong>
-            <span class="muted small">· {{ kind_name }} · {{ note["file_size"] | readable_size }}</span></span>
-        {# ?download=1 asks app.py to send it as a download #}
-        <a class="button button-secondary button-small" href="{{ file_url }}?download=1">⬇ Download</a>
-    </div>
-
-    {% if kind_name == "PDF" %}
-    {# iframe shows another page inside this one: here, the browser's own
-       PDF viewer (with its own scroll, zoom and search). #}
-    <iframe class="file-viewer" src="{{ file_url }}" title="{{ note['file_name'] }}"></iframe>
-    {% elif kind_name == "Image" %}
-    <img class="file-image" src="{{ file_url }}" alt="{{ note['title'] }}">
-    {% elif kind_name == "Text" %}
-    {# pre keeps the text's own line breaks and spacing #}
-    <pre class="file-text">{{ file_text if file_text is not none else "This file couldn't be found." }}</pre>
-    {% else %}
-    {# Word and PowerPoint: browsers can't show these in a page #}
-    <div class="file-placeholder">
-        <p class="file-placeholder-icon" aria-hidden="true">{{ icon }}</p>
-        <p>{{ kind_name }} files can't be shown inside the browser.</p>
-        <p><a class="button" href="{{ file_url }}?download=1">Download and open in {{ kind_name }}</a></p>
-        <p class="muted small">Tip: save it as a PDF in {{ kind_name }} and upload that instead, and it will show right here.</p>
-    </div>
-    {% endif %}
-</div>
+{# --- The file itself: the viewer is shared with resources (file_viewer.html) --- #}
+{% set viewer_file_name = note["file_name"] %}
+{% set viewer_file_size = note["file_size"] %}
+{% set viewer_title = note["title"] %}
+{% include "file_viewer.html" %}
 
 {# Data for note_file.js: where to send autosaves #}
 <script type="application/json" id="note-data">

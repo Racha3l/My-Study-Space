@@ -391,6 +391,52 @@ def create_table():
     add_column_if_missing(connection, "quiz_cards", "completed_at", "TEXT")
     add_column_if_missing(connection, "meta_questions", "answered_at", "TEXT")
 
+    # --- resources: source material you learn from (Phase 2) ---
+    # Textbooks, past papers, mark schemes, videos, websites... Unlike notes
+    # (your own writing), these are what you learn FROM.
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS resources (
+            id             INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject_id     INTEGER NOT NULL REFERENCES subjects(id),
+            topic_id       INTEGER REFERENCES topics(id),
+            subtopic_id    INTEGER REFERENCES subtopics(id),
+            kind           TEXT NOT NULL CHECK (kind IN ('file', 'video', 'link')),
+            category       TEXT NOT NULL DEFAULT 'other',
+            title          TEXT NOT NULL DEFAULT '',
+            description    TEXT NOT NULL DEFAULT '',
+            url            TEXT,
+            file_name      TEXT,
+            stored_file    TEXT,
+            file_size      INTEGER,
+            created_at     TEXT NOT NULL,
+            last_edited_at TEXT NOT NULL,
+            last_opened_at TEXT,
+            deleted_at     TEXT
+        )
+        """
+    )
+    # What the parts mean:
+    #   subject_id    which subject it's in (always set)
+    #   topic_id / subtopic_id
+    #                 where it's filed. Only ONE of these is set, or neither:
+    #                   neither     -> "Whole subject" (e.g. a past paper)
+    #                   topic_id    -> a topic (e.g. a textbook chapter)
+    #                   subtopic_id -> a subtopic
+    #                 (A subtopic's topic is found through the subtopic, so
+    #                 it stays right if the subtopic is moved.)
+    #   kind          'file' (uploaded), 'video' (a YouTube link, played in
+    #                 the page) or 'link' (any other web address)
+    #   category      e.g. 'textbook' or 'past_paper' (RESOURCE_CATEGORIES
+    #                 in settings.py has the full list)
+    #   description   optional, plain text, e.g. "Chapters 3-5"
+    #   url           the web address (videos and links only)
+    #   file_name, stored_file, file_size
+    #                 files only: the original name, the random name it's
+    #                 saved under in uploads/resources/, and its size in bytes
+    #   last_opened_at  when it was last opened
+    #   deleted_at    for the Bin. Empty = not in the Bin.
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

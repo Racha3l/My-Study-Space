@@ -74,6 +74,21 @@ NOTE_FILE_TYPES = {
 # (Images INSIDE notes keep their own, smaller limit: MAX_UPLOAD_MB above.)
 MAX_NOTE_FILE_MB = 50
 
+# --- Resources (Phase 2) ---
+# The categories a resource can have: the short name saved in the database,
+# and the label shown on the page. Uploaded files use the same types and
+# size limit as uploaded notes (NOTE_FILE_TYPES and MAX_NOTE_FILE_MB above).
+RESOURCE_CATEGORIES = {
+    "textbook": "Textbook",
+    "past_paper": "Past paper",
+    "practice": "Practice questions",
+    "mark_scheme": "Mark scheme",
+    "video": "Video",
+    "website": "Website or article",
+    "handout": "Handout or slides",
+    "other": "Other",
+}
+
 # The most that can be sent in ONE upload (e.g. several files at once), in MB.
 MAX_REQUEST_MB = 200
 

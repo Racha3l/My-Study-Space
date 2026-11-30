@@ -1,0 +1,63 @@
+{# ------------------------------------------------------------------
+   resources_bin.html: the resources in this subject's Bin.
+   Each can be restored or deleted for good (which also deletes its file).
+   app.py sends this template:
+     subject = the subject you're in
+     items   = the resources in the Bin, most recently deleted first
+     bin     = what's in the Bin: notes, errors, quiz, meta, resources, count...
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('resources', subject_id=subject['id']) }}">Resources</a> &rsaquo; Bin</p>
+
+<div class="page-header">
+    <div>
+        <h1>🗑 Resources Bin</h1>
+        <p class="muted small">
+            {{ bin.resources }} resource{{ "" if bin.resources == 1 else "s" }}
+            · They stay here until you restore them or empty the Bin.
+            <a href="{{ url_for('bin_all', subject_id=subject['id']) }}">See everything in the Bin</a>
+        </p>
+    </div>
+    {% if items %}
+    {# data-confirm: confirm.js asks "are you sure?" before sending #}
+    <form method="post" action="{{ url_for('empty_resources_bin', subject_id=subject['id']) }}"
+          data-confirm="Delete all {{ bin.resources }} resources in the Bin for good, including their files? This can't be undone.">
+        <input type="hidden" name="back" value="resources">
+        <button type="submit" class="button button-danger">Empty Resources Bin</button>
+    </form>
+    {% endif %}
+</div>
+
+{% if items %}
+<ul class="card item-list note-list">
+    {% for r in items %}
+    <li>
+        <span>
+            <span aria-hidden="true">{{ resource_icon(r) }}</span>
+            <strong>{{ r["title"] }}</strong>
+            <span class="muted small note-path">
+                Was in {{ resource_where(r) }} · Deleted {{ r["deleted_at"] | uk_datetime }}
+                {% if r["file_size"] %} · {{ r["file_size"] | readable_size }}{% endif %}
+            </span>
+        </span>
+        <span class="header-actions">
+            <form method="post" action="{{ url_for('restore_resource', subject_id=subject['id'], resource_id=r['id']) }}">
+                <button type="submit" class="button button-secondary button-small">Restore</button>
+            </form>
+            {# back=resources: come back to this page afterwards #}
+            <form method="post" action="{{ url_for('delete_resource_for_good', subject_id=subject['id'], resource_id=r['id']) }}"
+                  data-confirm="Delete &quot;{{ r['title'] | truncate(60, end='…') }}&quot; for good? This can't be undone.">
+                <input type="hidden" name="back" value="resources">
+                <button type="submit" class="button button-danger button-small">Delete forever</button>
+            </form>
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">The Resources Bin is empty.</p>
+{% endif %}
+{% endblock %}

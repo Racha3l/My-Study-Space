@@ -1,0 +1,167 @@
+{# ------------------------------------------------------------------
+   resources.html: the Resources tab. Source material you learn FROM
+   (textbooks, past papers, videos, websites...). Folders on the left
+   (like Notes); on the right, a way to add resources, filters, and the list.
+   app.py sends this template (see resources() in app.py):
+     subject     = the subject you're in
+     tree        = topics with their subtopics
+     counts      = how many resources in each folder, e.g. counts["topic-3"]
+     total       = how many resources altogether
+     items       = the resources in the chosen folder, newest first
+     folder      = the chosen folder: "", "subject", "topic-N" or "subtopic-N"
+     folder_name = its name, for the heading
+     filters     = the category and search words chosen
+     categories  = category key -> label (RESOURCE_CATEGORIES in settings.py)
+     skipped     = how many uploaded files were skipped (or nothing)
+     error       = "link" if a typed web address wasn't usable
+     binned      = a resource just moved to the Bin (for "Undo"), or nothing
+     bin         = what's in the Bin (for the badge and the reminder)
+     max_file_mb = the biggest file that can be uploaded, in MB
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+{% from "place_options.html" import place_options %}
+
+{% block content %}
+<div class="notes-layout">
+
+    {# ============ LEFT: the folders ============ #}
+    <aside class="card folder-panel">
+        <a class="folder-link {{ 'active' if not folder }}" href="{{ url_for('resources', subject_id=subject['id']) }}">
+            All resources <span class="count">{{ total }}</span>
+        </a>
+        {# Resources for the whole subject (e.g. past papers) #}
+        <a class="folder-link topic-link {{ 'active' if folder == 'subject' }}"
+           href="{{ url_for('resources', subject_id=subject['id'], folder='subject') }}">
+            📚 Whole subject <span class="count">{{ counts.get("subject", 0) }}</span>
+        </a>
+        {% for item in tree %}
+        {% set key = "topic-" ~ item.topic["id"] %}
+        <a class="folder-link topic-link {{ 'active' if folder == key }}"
+           href="{{ url_for('resources', subject_id=subject['id'], folder=key) }}">
+            📁 {{ item.topic["name"] }} <span class="count">{{ counts.get(key, 0) }}</span>
+        </a>
+        {% for sub in item.subtopics %}
+        {% set key = "subtopic-" ~ sub.id %}
+        <a class="folder-link subtopic-link {{ 'active' if folder == key }}"
+           href="{{ url_for('resources', subject_id=subject['id'], folder=key) }}">
+            {{ sub.name }} <span class="count">{{ counts.get(key, 0) }}</span>
+        </a>
+        {% endfor %}
+        {% endfor %}
+        {# The Resources Bin, with a red badge when it has any in it #}
+        <a class="folder-link bin-link" href="{{ url_for('resources_bin', subject_id=subject['id']) }}">
+            🗑 Bin
+            {% if bin.resources %}<span class="notification-badge" aria-label="{{ bin.resources }} in the Bin">{{ bin.resources }}</span>{% endif %}
+        </a>
+    </aside>
+
+    {# ============ RIGHT: add, filter and list ============ #}
+    <section>
+        {% include "bin_reminder.html" %}
+
+        {# --- Messages (each only shows when it applies) --- #}
+        {% if binned %}
+        <div class="notice">
+            <span>"{{ binned["title"] }}" was moved to the Bin.</span>
+            <form method="post" action="{{ url_for('restore_resource', subject_id=subject['id'], resource_id=binned['id']) }}">
+                <button type="submit" class="button button-secondary button-small">Undo</button>
+            </form>
+        </div>
+        {% endif %}
+        {% if skipped %}
+        <div class="notice notice-warning">
+            <span>{{ skipped }} file{{ "" if skipped == 1 else "s" }} couldn't be uploaded. You can upload PDF, Word,
+                PowerPoint, image and text files, up to {{ max_file_mb }} MB each.</span>
+        </div>
+        {% endif %}
+        {% if error == "link" %}
+        <div class="notice notice-warning">
+            <span>That didn't look like a web address. Paste the full address, e.g. https://www.youtube.com/watch?v=...</span>
+        </div>
+        {% endif %}
+
+        <div class="page-header">
+            <div>
+                <h1>{{ folder_name }}</h1>
+                <p class="muted small">Source material you learn from: textbooks, past papers, mark schemes, videos and websites.</p>
+            </div>
+        </div>
+
+        {# --- Adding: choose where it's filed, then upload files OR paste a
+             link. One form: "Add link" sends it to add_resource_link();
+             "⬆ Upload files" (notes_upload.js, shared with Notes) sends the
+             chosen files to upload_resources() instead (data-upload-url). --- #}
+        <form method="post" action="{{ url_for('add_resource_link', subject_id=subject['id']) }}"
+              class="card add-resource" enctype="multipart/form-data"
+              data-upload-url="{{ url_for('upload_resources', subject_id=subject['id']) }}">
+            <div class="inline-form-row">
+                <label for="resource-place" class="inline-label">Add to</label>
+                <select id="resource-place" name="place" class="compact-select">
+                    {# Starts on the folder you're looking at ("All" = whole subject) #}
+                    {{ place_options(tree, folder or "subject") }}
+                </select>
+                {% include "upload_button.html" %}
+            </div>
+            <div class="inline-form-row">
+                {# inputmode="url" brings up a keyboard with "/" and ".com" on phones.
+                   (Not type="url": the browser would then refuse addresses
+                   without https://, like www.bbc.co.uk, which app.py accepts.) #}
+                <input type="text" inputmode="url" name="url" placeholder="…or paste a link, e.g. a YouTube video or a website"
+                       aria-label="Web address" class="link-box">
+                <button type="submit" class="button">+ Add link</button>
+            </div>
+        </form>
+
+        {# --- Filters: category and search. method="get" puts them in the
+             address. The dropdown sends the form as soon as it changes. --- #}
+        <form method="get" class="filter-bar" id="resource-filters">
+            {% if folder %}<input type="hidden" name="folder" value="{{ folder }}">{% endif %}
+            <select name="category" class="compact-select" aria-label="Category">
+                <option value="">All categories</option>
+                {% for key, label in categories.items() %}
+                <option value="{{ key }}" {{ "selected" if filters.category == key }}>{{ label }}</option>
+                {% endfor %}
+            </select>
+            <input type="search" name="q" value="{{ filters.q }}" class="search-box"
+                   placeholder="Search {{ folder_name }}…" aria-label="Search resources">
+            {% if filters.category or filters.q %}
+            <a href="{{ url_for('resources', subject_id=subject['id'], folder=folder or none) }}" class="small">Clear</a>
+            {% endif %}
+        </form>
+
+        {# --- The list --- #}
+        {% if items %}
+        <ul class="card item-list note-list">
+            {% for r in items %}
+            <li>
+                <span>
+                    <span aria-hidden="true">{{ resource_icon(r) }}</span>
+                    <a href="{{ url_for('resource_page', subject_id=subject['id'], resource_id=r['id']) }}">{{ r["title"] }}</a>
+                    <span class="chip">{{ categories.get(r["category"], "Other") }}</span>
+                    <span class="muted small note-path">
+                        {{ resource_where(r) }}
+                        {% if r["description"] %} · {{ r["description"] | truncate(80, end="…") }}{% endif %}
+                    </span>
+                </span>
+                <span class="muted small">Added {{ r["created_at"] | uk_date }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% elif filters.category or filters.q %}
+        <p class="empty">No resources match. <a href="{{ url_for('resources', subject_id=subject['id'], folder=folder or none) }}">Clear the filters</a></p>
+        {% else %}
+        <p class="empty">No resources here yet. Upload a file or paste a link above.</p>
+        {% endif %}
+    </section>
+</div>
+
+{# notes_upload.js: makes "⬆ Upload files" work (checks the files, then sends them) #}
+<script src="{{ url_for('static', filename='js/notes_upload.js') }}"></script>
+<script>
+  // Send the filters as soon as the category dropdown changes.
+  document.querySelector("#resource-filters select").addEventListener("change", function (event) {
+    event.target.form.submit();
+  });
+</script>
+{% endblock %}
