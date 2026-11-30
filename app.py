@@ -1133,11 +1133,11 @@ def remove_upload(stored_name):
         os.remove(path)
 
 
-def remove_unused_images(connection, content, note_id=0, entry_id=0, card_id=0, meta_id=0):
+def remove_unused_images(connection, content, note_id=0, entry_id=0, card_id=0, meta_id=0, question_id=0):
     """Delete the images inside some editor HTML, but only the ones that
     nothing else uses.
 
-    note_id / entry_id / card_id / meta_id: the item being deleted, which doesn't
+    note_id / entry_id / card_id / meta_id / question_id: the item being deleted, which doesn't
     count as "something else". (0 means "none": no real item has id 0.)
     """
     # re.findall finds every image address in the HTML, e.g.
@@ -1145,7 +1145,8 @@ def remove_unused_images(connection, content, note_id=0, entry_id=0, card_id=0, 
     # "note-images/3f9c...a1.png". set(...) removes repeats.
     for image in set(re.findall(r"/uploads/(note-images/[0-9a-f]+\.\w+)", content or "")):
         pattern = f"%{image}%"   # LIKE '%x%' means "contains x"
-        # Is it used by any OTHER note, error log entry, quiz card or meta-question?
+        # Is it used by any OTHER note, error log entry, quiz card, meta-question,
+        # or Training ground question's notes?
         # (Items in the Bin count too: they might be restored.)
         # UNION joins the answers to two questions into one.
         used_elsewhere = connection.execute(
@@ -1153,9 +1154,10 @@ def remove_unused_images(connection, content, note_id=0, entry_id=0, card_id=0, 
             "UNION SELECT 1 FROM error_entries WHERE id != ? "
             "  AND (question LIKE ? OR mark_scheme LIKE ? OR model_answer LIKE ?) "
             "UNION SELECT 1 FROM quiz_cards WHERE id != ? AND (front LIKE ? OR back LIKE ?) "
-            "UNION SELECT 1 FROM meta_questions WHERE id != ? AND (question LIKE ? OR answer LIKE ?)",
+            "UNION SELECT 1 FROM meta_questions WHERE id != ? AND (question LIKE ? OR answer LIKE ?) "
+            "UNION SELECT 1 FROM set_questions WHERE id != ? AND (question_notes LIKE ? OR answer_notes LIKE ?)",
             (note_id, pattern, entry_id, pattern, pattern, pattern, card_id, pattern, pattern,
-             meta_id, pattern, pattern),
+             meta_id, pattern, pattern, question_id, pattern, pattern),
         ).fetchone()
         if not used_elsewhere:
             remove_upload(image)
@@ -2952,11 +2954,16 @@ def empty_quiz_bin(subject_id):
 META_SELECT = (
     "SELECT meta_questions.*, subtopics.name AS subtopic_name, "
     "       topics.id AS topic_id, topics.name AS topic_name, "
-    "       notes.title AS note_title, notes.deleted_at AS note_deleted_at "
+    "       notes.title AS note_title, notes.deleted_at AS note_deleted_at, "
+    "       sq.label AS sq_label, qs.id AS sq_set_id, qs.title AS sq_set_title, "
+    "       qs.deleted_at AS sq_set_deleted "
     "FROM meta_questions "
     "JOIN subtopics ON meta_questions.subtopic_id = subtopics.id "
     "JOIN topics ON subtopics.topic_id = topics.id "
     "LEFT JOIN notes ON meta_questions.note_id = notes.id "
+    # The Training ground question (and its set) it was written on, if any
+    "LEFT JOIN set_questions AS sq ON meta_questions.set_question_id = sq.id "
+    "LEFT JOIN question_sets AS qs ON sq.set_id = qs.id "
 )
 
 
@@ -3013,6 +3020,13 @@ def meta_item(subject_id, row):
         "where": f"{row['topic_name']} › {row['subtopic_name']}",
         "note_title": row["note_title"] if on_note else "",
         "note_url": url_for("note_page", subject_id=subject_id, note_id=row["note_id"]) if on_note else "",
+        # The Training ground question it's on (if its set isn't in the Bin),
+        # e.g. "June 2023 Paper 1 · Q1(b) (mark scheme)"
+        "question_title": (f"{row['sq_set_title']} · Q{row['sq_label']} "
+                           f"({'mark scheme' if row['set_question_side'] == 'answer' else 'question'})")
+                          if row["sq_set_id"] and not row["sq_set_deleted"] else "",
+        "question_url": url_for("question_set_page", subject_id=subject_id, set_id=row["sq_set_id"])
+                        if row["sq_set_id"] and not row["sq_set_deleted"] else "",
         "save_url": url_for("save_meta", subject_id=subject_id, meta_id=row["id"]),
         "delete_url": url_for("delete_meta", subject_id=subject_id, meta_id=row["id"]),
         "restore_url": url_for("restore_meta", subject_id=subject_id, meta_id=row["id"]),
@@ -3109,12 +3123,22 @@ def new_meta(subject_id):
     get_subject(subject_id)
     data = request.get_json(silent=True) or {}
     note_id = data.get("note_id")
-    if isinstance(note_id, int):
+    set_question_id = data.get("set_question_id")
+    side = None
+    if isinstance(set_question_id, int):
+        # Written on a Training ground question: it goes in the question's
+        # subtopic, on the side it was written on.
+        question = get_question_with_set(subject_id, set_question_id)
+        side = "answer" if data.get("side") == "answer" else "question"
+        subtopic_id = question["subtopic_id"]
+        note_id = None
+    elif isinstance(note_id, int):
         # Written on a note: it goes in the same subtopic as the note.
         note = get_note(subject_id, note_id)
         subtopic_id = note["subtopic_id"]
     else:
         note_id = None
+        set_question_id = None
         subtopic_id = data.get("subtopic_id")
         if not isinstance(subtopic_id, int):
             return jsonify(saved=False, error="Choose a subtopic first."), 400
@@ -3122,8 +3146,9 @@ def new_meta(subject_id):
 
     connection = get_connection()
     cursor = connection.execute(
-        "INSERT INTO meta_questions (subtopic_id, note_id, created_at) VALUES (?, ?, ?)",
-        (subtopic_id, note_id, now_for_saving()),
+        "INSERT INTO meta_questions (subtopic_id, note_id, set_question_id, set_question_side, created_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (subtopic_id, note_id, set_question_id if side else None, side, now_for_saving()),
     )
     connection.commit()
     meta_id = cursor.lastrowid
@@ -4808,6 +4833,11 @@ def save_set_question(subject_id, question_id):
         (new["label"], new["marks"], new["q_from"], new["q_to"], new["a_from"], new["a_to"],
          new["subtopic_id"], question_id),
     )
+    # A question moved to another subtopic takes its meta-questions with it
+    # (like moving a note).
+    if new["subtopic_id"] != question["subtopic_id"]:
+        connection.execute("UPDATE meta_questions SET subtopic_id = ? WHERE set_question_id = ?",
+                           (new["subtopic_id"], question_id))
     connection.execute("UPDATE question_sets SET last_edited_at = ? WHERE id = ?",
                        (now_for_saving(), question["set_id"]))
     connection.commit()
@@ -4842,6 +4872,17 @@ def question_set_page(subject_id, set_id):
     questions = set_questions_of(set_id)
     ready = [q for q in questions if not question_missing(q)]
     latest = latest_attempts([q["id"] for q in ready])
+    # Each question's meta-questions (TG4a), by question id and side.
+    connection = get_connection()
+    meta_rows_here = connection.execute(
+        META_SELECT + "WHERE sq.set_id = ? AND meta_questions.deleted_at IS NULL "
+        "ORDER BY meta_questions.created_at, meta_questions.id",
+        (set_id,),
+    ).fetchall()
+    connection.close()
+    metas = {}   # (question id, "question" or "answer") -> [meta-questions]
+    for row in meta_rows_here:
+        metas.setdefault((row["set_question_id"], row["set_question_side"]), []).append(meta_item(subject_id, row))
 
     def file_url(resource_id, deleted):
         if resource_id and not deleted:
@@ -4863,9 +4904,19 @@ def question_set_page(subject_id, set_id):
                     # Your last result before this sitting (or None)
                     "last": attempt_result(subject_id, latest[q["id"]]) if q["id"] in latest else None,
                     "attempt_url": url_for("save_attempt", subject_id=subject_id, question_id=q["id"]),
+                    # TG4a: notes, and where to save them
+                    "question_notes": q["question_notes"],
+                    "answer_notes": q["answer_notes"],
+                    "notes_edited": uk_datetime(q["notes_edited_at"]) if q["notes_edited_at"] else "",
+                    "notes_url": url_for("save_question_notes", subject_id=subject_id, question_id=q["id"]),
                     "image_url": url_for("upload_question_snapshot", subject_id=subject_id, question_id=q["id"])}
                    for q in ready],
         not_ready=len(questions) - len(ready),
+        # Meta-questions for each question's two sides (the template draws
+        # their boxes), and every one of them in one list (for meta_setup.html)
+        metas=metas,
+        meta_items=[item for items in metas.values() for item in items],
+        tree=get_folder_tree(subject_id),
         questions_url=questions_url,
         answers_url=answers_url,
     )
@@ -4960,6 +5011,10 @@ def entry_for_cross(connection, question, marks_scored, question_images, answer_
         (question["id"],),
     ).fetchone()
     if existing:
+        # The new snapshots aren't needed: delete their files (unless
+        # something else happens to use them).
+        unused = snapshot_html("", list(question_images) + list(answer_images))
+        remove_unused_images(connection, unused)
         return existing["id"], False
 
     # e.g. "June 2023 Paper 1 · Q1(b)" (used as the entry's Source too)
@@ -5034,6 +5089,31 @@ def save_attempt(subject_id, question_id):
     return jsonify(saved=True, result=attempt_result(subject_id, attempt), entry_created=created)
 
 
+# --- TG4a: notes on a question ---
+# training_work.js sends {"question_notes": "<p>...</p>"} or
+# {"answer_notes": "<p>...</p>"} (or both).
+@app.route("/subjects/<int:subject_id>/training/questions/<int:question_id>/notes", methods=["POST"])
+def save_question_notes(subject_id, question_id):
+    """Save a question's notes (on the question and/or on its answer)."""
+    get_subject(subject_id)
+    question = get_question_with_set(subject_id, question_id)
+    data = request.get_json(silent=True) or {}
+    question_notes = str(data.get("question_notes", question["question_notes"]))[:2_000_000]
+    answer_notes = str(data.get("answer_notes", question["answer_notes"]))[:2_000_000]
+    edited = question["notes_edited_at"]
+    if (question_notes, answer_notes) != (question["question_notes"], question["answer_notes"]):
+        edited = now_for_saving()
+        connection = get_connection()
+        connection.execute(
+            "UPDATE set_questions SET question_notes = ?, answer_notes = ?, notes_edited_at = ? WHERE id = ?",
+            (question_notes, answer_notes, edited, question_id),
+        )
+        connection.commit()
+        connection.close()
+    return jsonify(saved=True, saved_at=uk_time(now_for_saving()),
+                   edited=uk_datetime(edited) if edited else "")
+
+
 # "Change mark", for a mis-click in the same sitting. Only the question's
 # LATEST attempt can be changed (so your history can't be rewritten).
 @app.route("/subjects/<int:subject_id>/training/attempts/<int:attempt_id>/change", methods=["POST"])
@@ -5094,7 +5174,11 @@ def binned_sets(subject_id):
 
 def delete_set_forever(connection, qset):
     """Delete a question set for good (its questions go too: ON DELETE
-    CASCADE). Its PDFs are resources, so they're kept."""
+    CASCADE). Its PDFs are resources, so they're kept. Images in its
+    questions' notes that nothing else uses are deleted."""
+    for question in connection.execute("SELECT * FROM set_questions WHERE set_id = ?", (qset["id"],)).fetchall():
+        for field in ("question_notes", "answer_notes"):
+            remove_unused_images(connection, question[field], question_id=question["id"])
     connection.execute("DELETE FROM question_sets WHERE id = ?", (qset["id"],))
 
 

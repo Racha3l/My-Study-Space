@@ -12,6 +12,10 @@
 //   6. (TG3) marking: the mark buttons, saving each attempt, snapshots of
 //      the pages for the Error log, "Change mark", and "mark it before
 //      moving on".
+//   7. (TG4a) the Notes and Meta-questions tabs under each side: one notes
+//      editor per side (its text swapped when you change question, saved
+//      automatically), and the current question's meta-question lists.
+//      (The meta-question boxes themselves are run by meta_questions.js.)
 // This is a "module" script (see the template), so it can use "await" and
 // "import" at the top level.
 // ------------------------------------------------------------------
@@ -181,6 +185,7 @@ function showQuestion(index) {
   });
   showTabResults();
   updateMarkBar();
+  showExtras();
   document.querySelector("[data-tab].active").scrollIntoView({ block: "nearest", inline: "nearest" });
   document.getElementById("prev-question").disabled = current === 0;
   document.getElementById("next-question").disabled = current === data.questions.length - 1;
@@ -478,6 +483,200 @@ async function saveMark(mark) {
 markBar.querySelector("[data-change]").addEventListener("click", function () {
   changing = true;
   updateMarkBar();
+});
+
+
+// --- 7. Notes and meta-questions (TG4a) -------------------------------------------------
+const extrasFor = {
+  question: document.querySelector('[data-extras="question"]'),
+  answer: document.querySelector('[data-extras="answer"]'),
+};
+
+// The tabs above each side's extras: "📝 Notes" and "❓ Meta-questions".
+Object.values(extrasFor).forEach(function (extras) {
+  extras.querySelectorAll("[data-extras-tab]").forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      extras.querySelectorAll("[data-extras-tab]").forEach((t) => t.classList.toggle("active", t === tab));
+      extras.querySelectorAll("[data-extras-panel]").forEach(function (panel) {
+        panel.hidden = panel.dataset.extrasPanel !== tab.dataset.extrasTab;
+      });
+    });
+  });
+});
+
+// Show the current question's meta-question lists (and hide the others),
+// and the answer side's extras only once the answer is revealed.
+function showExtras() {
+  const question = data.questions[current];
+  extrasFor.answer.hidden = !revealed.has(question.id);
+  document.querySelectorAll("[data-for-question]").forEach(function (box) {
+    box.hidden = Number(box.dataset.forQuestion) !== question.id;
+  });
+  updateMetaCounts();
+  loadNotes(question);
+}
+
+// "❓ Meta-questions (2)": how many boxes are in the current question's list.
+function updateMetaCounts() {
+  const question = data.questions[current];
+  Object.values(extrasFor).forEach(function (extras) {
+    const list = extras.querySelector(`[data-for-question="${question.id}"] .meta-list`);
+    const count = list ? list.querySelectorAll(".meta-box").length : 0;
+    extras.querySelector("[data-meta-count]").textContent = count ? `(${count})` : "";
+  });
+}
+// Keep the counts right when meta-questions are added or binned: a
+// MutationObserver calls updateMetaCounts whenever a list's contents change.
+const listWatcher = new MutationObserver(updateMetaCounts);
+document.querySelectorAll(".work-extras .meta-list").forEach((list) => listWatcher.observe(list, { childList: true }));
+
+
+// --- The two notes editors (one per side) ---
+// The same small editor as the Error log (editor_setup.js), with the
+// formatting toolbar closed until "Aa Formatting" is pressed.
+const noteCommands = {
+  bold: (editor) => editor.chain().focus().toggleBold().run(),
+  italic: (editor) => editor.chain().focus().toggleItalic().run(),
+  underline: (editor) => editor.chain().focus().toggleUnderline().run(),
+  highlight: (editor) => editor.chain().focus().toggleHighlight({ color: "#fff3a3" }).run(),
+  bulletList: (editor) => editor.chain().focus().toggleBulletList().run(),
+  orderedList: (editor) => editor.chain().focus().toggleOrderedList().run(),
+  mathInline: (editor) => EditorTools.openMathBox(editor, "inline"),
+  mathBlock: (editor) => EditorTools.openMathBox(editor, "block"),
+};
+const notesPicker = document.getElementById("notes-image-picker");
+let pickerTarget = null;   // which side's notes the chosen image goes in
+
+function makeNotes(which) {
+  const extras = extrasFor[which];
+  const field = which === "question" ? "question_notes" : "answer_notes";
+  const notes = {
+    which: which,
+    field: field,                       // "question_notes" or "answer_notes"
+    question: null,                     // the question whose notes are showing
+    loading: false,                     // true while swapping the text in
+    unsaved: false,
+    timer: null,
+    status: extras.querySelector("[data-notes-status]"),
+    edited: extras.querySelector("[data-notes-edited]"),
+  };
+  notes.editor = new TipTap.Editor({
+    element: extras.querySelector("[data-notes-editor]"),
+    extensions: noteEditorExtensions(false,
+      (kind, node, pos) => EditorTools.openMathBox(notes.editor, kind, node, pos),
+      which === "question" ? "Notes on this question…" : "Notes on the mark scheme answer…"),
+    content: "",
+    editorProps: {
+      // Pasting or dropping images uploads them (like notes)
+      handlePaste: function (view, event) {
+        const images = EditorTools.imagesIn(event.clipboardData);
+        if (images.length === 0) return false;
+        images.forEach((file) => uploadNoteImage(notes, file));
+        return true;
+      },
+    },
+    onUpdate: function () {
+      if (notes.loading) return;   // swapping questions isn't a change
+      notes.unsaved = true;
+      notes.status.textContent = "· Unsaved changes…";
+      clearTimeout(notes.timer);
+      notes.timer = setTimeout(() => saveNotes(notes), 1000);
+    },
+  });
+  // Its toolbar, and the "Aa Formatting" button that opens and closes it.
+  const toolbar = extras.querySelector(".mini-toolbar");
+  toolbar.addEventListener("mousedown", (event) => { if (event.target.closest("button")) event.preventDefault(); });
+  toolbar.addEventListener("click", function (event) {
+    const button = event.target.closest("button[data-command]");
+    if (!button) return;
+    if (button.dataset.command === "image") {
+      pickerTarget = notes;
+      notesPicker.click();
+    } else {
+      // Put the cursor back in the editor straight away (the editor's own
+      // focus waits a moment, and fast typing could land elsewhere).
+      notes.editor.view.focus();
+      noteCommands[button.dataset.command](notes.editor);
+    }
+  });
+  const toggle = extras.querySelector('[data-format-toggle="notes"]');
+  // Clicking "Aa Formatting" doesn't take the cursor out of the editor.
+  toggle.addEventListener("mousedown", (event) => event.preventDefault());
+  toggle.addEventListener("click", function () {
+    toolbar.hidden = !toolbar.hidden;
+    toggle.setAttribute("aria-expanded", toolbar.hidden ? "false" : "true");
+    toggle.querySelector("span").textContent = toolbar.hidden ? "▸" : "▾";
+  });
+  return notes;
+}
+
+const notesFor = { question: makeNotes("question"), answer: makeNotes("answer") };
+
+notesPicker.addEventListener("change", function () {
+  if (notesPicker.files.length > 0 && pickerTarget) uploadNoteImage(pickerTarget, notesPicker.files[0]);
+  notesPicker.value = "";
+});
+
+function uploadNoteImage(notes, file) {
+  return EditorTools.uploadImage({
+    editor: notes.editor,
+    url: notes.question.image_url,
+    file: file,
+    position: null,
+    setStatus: (message) => { notes.status.textContent = "· " + message; },
+  });
+}
+
+// Save one side's notes for the question they belong to.
+async function saveNotes(notes) {
+  clearTimeout(notes.timer);
+  if (!notes.question || !notes.unsaved) return;
+  const question = notes.question;
+  const html = notes.editor.getHTML();
+  question[notes.field] = html;   // remember it here too, for switching back
+  notes.status.textContent = "· Saving…";
+  try {
+    const response = await fetch(question.notes_url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ [notes.field]: html }),
+    });
+    const reply = await response.json();
+    if (!response.ok || !reply.saved) throw new Error("Save failed");
+    notes.unsaved = false;
+    question.notes_edited = reply.edited;
+    if (notes.question === question) {
+      notes.status.textContent = "· Saved " + reply.saved_at;
+      notes.edited.textContent = reply.edited ? "Last edited " + reply.edited : "";
+    }
+  } catch (error) {
+    notes.status.textContent = "· Couldn't save. Trying again…";
+    notes.timer = setTimeout(() => saveNotes(notes), 3000);
+  }
+}
+
+// Show a question's notes in both editors (saving the previous ones first).
+function loadNotes(question) {
+  Object.values(notesFor).forEach(function (notes) {
+    if (notes.question === question) return;
+    if (notes.unsaved) saveNotes(notes);
+    notes.question = question;
+    notes.loading = true;
+    notes.editor.commands.setContent(question[notes.field] || "");
+    notes.loading = false;
+    notes.status.textContent = "";
+    notes.edited.textContent = question.notes_edited ? "Last edited " + question.notes_edited : "";
+  });
+}
+
+// Leaving the page with notes still waiting: send them straight away.
+window.addEventListener("pagehide", function () {
+  Object.values(notesFor).forEach(function (notes) {
+    if (notes.unsaved && notes.question) {
+      navigator.sendBeacon(notes.question.notes_url,
+        new Blob([JSON.stringify({ [notes.field]: notes.editor.getHTML() })], { type: "application/json" }));
+    }
+  });
 });
 
 

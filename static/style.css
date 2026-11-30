@@ -2744,3 +2744,42 @@ mark {
     color: var(--red);
     font-weight: 600;
 }
+
+
+/* --- TG4a: Notes and Meta-questions under each side --- */
+.work-extras {
+    margin-top: 12px;
+}
+
+/* The "📝 Notes / ❓ Meta-questions" tabs: buttons that look like the
+   other tabs (the same as the set-up page's "Questions PDF" tabs) */
+.extras-tabs button {
+    background: none;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    padding: 8px 12px;
+    font: inherit;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.extras-tabs button.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+}
+
+/* The notes editor: a little shorter than the Error log's editors */
+.work-notes .ProseMirror {
+    min-height: 90px;
+}
+
+/* "Last edited 30/11/2026 14:05 · Saved 14:06" under the notes */
+.notes-line {
+    margin: 6px 0 0;
+}
+
+/* Meta-question boxes inside a side: a little less space around them */
+.work-extras .meta-box {
+    margin-bottom: 10px;
+}

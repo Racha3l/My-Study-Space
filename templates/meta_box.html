@@ -39,6 +39,10 @@
             <span data-note {{ "hidden" if not item.get("note_title") }}>
                 · on note <a data-note-link href="{{ item.get('note_url', '') }}">{{ item.get("note_title", "") }}</a>
             </span>
+            {# Or the Training ground question it was written on #}
+            <span data-on-question {{ "hidden" if not item.get("question_title") }}>
+                · on <a href="{{ item.get('question_url', '') }}">{{ item.get("question_title", "") }}</a>
+            </span>
             {% endif %}
         </span>
         {# "Still needs an answer": shown (by the CSS) only while the box has

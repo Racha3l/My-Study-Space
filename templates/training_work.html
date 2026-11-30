@@ -9,7 +9,11 @@
      questions     = the questions that are fully set up, in order: id,
                      label, marks, q_from/q_to, a_from/a_to, subtopic,
                      last (your last result before this sitting, or none),
-                     attempt_url and image_url (where marks and snapshots go)
+                     attempt_url and image_url (where marks and snapshots go),
+                     question_notes / answer_notes / notes_edited / notes_url (TG4a)
+     metas         = meta-questions by (question id, "question" or "answer")
+     meta_items    = all of them in one list (for meta_setup.html)
+     tree          = topics and subtopics (for the meta-questions' "Copy into")
      not_ready     = how many questions are left out (not set up yet)
      questions_url = the address of the questions PDF (or none if missing)
      answers_url   = the address of the answers PDF (the questions PDF if
@@ -17,6 +21,62 @@
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
+{% from "mini_toolbar.html" import mini_toolbar %}
+{% from "meta_box.html" import meta_box %}
+
+{# --- TG4a: the Notes and Meta-questions tabs under one side.
+     which = "question" or "answer". The notes editor is ONE per side; its
+     text is swapped when you change question (training_work.js). The
+     meta-question lists are written out for EVERY question, each in a
+     box marked data-for-question="its id"; only the current question's
+     are shown. --- #}
+{% macro extras(which) %}
+{% set about = "question" if which == "question" else "mark scheme answer" %}
+<div class="work-extras" data-extras="{{ which }}" {{ "hidden" if which == "answer" }}>
+    <nav class="tabs extras-tabs" aria-label="Notes and meta-questions">
+        <button type="button" class="active" data-extras-tab="notes">📝 Notes</button>
+        <button type="button" data-extras-tab="meta">❓ Meta-questions <span class="count" data-meta-count></span></button>
+    </nav>
+
+    {# Notes on this question / answer. The toolbar starts closed. #}
+    <div data-extras-panel="notes">
+        <div class="meta-label">
+            <span class="muted small">Your notes on this {{ about }}</span>
+            <button type="button" class="format-toggle" data-format-toggle="notes" aria-expanded="false"
+                    title="Show or hide the formatting tools">Aa Formatting <span aria-hidden="true">▸</span></button>
+        </div>
+        {{ mini_toolbar("notes", start_closed=true) }}
+        <div class="mini-editor work-notes" data-notes-editor></div>
+        <p class="muted small notes-line">
+            <span data-notes-edited></span>
+            <span data-notes-status aria-live="polite"></span>
+        </p>
+    </div>
+
+    {# Meta-questions about this question / mark scheme answer #}
+    <div data-extras-panel="meta" hidden>
+        <p class="muted small">Questions about this {{ about }} {% include "meta_info.html" %}</p>
+        {% for q in questions %}
+        {% set items = metas.get((q.id, which), []) %}
+        {% set key = q.id ~ "-" ~ which %}
+        <div data-for-question="{{ q.id }}" hidden>
+            <div class="meta-list" id="meta-list-{{ key }}">
+                {% for item in items %}{{ meta_box(item, false) }}{% endfor %}
+            </div>
+            <p class="empty" id="meta-empty-{{ key }}" {{ "hidden" if items }}>No meta-questions here yet.</p>
+            <div class="meta-add-row">
+                {# data-list / data-empty / data-status: which list this button
+                   adds to (meta_questions.js), and which question and side #}
+                <button type="button" class="button button-secondary" data-meta-add
+                        data-list="meta-list-{{ key }}" data-empty="meta-empty-{{ key }}" data-status="meta-status-{{ key }}"
+                        data-set-question-id="{{ q.id }}" data-side="{{ which }}">+ Add meta-question</button>
+                <span id="meta-status-{{ key }}" class="save-error small" aria-live="polite"></span>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endmacro %}
 
 {# One side of the screen. which = "question" or "answer". The parts with
    data-... are found and filled in by training_work.js. #}
@@ -58,6 +118,7 @@
         {% endif %}
         <p class="work-message muted" data-message hidden></p>
     </div>
+    {% if which == "question" %}{{ extras("question") }}{% endif %}
     {% if which == "answer" %}
     {# --- TG3: marking. Shown once the answer is revealed. training_work.js
          fills in the mark buttons (0 up to the question's marks) and, after
@@ -76,6 +137,8 @@
         {# Messages: "Saving…", "Mark this question first", problems #}
         <p class="mark-status small" data-mark-status aria-live="polite"></p>
     </div>
+    {# The answer's Notes and Meta-questions: shown once it's revealed #}
+    {{ extras("answer") }}
     {% endif %}
 </section>
 {% endmacro %}
@@ -146,6 +209,20 @@
 </script>
 {# type="module": a modern kind of script that can load other files (here,
    PDF.js) with "import" #}
+{# --- TG4a: the editor files (the same as notes), the maths box, a hidden
+     picker for the 🖼 Image buttons in the notes, and the meta-questions
+     setup (its boxes are already written out above). These normal scripts
+     run first; training_work.js (a module) runs after them. --- #}
+{% include "math_dialog.html" %}
+<input type="file" id="notes-image-picker" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">
+<script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_tools.js') }}"></script>
+{% set meta_note_id = none %}
+{% set meta_show_where = false %}
+{% include "meta_setup.html" %}
 <script type="module" src="{{ url_for('static', filename='js/training_work.js') }}"></script>
 {% endif %}
 {% endblock %}

@@ -18,7 +18,10 @@
   // The data block from meta_setup.html: the meta-questions on the page,
   // the address for adding new ones, and (on a note page) the note's id.
   const pageData = JSON.parse(document.getElementById("meta-data").textContent);
-  // The list the boxes are in, and where new boxes are added.
+  // The list the boxes are in, and where new boxes are added. (A page can
+  // also have SEVERAL lists, e.g. the Training ground has one for each
+  // question and side: then each "+ Add" button names its own list with
+  // data-list="...", and its own empty message with data-empty="...".)
   const list = document.getElementById("meta-list");
   // The blank box that gets copied for each new meta-question.
   const template = document.getElementById("meta-box-template");
@@ -113,6 +116,8 @@
         if (button.dataset.command === "image") {
           chooseImage(state, part);
         } else {
+          // Cursor back in the editor straight away (see training_work.js)
+          state.editors[part].view.focus();
           commands[button.dataset.command](state.editors[part]);
         }
       });
@@ -125,6 +130,8 @@
     // "Aa Formatting": open or close the toolbar above that editor.
     // The arrow turns from ▸ (closed) to ▾ (open).
     box.querySelectorAll("[data-format-toggle]").forEach(function (button) {
+      // Clicking it doesn't take the cursor out of the editor you're in.
+      button.addEventListener("mousedown", (event) => event.preventDefault());
       button.addEventListener("click", function () {
         const toolbar = box.querySelector('.mini-toolbar[data-for="' + button.dataset.formatToggle + '"]');
         toolbar.hidden = !toolbar.hidden;
@@ -289,6 +296,14 @@
     // Where it is (only on the tab; on a note page these aren't in the box).
     const where = box.querySelector("[data-where]");
     if (where) where.textContent = item.where;
+    // The Training ground question it's on (only on the Meta-questions tab)
+    const questionRow = box.querySelector("[data-on-question]");
+    if (questionRow) {
+      questionRow.hidden = !item.question_title;
+      const link = questionRow.querySelector("a");
+      link.textContent = item.question_title;
+      link.href = item.question_url;
+    }
     const noteRow = box.querySelector("[data-note]");
     if (noteRow) {
       noteRow.hidden = !item.note_title;
@@ -306,10 +321,16 @@
   // (data-subtopic-id on the button) or the one chosen in the dropdown.
   document.querySelectorAll("[data-meta-add]").forEach(function (button) {
     button.addEventListener("click", async function () {
-      const message = document.getElementById("meta-add-status");
+      // This button's own message area and list (or the page's only ones).
+      const message = document.getElementById(button.dataset.status || "meta-add-status");
       const chooser = document.getElementById("meta-new-subtopic");
+      const targetList = button.dataset.list ? document.getElementById(button.dataset.list) : list;
+      const targetEmpty = button.dataset.empty ? document.getElementById(button.dataset.empty) : emptyMessage;
       let request;
-      if (pageData.note_id) {
+      if (button.dataset.setQuestionId) {
+        // On a Training ground question: which question, and which side
+        request = { set_question_id: Number(button.dataset.setQuestionId), side: button.dataset.side };
+      } else if (pageData.note_id) {
         request = { note_id: pageData.note_id };
       } else {
         const subtopicId = button.dataset.subtopicId || (chooser && chooser.value);
@@ -330,8 +351,8 @@
         if (!response.ok || !reply.saved) throw new Error(reply.error || "Couldn't add it");
         if (message) message.textContent = "";
         const box = makeBox(reply.item);
-        list.append(box);
-        if (emptyMessage) emptyMessage.hidden = true;
+        targetList.append(box);
+        if (targetEmpty) targetEmpty.hidden = true;
         const state = setUpBox(box, reply.item);
         // Scroll to the new box and put the cursor in its question.
         box.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -490,7 +511,8 @@
   // --- Start: set up every box that's already on the page ---------------------
   // Each item's id matches a box's data-id.
   pageData.items.forEach(function (item) {
-    const box = list.querySelector('.meta-box[data-id="' + item.id + '"]');
+    // (Searched for in the whole page, as there may be several lists.)
+    const box = document.querySelector('.meta-box[data-id="' + item.id + '"]');
     if (box) setUpBox(box, item);
   });
 })();

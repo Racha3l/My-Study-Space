@@ -535,6 +535,24 @@ def create_table():
     #                    mark to full marks can move it to the Bin)
     #   session_id       empty for now: sessions come in Phase 5
 
+    # --- TG4a: notes and meta-questions on each Training ground question ---
+    #   set_questions.question_notes / answer_notes
+    #        your notes on the question, and on its mark scheme answer, as
+    #        small-editor HTML. They belong to the QUESTION, so they're the
+    #        same every time you come back to it.
+    #   set_questions.notes_edited_at   when either was last changed (UTC)
+    add_column_if_missing(connection, "set_questions", "question_notes", "TEXT NOT NULL DEFAULT ''")
+    add_column_if_missing(connection, "set_questions", "answer_notes", "TEXT NOT NULL DEFAULT ''")
+    add_column_if_missing(connection, "set_questions", "notes_edited_at", "TEXT")
+    #   meta_questions.set_question_id   the Training ground question it was
+    #        written on (ON DELETE SET NULL: if that question is removed, the
+    #        meta-question stays, unlinked, like a note's)
+    #   meta_questions.set_question_side  which side: 'question' (about the
+    #        question) or 'answer' (about the mark scheme answer)
+    add_column_if_missing(connection, "meta_questions", "set_question_id",
+                          "INTEGER REFERENCES set_questions(id) ON DELETE SET NULL")
+    add_column_if_missing(connection, "meta_questions", "set_question_side", "TEXT")
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()
