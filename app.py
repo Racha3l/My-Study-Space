@@ -412,6 +412,8 @@ def topic_page(subject_id, topic_id):
         subtopics=subtopics,
         # "Past work" and "To finish" for this topic (see past_work_view)
         view=past_work_view(subject_id, topic_id=topic_id),
+        # Its resources: filed in the topic or any of its subtopics
+        resources=resources_in(subject_id, topic_id=topic_id),
         tags=tags,
         error=error,
         error_form=error_form,
@@ -504,6 +506,8 @@ def subtopic_page(subject_id, subtopic_id):
         subtopic=subtopic,
         # "Past work" and "To finish" for this subtopic (see past_work_view)
         view=past_work_view(subject_id, subtopic_id=subtopic_id),
+        # Its resources
+        resources=resources_in(subject_id, subtopic_id=subtopic_id),
         topics=all_topics,
         notes=subtopic_notes,
         entries=subtopic_entries,
@@ -3297,7 +3301,8 @@ def empty_meta_bin(subject_id):
 # Sessions will be added here when they're built (Phase 5).
 
 # The sections the timeline can be filtered to (?section=...), with their labels.
-PAST_WORK_SECTIONS = {"notes": "Notes", "errors": "Error log", "quiz": "Quiz", "meta": "Meta-questions"}
+PAST_WORK_SECTIONS = {"notes": "Notes", "resources": "Resources", "errors": "Error log",
+                      "quiz": "Quiz", "meta": "Meta-questions"}
 
 
 def work_in_place(subject_id, topic_id, subtopic_id, columns, table, joins="", extra=""):
@@ -3415,10 +3420,12 @@ def past_work(subject_id, topic_id=None, subtopic_id=None):
     trackables = []
 
     def add(when, kind, section, icon, text, title, url, row, **more):
-        """Add one event. **more takes any extra parts (e.g. done_day)."""
+        """Add one event. "where" comes from the row's topic and subtopic
+        names. **more takes any extra parts (e.g. done_day), and can also
+        give "where" directly (resources, which may be filed in a topic)."""
         event = {"when": when, "day": uk_day(when), "kind": kind, "section": section,
                  "icon": icon, "text": text, "title": title, "url": url,
-                 "where": f"{row['topic_name']} › {row['subtopic_name']}"}
+                 "where": f"{row['topic_name']} › {row['subtopic_name']}" if row else ""}
         event.update(more)
         events.append(event)
 
@@ -3506,6 +3513,20 @@ def past_work(subject_id, topic_id=None, subtopic_id=None):
                          meta["answered_at"], "Answered", "Needs an answer")
         if done_day and done_day != uk_day(meta["created_at"]):
             add(meta["answered_at"], "done", "meta", "💬", "Answered a meta-question", title, url, meta)
+
+    # --- Resources: when each was added, and when it was last opened.
+    # Only the LATEST opening time is saved (like a note's last edit), so
+    # "Opened" only shows if that was on a later day than it was added.
+    for resource in resources_in(subject_id, topic_id, subtopic_id):
+        url = url_for("resource_page", subject_id=subject_id, resource_id=resource["id"])
+        # where=...: a resource can be filed in a topic (no subtopic), so
+        # it gives its own "Cells" / "Cells › Mitosis" words.
+        add(resource["created_at"], "started", "resources", resource_icon(resource),
+            "Added a resource", resource["title"], url, None, where=resource_where(resource))
+        opened = resource["last_opened_at"]
+        if opened and uk_day(opened) != uk_day(resource["created_at"]):
+            add(opened, "done", "resources", "👀", "Opened a resource", resource["title"], url, None,
+                where=resource_where(resource))
 
     return events, trackables
 
@@ -3713,6 +3734,7 @@ def past_work_view(subject_id, topic_id=None, subtopic_id=None):
 # The sections search looks in, with their labels and icons (in this order).
 SEARCH_SECTIONS = {
     "notes": ("Notes", "📝"),
+    "resources": ("Resources", "📚"),
     "errors": ("Error log", "❌"),
     "quiz": ("Quiz", "🃏"),
     "meta": ("Meta-questions", "❓"),
@@ -3823,6 +3845,15 @@ def searchable_items(subject_id, topic_id=None, subtopic_id=None):
                       "text": " · ".join(part for part in parts if part),
                       "url": url_for("meta_questions", subject_id=subject_id, folder=f"subtopic-{meta['subtopic_id']}"),
                       "where": where(meta), "edited": max(times), "label": ""})
+    # Resources: title, description, web address and file name. Unfiled
+    # ones (older resources) only show when no topic is chosen.
+    for resource in resources_in(subject_id, topic_id, subtopic_id):
+        parts = [resource["description"], resource["url"], resource["file_name"]]
+        items.append({"section": "resources", "title": resource["title"],
+                      "text": " · ".join(part for part in parts if part),
+                      "url": url_for("resource_page", subject_id=subject_id, resource_id=resource["id"]),
+                      "where": resource_where(resource), "edited": resource["last_edited_at"],
+                      "label": RESOURCE_CATEGORIES.get(resource["category"], "Other")})
     return items
 
 
@@ -4003,6 +4034,19 @@ def resource_rows(subject_id, deleted=False):
     return rows
 
 
+def resources_in(subject_id, topic_id=None, subtopic_id=None):
+    """The resources (not in the Bin) in one subtopic, or in one topic
+    (filed in the topic itself OR in any of its subtopics), newest first.
+    With neither, every resource in the subject. Used by search, Past work
+    and the topic and subtopic pages."""
+    rows = resource_rows(subject_id)
+    if subtopic_id is not None:
+        return [r for r in rows if r["subtopic_id"] == subtopic_id]
+    if topic_id is not None:
+        return [r for r in rows if r["place_topic_id"] == topic_id]
+    return rows
+
+
 def resource_icon(resource):
     """An icon for a resource: the file type's icon, ▶️ or 🔗."""
     if resource["kind"] == "file":
@@ -4011,6 +4055,8 @@ def resource_icon(resource):
 app.add_template_global(resource_icon)
 # Templates can use resource_where too, e.g. {{ resource_where(r) }}
 app.add_template_global(resource_where)
+# ...and the category names, as resource_categories (e.g. on topic pages)
+app.add_template_global(RESOURCE_CATEGORIES, "resource_categories")
 
 
 # The Resources tab. Choices in the address, like the other tabs:

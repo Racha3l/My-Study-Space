@@ -12,6 +12,7 @@
      cards      = this subtopic's quiz cards, newest first
      areas      = the Quiz's area names, e.g. {"flashcards": "Flashcards"}
      view       = "To finish" and "Past work" for this subtopic (past_work_view)
+     resources  = this subtopic's resources, newest first
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -112,6 +113,11 @@
     <p class="muted small">No notes in this subtopic yet.</p>
     {% endif %}
 </div>
+
+{# --- This subtopic's resources (resources_card.html is shared with topic pages) --- #}
+{% set add_folder = "subtopic-" ~ subtopic["id"] %}
+{% set show_where = false %}
+{% include "resources_card.html" %}
 
 {# --- This subtopic's error log entries --- #}
 <div class="card">

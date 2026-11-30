@@ -1,0 +1,35 @@
+{# ------------------------------------------------------------------
+   resources_card.html: the "Resources" card on a topic or subtopic page.
+   Included by topic.html and subtopic.html. The page sets:
+     resources  = the resources to list (resources_in() in app.py)
+     add_folder = which folder "+ Add a resource" opens, e.g. "subtopic-7"
+     show_where = True on a topic page, so each line says where it's filed
+   resource_categories is the category list (a template global from app.py).
+   ------------------------------------------------------------------ #}
+
+<div class="card">
+    <div class="page-header card-header">
+        <h2>Resources</h2>
+        {# Opens the Resources tab on this folder, with "Add to" already set #}
+        <a class="button button-secondary" href="{{ url_for('resources', subject_id=subject['id'], folder=add_folder) }}">+ Add a resource</a>
+    </div>
+    {% if resources %}
+    <ul class="item-list">
+        {% for r in resources %}
+        <li>
+            <span>
+                <span aria-hidden="true">{{ resource_icon(r) }}</span>
+                <a href="{{ url_for('resource_page', subject_id=subject['id'], resource_id=r['id']) }}">{{ r["title"] }}</a>
+                {% if show_where %}<span class="muted small note-path">{{ resource_where(r) }}</span>{% endif %}
+            </span>
+            <span class="item-meta">
+                <span class="chip">{{ resource_categories.get(r["category"], "Other") }}</span>
+                <span class="muted small">Added {{ r["created_at"] | uk_date }}</span>
+            </span>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted small">No resources here yet.</p>
+    {% endif %}
+</div>

@@ -9,6 +9,7 @@
      error      = a message, only if a form went wrong
      error_form = which form the error belongs to: "rename" or "add_subtopic"
      view       = "To finish" and "Past work" for this topic (past_work_view)
+     resources  = this topic's resources (in the topic or its subtopics)
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -71,6 +72,13 @@
         </div>
     </form>
 </div>
+
+{# --- This topic's resources: filed in the topic or any of its subtopics.
+     show_where = True: each says where it's filed. (resources_card.html is
+     shared with subtopic pages.) --- #}
+{% set add_folder = "topic-" ~ topic["id"] %}
+{% set show_where = true %}
+{% include "resources_card.html" %}
 
 {# --- Rename this topic --- #}
 <form method="post" class="card inline-form">
