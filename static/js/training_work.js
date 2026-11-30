@@ -16,6 +16,9 @@
 //      editor per side (its text swapped when you change question, saved
 //      automatically), and the current question's meta-question lists.
 //      (The meta-question boxes themselves are run by meta_questions.js.)
+//   8. (TG4b) the sitting (carry on where you left off), the Model answer
+//      and Cues tabs, and your spec's "can't move on until" rules, with a
+//      "To move on:" checklist and the browser's "Leave page?" warning.
 // This is a "module" script (see the template), so it can use "await" and
 // "import" at the top level.
 // ------------------------------------------------------------------
@@ -68,8 +71,12 @@ function makeSide(which) {
 const sides = { question: makeSide("question"), answer: makeSide("answer") };
 
 let current = 0;                 // which question (its place in the list)
-const revealed = new Set();      // the questions whose answer has been revealed
+// This sitting (TG4b): the answers already revealed in it and its marks,
+// so "Continue where you left off" brings them back.
+const sitting = data.sitting;
+const revealed = new Set(sitting.revealed);   // the questions whose answer has been revealed
 const marked = new Map();        // this sitting's results: question id -> result
+Object.entries(sitting.marked).forEach(([id, result]) => marked.set(Number(id), result));
 let changing = false;            // true while "Change mark" is open
 
 // Show a message in a side instead of pages (e.g. "PDF missing").
@@ -170,12 +177,17 @@ function showQuestion(index) {
   index = Math.max(0, Math.min(index, data.questions.length - 1));
   // Your spec's rule: once an answer is revealed, mark it before moving on.
   const here = data.questions[current];
-  if (index !== current && revealed.has(here.id) && !marked.has(here.id)) {
-    setMarkStatus("Mark this question first: how many marks did you get?", true);
+  const needs = stillNeeds(here);
+  if (index !== current && needs.length) {
+    setMarkStatus("Before moving on: " + needs.join(", ") + ".", true);
     markBar.scrollIntoView({ behavior: "smooth", block: "nearest" });
     return;
   }
-  if (index !== current) changing = false;
+  if (index !== current) {
+    changing = false;
+    // Remember where you are, so "Continue where you left off" comes back here.
+    postJson(sitting.current_url, { question_id: data.questions[index].id });
+  }
   current = index;
   tabs.forEach(function (tab) {
     const isCurrent = Number(tab.dataset.tab) === current;
@@ -186,6 +198,7 @@ function showQuestion(index) {
   showTabResults();
   updateMarkBar();
   showExtras();
+  updateMoveOn();
   document.querySelector("[data-tab].active").scrollIntoView({ block: "nearest", inline: "nearest" });
   document.getElementById("prev-question").disabled = current === 0;
   document.getElementById("next-question").disabled = current === data.questions.length - 1;
@@ -211,9 +224,20 @@ document.addEventListener("keydown", function (event) {
 
 // --- 3. Reveal ---------------------------------------------------------------------------
 document.querySelector("[data-reveal]").addEventListener("click", function () {
-  revealed.add(data.questions[current].id);
+  const question = data.questions[current];
+  revealed.add(question.id);
+  // Saved in the sitting: seeing the answer means your next mark for this
+  // question won't count as a first attempt if you leave without marking.
+  postJson(sitting.reveal_url, { question_id: question.id });
   showQuestion(current);   // redraws, now with the answer
 });
+
+// Send JSON to the server in the background (used for small things like
+// "which question am I on"). Problems are ignored: they don't lose any work.
+function postJson(url, body) {
+  return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .catch(() => null);
+}
 
 
 // --- 4. Zoom, Whole PDF, Swap sides --------------------------------------------------
@@ -448,7 +472,7 @@ async function saveMark(mark) {
   }
   saving = true;
   const result = marked.get(question.id);
-  const body = { marks_scored: mark };
+  const body = { marks_scored: mark, sitting_id: sitting.id };
   try {
     // A cross needs an Error log entry with pictures of the pages, unless
     // this attempt already has one.
@@ -471,7 +495,11 @@ async function saveMark(mark) {
     showTabResults();
     showScore();
     updateMarkBar();
+    showExtras();
+    updateMoveOn();
     if (reply.entry_created) setMarkStatus("Added to the Error log, with pictures of the question and mark scheme.");
+    // A cross: open the Model answer tab, as that's what's needed next.
+    if (!reply.result.correct) openExtrasTab("answer", "model");
   } catch (error) {
     setMarkStatus(error.message + " Please try again.", true);
   } finally {
@@ -514,6 +542,8 @@ function showExtras() {
   });
   updateMetaCounts();
   loadNotes(question);
+  loadModel(question);
+  loadCues(question);
 }
 
 // "❓ Meta-questions (2)": how many boxes are in the current question's list.
@@ -613,7 +643,12 @@ function makeNotes(which) {
 const notesFor = { question: makeNotes("question"), answer: makeNotes("answer") };
 
 notesPicker.addEventListener("change", function () {
-  if (notesPicker.files.length > 0 && pickerTarget) uploadNoteImage(pickerTarget, notesPicker.files[0]);
+  if (notesPicker.files.length > 0 && pickerTarget) {
+    // pickerTarget is a notes editor, or {custom: an upload function}
+    // (the model answer and cue editors, part 8).
+    if (pickerTarget.custom) pickerTarget.custom(notesPicker.files[0]);
+    else uploadNoteImage(pickerTarget, notesPicker.files[0]);
+  }
   notesPicker.value = "";
 });
 
@@ -680,6 +715,307 @@ window.addEventListener("pagehide", function () {
 });
 
 
-// --- Start on the first question ---
+// --- 8. The rules, the model answer, cues and finishing (TG4b) --------------------------
+
+// What a question still needs before you can move on (your spec's rules).
+// Only for questions revealed in this sitting: unrevealed ones can be skipped.
+function stillNeeds(question) {
+  if (!revealed.has(question.id)) return [];
+  const result = marked.get(question.id);
+  if (!result) return ["mark it"];
+  const needs = [];
+  // Meta-questions on BOTH sides need answers (the box has the class
+  // "unanswered" until its answer is written: see meta_questions.js).
+  const unanswered = document.querySelectorAll(
+    `[data-for-question="${question.id}"] .meta-box.unanswered`).length;
+  if (unanswered) needs.push(`answer ${unanswered} meta-question${unanswered === 1 ? "" : "s"}`);
+  if (!result.correct) {
+    if (!question.cues.length) needs.push("add a cue");
+    if (!hasWords(result.model_answer)) needs.push("write the model answer");
+  }
+  return needs;
+}
+
+// True if some editor HTML has anything in it (text, a picture or maths).
+function hasWords(html) {
+  if (!html) return false;
+  if (html.includes("<img") || html.includes("data-latex")) return true;
+  const box = document.createElement("div");
+  box.innerHTML = html;
+  return box.textContent.trim() !== "";
+}
+
+// The "To move on:" checklist under the marking bar, ticked off as you go.
+const moveOn = document.querySelector("[data-move-on]");
+function updateMoveOn() {
+  const question = data.questions[current];
+  const result = marked.get(question.id);
+  if (!revealed.has(question.id) || !result) {
+    moveOn.hidden = true;
+    return;
+  }
+  const needs = stillNeeds(question);
+  // Every rule for this question, ticked (✓) if it's met.
+  const unanswered = needs.find((n) => n.startsWith("answer"));
+  const rules = [["Marked", true], [unanswered ? unanswered[0].toUpperCase() + unanswered.slice(1) : "Meta-questions answered", !unanswered]];
+  if (!result.correct) {
+    rules.push(["Add a cue", question.cues.length > 0]);
+    rules.push(["Write the model answer", hasWords(result.model_answer)]);
+  }
+  const list = moveOn.querySelector("[data-move-on-list]");
+  list.textContent = "";
+  rules.forEach(function ([text, done]) {
+    const item = document.createElement("li");
+    item.className = done ? "done" : "";
+    item.textContent = (done ? "✓ " : "☐ ") + text;
+    list.append(item);
+  });
+  moveOn.hidden = false;
+  moveOn.classList.toggle("all-done", needs.length === 0);
+  // Once everything's done, the red "Before moving on…" message goes away.
+  if (needs.length === 0 && markStatus.textContent.startsWith("Before moving on")) setMarkStatus("");
+  checkFinished();
+}
+
+// Meta-question boxes change (added, binned, answered): update the checklist.
+// attributeFilter "class": a box gains / loses "unanswered" when it's saved.
+// It watches ONLY the meta-question panels (watching the checklist too
+// would make each update trigger another, forever).
+const metaWatcher = new MutationObserver(updateMoveOn);
+document.querySelectorAll('.work-extras [data-extras-panel="meta"]').forEach(function (panel) {
+  metaWatcher.observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ["class"] });
+});
+
+// Open one of a side's tabs, e.g. openExtrasTab("answer", "model").
+function openExtrasTab(which, name) {
+  const tab = extrasFor[which].querySelector(`[data-extras-tab="${name}"]`);
+  if (tab) tab.click();
+}
+
+// When every question has been marked in this sitting and meets the rules,
+// tell the server the sitting is finished (it checks too).
+let finished = false;
+async function checkFinished() {
+  if (finished) return;
+  const allDone = data.questions.every((q) => marked.has(q.id) && stillNeeds(q).length === 0);
+  if (!allDone) return;
+  const response = await postJson(sitting.finish_url, {});
+  if (!response) return;
+  const reply = await response.json();
+  if (reply.finished) {
+    finished = true;
+    document.getElementById("sitting-score").textContent += " · 🎉 Sitting complete";
+  }
+}
+
+// The browser's own "Leave page?" warning, if a revealed question isn't done.
+// (Everything is saved anyway, and "Continue where you left off" brings you
+// back; this just stops you leaving by accident.)
+window.addEventListener("beforeunload", function (event) {
+  if (data.questions.some((q) => stillNeeds(q).length)) {
+    event.preventDefault();
+    event.returnValue = "";   // older browsers need this as well
+  }
+});
+
+
+// --- The Model answer tab: one editor, swapped per question ---
+const modelBox = document.querySelector("[data-model-box]");
+const modelNone = document.querySelector("[data-model-none]");
+const modelTrigger = document.querySelector("[data-model-trigger]");
+const modelStatus = document.querySelector("[data-model-status]");
+const model = { question: null, loading: false, timer: null, unsaved: false };
+
+model.editor = new TipTap.Editor({
+  element: document.querySelector("[data-model-editor]"),
+  extensions: noteEditorExtensions(false,
+    (kind, node, pos) => EditorTools.openMathBox(model.editor, kind, node, pos),
+    "The answer that would get full marks…"),
+  content: "",
+  editorProps: {
+    handlePaste: function (view, event) {
+      const images = EditorTools.imagesIn(event.clipboardData);
+      if (images.length === 0) return false;
+      images.forEach((file) => uploadModelImage(file));
+      return true;
+    },
+  },
+  onUpdate: function () {
+    if (model.loading) return;
+    scheduleModelSave();
+    // The checklist updates as soon as you start typing
+    const result = marked.get(model.question.id);
+    if (result) { result.model_answer = model.editor.getHTML(); updateMoveOn(); }
+  },
+});
+modelTrigger.addEventListener("input", scheduleModelSave);
+wireToolbar(extrasFor.answer, "model", () => model.editor, (file) => uploadModelImage(file));
+
+function uploadModelImage(file) {
+  const result = marked.get(model.question.id);
+  return EditorTools.uploadImage({ editor: model.editor, url: result.entry_image_url, file: file, position: null,
+                                   setStatus: (message) => { modelStatus.textContent = "· " + message; } });
+}
+
+function scheduleModelSave() {
+  if (model.loading) return;
+  model.unsaved = true;
+  modelStatus.textContent = "· Unsaved changes…";
+  clearTimeout(model.timer);
+  model.timer = setTimeout(saveModel, 1000);
+}
+
+// Saved into the Error log entry (the same save as the entry's own page).
+async function saveModel() {
+  clearTimeout(model.timer);
+  const question = model.question;
+  const result = question && marked.get(question.id);
+  if (!result || !result.entry_save_url || !model.unsaved) return;
+  result.model_answer = model.editor.getHTML();
+  result.trigger_note = modelTrigger.value;
+  modelStatus.textContent = "· Saving…";
+  try {
+    const response = await fetch(result.entry_save_url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model_answer: result.model_answer, trigger_note: result.trigger_note }),
+    });
+    const reply = await response.json();
+    if (!response.ok || !reply.saved) throw new Error("Save failed");
+    model.unsaved = false;
+    modelStatus.textContent = "· Saved " + reply.saved_at +
+      (reply.missing.length ? "" : " · the entry is complete and will be retested");
+    updateMoveOn();
+  } catch (error) {
+    modelStatus.textContent = "· Couldn't save. Trying again…";
+    model.timer = setTimeout(saveModel, 3000);
+  }
+}
+
+// Show the current question's model answer (only for a cross with an entry).
+function loadModel(question) {
+  if (model.question !== question && model.unsaved) saveModel();
+  const result = marked.get(question.id);
+  const show = Boolean(result && !result.correct && result.entry_save_url);
+  modelBox.hidden = !show;
+  modelNone.hidden = show;
+  if (!show || model.question === question) { model.question = question; return; }
+  model.question = question;
+  model.loading = true;
+  model.editor.commands.setContent(result.model_answer || "");
+  modelTrigger.value = result.trigger_note || "";
+  model.loading = false;
+  modelStatus.textContent = "";
+  document.querySelector("[data-model-entry]").href = result.entry_url || "#";
+}
+
+
+// --- The Cues tab: two editors (front and back) and the deck ---
+const cueEditors = {};
+["front", "back"].forEach(function (part) {
+  cueEditors[part] = new TipTap.Editor({
+    element: document.querySelector(`[data-cue-editor="${part}"]`),
+    extensions: noteEditorExtensions(false,
+      (kind, node, pos) => EditorTools.openMathBox(cueEditors[part], kind, node, pos),
+      part === "front" ? "e.g. What must you name when asked for a limiting factor?" : "The answer…"),
+    content: "",
+  });
+  wireToolbar(extrasFor.answer, "cue-" + part, () => cueEditors[part], function (file) {
+    return EditorTools.uploadImage({ editor: cueEditors[part], url: data.questions[current].cue_image_url,
+                                     file: file, position: null, setStatus: (m) => { cueStatus.textContent = m; } });
+  });
+});
+const cueStatus = document.querySelector("[data-cue-status]");
+const cueArea = document.querySelector("[data-cue-area]");
+const cueSubtopic = document.querySelector("[data-cue-subtopic]");
+
+// Show the current question's cues, and set the deck to its subtopic.
+function loadCues(question) {
+  cueSubtopic.value = String(question.subtopic_id);
+  const list = document.querySelector("[data-cue-list]");
+  list.textContent = "";
+  question.cues.forEach(function (cue) {
+    const item = document.createElement("li");
+    const link = document.createElement("a");
+    link.href = cue.url;
+    link.textContent = "✓ " + cue.label;
+    item.append(link);
+    list.append(item);
+  });
+  extrasFor.answer.querySelector("[data-cue-count]").textContent = question.cues.length ? `(${question.cues.length})` : "";
+}
+
+document.querySelector("[data-cue-add]").addEventListener("click", async function (event) {
+  const button = event.currentTarget;
+  const question = data.questions[current];
+  if (cueEditors.front.isEmpty || cueEditors.back.isEmpty) {
+    cueStatus.textContent = "Write the front and the back first.";
+    return;
+  }
+  button.disabled = true;
+  cueStatus.textContent = "Adding…";
+  try {
+    const response = await fetch(question.cue_url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ front: cueEditors.front.getHTML(), back: cueEditors.back.getHTML(),
+                             area: cueArea.value, subtopic_id: Number(cueSubtopic.value) }),
+    });
+    const reply = await response.json();
+    if (!response.ok || !reply.saved) throw new Error(reply.error || "Couldn't add it.");
+    question.cues = reply.cues;
+    cueEditors.front.commands.clearContent();
+    cueEditors.back.commands.clearContent();
+    cueStatus.textContent = "Added to the Quiz.";
+    loadCues(question);
+    updateMoveOn();
+  } catch (error) {
+    cueStatus.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+
+// The formatting toolbar for one editor in a side's extras, plus its
+// "Aa Formatting" button (the same as the notes toolbars in part 7).
+//   name     - the toolbar's data-for, e.g. "model" or "cue-front"
+//   editorOf - gives the editor; upload - what the 🖼 Image button does
+function wireToolbar(extras, name, editorOf, upload) {
+  const toolbar = extras.querySelector(`.mini-toolbar[data-for="${name}"]`);
+  const picker = document.getElementById("notes-image-picker");
+  toolbar.addEventListener("mousedown", (event) => { if (event.target.closest("button")) event.preventDefault(); });
+  toolbar.addEventListener("click", function (event) {
+    const button = event.target.closest("button[data-command]");
+    if (!button) return;
+    if (button.dataset.command === "image") {
+      // The shared hidden picker: send the chosen file to this editor
+      pickerTarget = { custom: upload };
+      picker.click();
+    } else {
+      editorOf().view.focus();
+      noteCommands[button.dataset.command](editorOf());
+    }
+  });
+  const toggle = extras.querySelector(`[data-format-toggle="${name}"]`);
+  toggle.addEventListener("mousedown", (event) => event.preventDefault());
+  toggle.addEventListener("click", function () {
+    toolbar.hidden = !toolbar.hidden;
+    toggle.setAttribute("aria-expanded", toolbar.hidden ? "false" : "true");
+    toggle.querySelector("span").textContent = toolbar.hidden ? "▸" : "▾";
+  });
+}
+
+// Leaving the page with the model answer still waiting: send it now.
+window.addEventListener("pagehide", function () {
+  const result = model.question && marked.get(model.question.id);
+  if (model.unsaved && result && result.entry_save_url) {
+    navigator.sendBeacon(result.entry_save_url, new Blob([JSON.stringify(
+      { model_answer: model.editor.getHTML(), trigger_note: modelTrigger.value })], { type: "application/json" }));
+  }
+});
+
+
+// --- Start: where you left off (or the first question) ---
 showScore();
-showQuestion(0);
+showQuestion(sitting.start);

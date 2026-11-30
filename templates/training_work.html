@@ -34,6 +34,11 @@
 {% set about = "question" if which == "question" else "mark scheme answer" %}
 <div class="work-extras" data-extras="{{ which }}" {{ "hidden" if which == "answer" }}>
     <nav class="tabs extras-tabs" aria-label="Notes and meta-questions">
+        {% if which == "answer" %}
+        {# TG4b: only on the answer side #}
+        <button type="button" data-extras-tab="model">✍️ Model answer</button>
+        <button type="button" data-extras-tab="cues">🃏 Cues <span class="count" data-cue-count></span></button>
+        {% endif %}
         <button type="button" class="active" data-extras-tab="notes">📝 Notes</button>
         <button type="button" data-extras-tab="meta">❓ Meta-questions <span class="count" data-meta-count></span></button>
     </nav>
@@ -52,6 +57,61 @@
             <span data-notes-status aria-live="polite"></span>
         </p>
     </div>
+
+    {% if which == "answer" %}
+    {# --- TG4b: the model answer. It's saved into this question's Error log
+         entry (made when you lose marks), with a trigger, so the entry is
+         complete and gets retested. Shown only for a cross. --- #}
+    <div data-extras-panel="model" hidden>
+        <p class="muted small" data-model-none>You only need a model answer when you lose marks.</p>
+        <div data-model-box hidden>
+            <div class="meta-label">
+                <span class="muted small">Write the full-marks answer, or add a photo of it (🖼 Image)</span>
+                <button type="button" class="format-toggle" data-format-toggle="model" aria-expanded="false"
+                        title="Show or hide the formatting tools">Aa Formatting <span aria-hidden="true">▸</span></button>
+            </div>
+            {{ mini_toolbar("model", start_closed=true) }}
+            <div class="mini-editor work-notes" data-model-editor></div>
+            <label for="model-trigger" class="small">Trigger <span class="muted">(a quick cue for answering it right next time)</span></label>
+            <input type="text" id="model-trigger" data-model-trigger maxlength="1000"
+                   placeholder="e.g. Limiting factor → name the OTHER factor">
+            <p class="muted small notes-line">
+                Saved in <a data-model-entry>its Error log entry</a>
+                <span data-model-status aria-live="polite"></span>
+            </p>
+        </div>
+    </div>
+
+    {# --- TG4b: cues. "+ Add a cue" makes a quiz card (front and back) in the
+         deck you choose; this question's cues are listed underneath. --- #}
+    <div data-extras-panel="cues" hidden>
+        <p class="muted small">A cue is a quiz card that helps you remember how to answer this next time.</p>
+        <div class="meta-label"><span class="small"><strong>Front</strong></span>
+            <button type="button" class="format-toggle" data-format-toggle="cue-front" aria-expanded="false">Aa Formatting <span aria-hidden="true">▸</span></button></div>
+        {{ mini_toolbar("cue-front", start_closed=true) }}
+        <div class="mini-editor work-cue" data-cue-editor="front"></div>
+        <div class="meta-label"><span class="small"><strong>Back</strong></span>
+            <button type="button" class="format-toggle" data-format-toggle="cue-back" aria-expanded="false">Aa Formatting <span aria-hidden="true">▸</span></button></div>
+        {{ mini_toolbar("cue-back", start_closed=true) }}
+        <div class="mini-editor work-cue" data-cue-editor="back"></div>
+        <div class="meta-add-row cue-deck">
+            {# Which deck: an area, and a subtopic (starts on the question's) #}
+            <select class="compact-select" data-cue-area aria-label="Quiz area">
+                {% for value, label in quiz_areas.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+            <select class="compact-select" data-cue-subtopic aria-label="Subtopic">
+                {% for item in tree if item.subtopics %}
+                <optgroup label="{{ item.topic['name'] }}">
+                    {% for sub in item.subtopics %}<option value="{{ sub.id }}">{{ sub.name }}</option>{% endfor %}
+                </optgroup>
+                {% endfor %}
+            </select>
+            <button type="button" class="button" data-cue-add>+ Add cue</button>
+            <span class="small" data-cue-status aria-live="polite"></span>
+        </div>
+        <ul class="cue-list" data-cue-list></ul>
+    </div>
+    {% endif %}
 
     {# Meta-questions about this question / mark scheme answer #}
     <div data-extras-panel="meta" hidden>
@@ -136,6 +196,12 @@
         </div>
         {# Messages: "Saving…", "Mark this question first", problems #}
         <p class="mark-status small" data-mark-status aria-live="polite"></p>
+        {# TG4b: what's still needed before you can move on (filled in by
+           training_work.js, and ticked off as you go) #}
+        <div class="move-on" data-move-on hidden>
+            <strong>To move on:</strong>
+            <ul data-move-on-list></ul>
+        </div>
     </div>
     {# The answer's Notes and Meta-questions: shown once it's revealed #}
     {{ extras("answer") }}
@@ -162,7 +228,23 @@
     </span>
 </div>
 
-{% if not questions %}
+{% if ask %}
+{# --- TG4b: there's an unfinished sitting. Ask what to do. --- #}
+<div class="card sitting-choice">
+    <h2>Carry on where you left off?</h2>
+    <p>
+        You started this set before and didn't finish
+        {%- if unfinished.label %}: you were on <strong>Q{{ unfinished.label }}</strong>{% endif %}
+        ({{ unfinished.marked }} of {{ unfinished.total }} question{{ "" if unfinished.total == 1 else "s" }} marked),
+        last active {{ unfinished.last_active | uk_datetime }}.
+    </p>
+    <p class="header-actions">
+        <a class="button" href="{{ url_for('question_set_page', subject_id=subject['id'], set_id=qset['id'], sitting='continue') }}">▶ Continue where you left off</a>
+        <a class="button button-secondary" href="{{ url_for('question_set_page', subject_id=subject['id'], set_id=qset['id'], sitting='new') }}">Start a new sitting</a>
+    </p>
+    <p class="muted small">A new sitting starts at the first question with every answer hidden. Anything you wrote is kept.</p>
+</div>
+{% elif not questions %}
 <p class="empty">No questions are set up yet. <a href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">Set up the questions</a> first.</p>
 {% elif not questions_url %}
 <p class="empty">The questions PDF is missing (it may be in the Bin). Choose another on the <a href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">set-up page</a>.</p>
@@ -202,6 +284,7 @@
     "questions_url": questions_url,
     "answers_url": answers_url,
     "set_id": qset["id"],
+    "sitting": sitting,
     "pdfjs": url_for("static", filename="vendor/pdfjs/pdf.min.mjs"),
     "pdfjs_worker": url_for("static", filename="vendor/pdfjs/pdf.worker.min.mjs"),
     "pdfjs_folder": url_for("static", filename="vendor/pdfjs/")

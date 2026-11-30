@@ -7,6 +7,7 @@
    quiz_card.js swaps the labels and buttons when the type changes.
    app.py sends this template:
      copied_from = where the meta-question it was copied from is (or nothing)
+     from_question = the Training ground question it was made from as a cue (or nothing)
      subject    = the subject you're in
      card       = this card (plus topic_name, subtopic_name, topic_id)
      items      = how many items (cards to review) it makes right now
@@ -68,6 +69,13 @@
 {# --- Copied from a meta-question? (Meta-questions 2) Link back to it,
      so the thinking behind the card is easy to find. The card is a separate
      copy: changing one doesn't change the other. --- #}
+{# --- Made as a cue from a Training ground question? Link back to it. --- #}
+{% if from_question %}
+<p class="muted small copied-from">
+    🎯 A cue from <a href="{{ url_for('question_set_page', subject_id=subject['id'], set_id=from_question['set_id']) }}">{{ from_question["title"] }} · Q{{ from_question["label"] }}</a>
+</p>
+{% endif %}
+
 {% if copied_from %}
 <p class="muted small copied-from">
     ❓ Copied from a meta-question in

@@ -2783,3 +2783,61 @@ mark {
 .work-extras .meta-box {
     margin-bottom: 10px;
 }
+
+
+/* --- TG4b: sittings, the checklist, model answers and cues --- */
+
+/* "Carry on where you left off?" */
+.sitting-choice {
+    border-left: 4px solid var(--accent);
+}
+
+/* "To move on:" under the marking bar: amber while something's missing,
+   green once everything is done */
+.move-on {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    background: #fff6e5;
+    font-size: 0.9rem;
+}
+
+.move-on.all-done {
+    background: #e9f6ef;
+}
+
+.move-on ul {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 16px;
+}
+
+/* A rule that's met: green */
+.move-on li.done {
+    color: var(--green);
+    font-weight: 600;
+}
+
+/* The cue editors are short: a card is only a line or two */
+.work-cue .ProseMirror {
+    min-height: 50px;
+}
+
+.cue-deck {
+    margin: 10px 0;
+}
+
+/* The question's cues, each a link to its card */
+.cue-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.cue-list li {
+    padding: 3px 0;
+    font-size: 0.9rem;
+}

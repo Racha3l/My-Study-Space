@@ -553,6 +553,55 @@ def create_table():
                           "INTEGER REFERENCES set_questions(id) ON DELETE SET NULL")
     add_column_if_missing(connection, "meta_questions", "set_question_side", "TEXT")
 
+    # --- TG4b: cues, and sittings ---------------------------------------
+    #   quiz_cards.from_question_id  the Training ground question a card was
+    #        made from (a "cue"). SET NULL: if the question is removed, the
+    #        card stays, unlinked.
+    add_column_if_missing(connection, "quiz_cards", "from_question_id",
+                          "INTEGER REFERENCES set_questions(id) ON DELETE SET NULL")
+
+    # sittings: one go at working through a question set, so you can carry
+    # on where you left off.
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sittings (
+            id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+            set_id              INTEGER NOT NULL REFERENCES question_sets(id) ON DELETE CASCADE,
+            started_at          TEXT NOT NULL,
+            last_active_at      TEXT NOT NULL,
+            current_question_id INTEGER REFERENCES set_questions(id) ON DELETE SET NULL,
+            finished_at         TEXT,
+            session_id          INTEGER
+        )
+        """
+    )
+    # What the parts mean:
+    #   set_id ... CASCADE    which set (deleted with it)
+    #   last_active_at        when you last did something in it (UTC)
+    #   current_question_id   the question you were on, to carry on from
+    #   finished_at           empty = still open (you can continue it). Set
+    #                         when every question is done, or when you choose
+    #                         "Start a new sitting" instead.
+    #   session_id            empty for now: sessions come in Phase 5
+
+    # sitting_reveals: each answer you revealed in a sitting. Seeing an
+    # answer means your next mark for that question isn't a FIRST attempt.
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS sitting_reveals (
+            sitting_id  INTEGER NOT NULL REFERENCES sittings(id) ON DELETE CASCADE,
+            question_id INTEGER NOT NULL REFERENCES set_questions(id) ON DELETE CASCADE,
+            revealed_at TEXT NOT NULL,
+            UNIQUE (sitting_id, question_id)
+        )
+        """
+    )
+    #   UNIQUE (sitting_id, question_id): each answer counts once per sitting
+
+    #   question_attempts.sitting_id  which sitting a mark was given in
+    add_column_if_missing(connection, "question_attempts", "sitting_id",
+                          "INTEGER REFERENCES sittings(id) ON DELETE SET NULL")
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

@@ -2434,9 +2434,22 @@ def quiz_card(subject_id, card_id):
         ).fetchone()
         connection.close()
 
+    # Or made as a cue from a Training ground question (TG4b)?
+    from_question = None
+    if card["from_question_id"]:
+        connection = get_connection()
+        from_question = connection.execute(
+            "SELECT set_questions.label, question_sets.id AS set_id, question_sets.title "
+            "FROM set_questions JOIN question_sets ON set_questions.set_id = question_sets.id "
+            "WHERE set_questions.id = ? AND question_sets.deleted_at IS NULL",
+            (card["from_question_id"],),
+        ).fetchone()
+        connection.close()
+
     return render_template(
         "quiz_card.html",
         copied_from=copied_from,
+        from_question=from_question,
         card_items=card_items,
         history=history,
         item_label=item_label,
@@ -4576,7 +4589,12 @@ def training(subject_id):
             "attempted": len(latest),
             "scored": sum(a["marks_scored"] for a in latest.values()),
             "available": sum(a["marks_available"] for a in latest.values()),
+            # An unfinished sitting with work in it: the button says "Continue"
+            "in_progress": False,
         }
+        unfinished = open_sitting(s["id"])
+        if unfinished and sitting_has_work(unfinished["id"]):
+            counts[s["id"]]["in_progress"] = True
     binned = None
     binned_id = request.args.get("binned", type=int)
     if binned_id:
@@ -4871,7 +4889,60 @@ def question_set_page(subject_id, set_id):
         return redirect(url_for("training_bin", subject_id=subject_id))
     questions = set_questions_of(set_id)
     ready = [q for q in questions if not question_missing(q)]
-    latest = latest_attempts([q["id"] for q in ready])
+
+    # --- Which sitting (TG4b) ---
+    #   ?sitting=continue  carry on with the unfinished one
+    #   ?sitting=new       finish that one, and start a new one
+    #   neither            if there's unfinished work, ASK which you want
+    sitting = open_sitting(set_id)
+    choice = request.args.get("sitting", "")
+    if sitting and sitting_has_work(sitting["id"]) and choice != "continue":
+        if choice != "new":
+            # Show just the "Continue / Start a new sitting" choice.
+            current = next((q for q in questions if q["id"] == sitting["current_question_id"]), None)
+            connection = get_connection()
+            marked = connection.execute("SELECT COUNT(DISTINCT question_id) FROM question_attempts WHERE sitting_id = ?",
+                                        (sitting["id"],)).fetchone()[0]
+            connection.close()
+            return render_template("training_work.html", subject=subject, qset=qset, ask=True,
+                                   # just for the heading ("4 questions · 1 not set up yet")
+                                   questions=[{"label": q["label"]} for q in ready],
+                                   not_ready=len(questions) - len(ready),
+                                   unfinished={"last_active": sitting["last_active_at"],
+                                               "label": current["label"] if current else None,
+                                               "marked": marked, "total": len(ready)})
+        connection = get_connection()
+        connection.execute("UPDATE sittings SET finished_at = ? WHERE id = ?", (now_for_saving(), sitting["id"]))
+        connection.commit()
+        connection.close()
+        sitting = None
+    if sitting is None:
+        # A new sitting. (An unfinished one with nothing done in it is simply
+        # reused, so opening the page doesn't pile up empty sittings.)
+        now = now_for_saving()
+        connection = get_connection()
+        cursor = connection.execute("INSERT INTO sittings (set_id, started_at, last_active_at) VALUES (?, ?, ?)",
+                                    (set_id, now, now))
+        connection.commit()
+        sitting = connection.execute("SELECT * FROM sittings WHERE id = ?", (cursor.lastrowid,)).fetchone()
+        connection.close()
+    # What was already done in this sitting: the answers revealed, and each
+    # question's latest mark in it.
+    connection = get_connection()
+    revealed_ids = [r["question_id"] for r in connection.execute(
+        "SELECT question_id FROM sitting_reveals WHERE sitting_id = ?", (sitting["id"],))]
+    sitting_marks = {}
+    for attempt in connection.execute("SELECT * FROM question_attempts WHERE sitting_id = ? ORDER BY attempted_at, id",
+                                      (sitting["id"],)):
+        sitting_marks[attempt["question_id"]] = attempt   # later ones replace earlier ones
+    connection.close()
+    # Your last result BEFORE this sitting, for each question's tab.
+    connection = get_connection()
+    latest = {}
+    for attempt in connection.execute(
+            "SELECT * FROM question_attempts WHERE sitting_id IS NOT ? ORDER BY attempted_at, id", (sitting["id"],)):
+        latest[attempt["question_id"]] = attempt
+    connection.close()
     # Each question's meta-questions (TG4a), by question id and side.
     connection = get_connection()
     meta_rows_here = connection.execute(
@@ -4909,8 +4980,24 @@ def question_set_page(subject_id, set_id):
                     "answer_notes": q["answer_notes"],
                     "notes_edited": uk_datetime(q["notes_edited_at"]) if q["notes_edited_at"] else "",
                     "notes_url": url_for("save_question_notes", subject_id=subject_id, question_id=q["id"]),
-                    "image_url": url_for("upload_question_snapshot", subject_id=subject_id, question_id=q["id"])}
+                    "image_url": url_for("upload_question_snapshot", subject_id=subject_id, question_id=q["id"]),
+                    # TG4b: its cues, and where to add one
+                    "subtopic_id": q["subtopic_id"],
+                    "cues": question_cues(subject_id, q["id"]),
+                    "cue_url": url_for("add_question_cue", subject_id=subject_id, question_id=q["id"]),
+                    "cue_image_url": url_for("upload_cue_image", subject_id=subject_id, question_id=q["id"])}
                    for q in ready],
+        # TG4b: this sitting, and what's already been done in it
+        sitting={
+            "id": sitting["id"],
+            "revealed": revealed_ids,
+            "marked": {q_id: attempt_result(subject_id, a) for q_id, a in sitting_marks.items()},
+            "start": next((i for i, q in enumerate(ready) if q["id"] == sitting["current_question_id"]), 0),
+            "reveal_url": url_for("sitting_reveal", subject_id=subject_id, sitting_id=sitting["id"]),
+            "current_url": url_for("sitting_current", subject_id=subject_id, sitting_id=sitting["id"]),
+            "finish_url": url_for("sitting_finish", subject_id=subject_id, sitting_id=sitting["id"]),
+            "continued": choice == "continue",
+        },
         not_ready=len(questions) - len(ready),
         # Meta-questions for each question's two sides (the template draws
         # their boxes), and every one of them in one list (for meta_setup.html)
@@ -4971,14 +5058,21 @@ def latest_attempts(question_ids):
 def attempt_result(subject_id, attempt):
     """An attempt as the working screen shows it."""
     entry_url = None
+    entry = None
     if attempt["error_entry_id"]:
         connection = get_connection()
-        live = connection.execute("SELECT 1 FROM error_entries WHERE id = ? AND deleted_at IS NULL",
-                                  (attempt["error_entry_id"],)).fetchone()
+        entry = connection.execute("SELECT * FROM error_entries WHERE id = ? AND deleted_at IS NULL",
+                                   (attempt["error_entry_id"],)).fetchone()
         connection.close()
-        if live:
+        if entry:
             entry_url = url_for("error_entry", subject_id=subject_id, entry_id=attempt["error_entry_id"])
     return {
+        # TG4b: the Error log entry's model answer and trigger (written in
+        # the Model answer tab), and where to save them and upload pictures
+        "model_answer": entry["model_answer"] if entry else "",
+        "trigger_note": entry["trigger_note"] if entry else "",
+        "entry_save_url": url_for("save_error_entry", subject_id=subject_id, entry_id=entry["id"]) if entry else "",
+        "entry_image_url": url_for("upload_entry_image", subject_id=subject_id, entry_id=entry["id"]) if entry else "",
         "id": attempt["id"],
         "correct": bool(attempt["correct"]),
         "marks_scored": attempt["marks_scored"],
@@ -5067,22 +5161,36 @@ def save_attempt(subject_id, question_id):
     if marks is None:
         return jsonify(saved=False, error=f"Choose a mark from 0 to {question['marks']}."), 400
     correct = marks == question["marks"]
+    # The sitting it's given in (TG4b), checked to be this set's.
+    sitting_id = data.get("sitting_id")
+    if isinstance(sitting_id, int):
+        if get_sitting(subject_id, sitting_id)["set_id"] != question["set_id"]:
+            abort(400)
+    else:
+        sitting_id = None
 
     connection = get_connection()
-    # Your first attempt at this question, if there are none before it.
+    # Your FIRST attempt at this question: no marks before it, AND you hadn't
+    # already seen its answer in an earlier sitting (revealing it counts as
+    # seeing it, even if you didn't mark it then).
+    seen_before = connection.execute(
+        "SELECT 1 FROM sitting_reveals WHERE question_id = ? AND sitting_id IS NOT ?",
+        (question_id, sitting_id)).fetchone()
     first = connection.execute("SELECT COUNT(*) FROM question_attempts WHERE question_id = ?",
-                               (question_id,)).fetchone()[0] == 0
+                               (question_id,)).fetchone()[0] == 0 and not seen_before
     entry_id, created = (None, False)
     if not correct:
         entry_id, created = entry_for_cross(connection, question, marks,
                                             data.get("question_images") or [], data.get("answer_images") or [])
     cursor = connection.execute(
         "INSERT INTO question_attempts (question_id, marks_scored, marks_available, correct, is_first, "
-        "                               attempted_at, error_entry_id, entry_created) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "                               attempted_at, error_entry_id, entry_created, sitting_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (question_id, marks, question["marks"], int(correct), int(first), now_for_saving(),
-         entry_id, int(created)),
+         entry_id, int(created), sitting_id),
     )
+    if sitting_id:
+        touch_sitting(connection, sitting_id, question_id)
     attempt = connection.execute("SELECT * FROM question_attempts WHERE id = ?", (cursor.lastrowid,)).fetchone()
     connection.commit()
     connection.close()
@@ -5156,6 +5264,199 @@ def change_attempt(subject_id, attempt_id):
     connection.commit()
     connection.close()
     return jsonify(saved=True, result=attempt_result(subject_id, attempt))
+
+
+# --- TG4b: sittings, cues, model answers, and "can't move on until" ---------------
+# A SITTING is one go at a question set. It remembers the question you're
+# on, the answers you've revealed and the marks you've given, so you can
+# "Continue where you left off". Revealing an answer counts as having seen
+# it: your next mark for that question then isn't a first attempt.
+
+def get_sitting(subject_id, sitting_id):
+    """A sitting in this subject (404 if not)."""
+    connection = get_connection()
+    row = connection.execute(
+        "SELECT sittings.* FROM sittings JOIN question_sets ON sittings.set_id = question_sets.id "
+        "WHERE sittings.id = ? AND question_sets.subject_id = ?",
+        (sitting_id, subject_id),
+    ).fetchone()
+    connection.close()
+    if row is None:
+        abort(404)
+    return row
+
+
+def open_sitting(set_id):
+    """The set's unfinished sitting (the newest), or None."""
+    connection = get_connection()
+    row = connection.execute(
+        "SELECT * FROM sittings WHERE set_id = ? AND finished_at IS NULL ORDER BY id DESC LIMIT 1",
+        (set_id,),
+    ).fetchone()
+    connection.close()
+    return row
+
+
+def sitting_has_work(sitting_id):
+    """True if anything was done in a sitting (an answer revealed or a mark)."""
+    connection = get_connection()
+    found = connection.execute(
+        "SELECT 1 FROM sitting_reveals WHERE sitting_id = ? "
+        "UNION SELECT 1 FROM question_attempts WHERE sitting_id = ?",
+        (sitting_id, sitting_id),
+    ).fetchone()
+    connection.close()
+    return bool(found)
+
+
+def touch_sitting(connection, sitting_id, question_id=None):
+    """Note that something just happened in a sitting (and, if given, which
+    question you're on now)."""
+    if question_id:
+        connection.execute("UPDATE sittings SET last_active_at = ?, current_question_id = ? WHERE id = ?",
+                           (now_for_saving(), question_id, sitting_id))
+    else:
+        connection.execute("UPDATE sittings SET last_active_at = ? WHERE id = ?", (now_for_saving(), sitting_id))
+
+
+def question_cues(subject_id, question_id):
+    """The quiz cards made as cues from a question (not in the Bin), each as
+    {"label": "Flashcards › Mitosis: What is…", "url": <its page>}."""
+    connection = get_connection()
+    cards = connection.execute(
+        "SELECT quiz_cards.id, quiz_cards.area, quiz_cards.front, subtopics.name AS subtopic_name "
+        "FROM quiz_cards JOIN subtopics ON quiz_cards.subtopic_id = subtopics.id "
+        "WHERE quiz_cards.from_question_id = ? AND quiz_cards.deleted_at IS NULL "
+        "ORDER BY quiz_cards.created_at, quiz_cards.id",
+        (question_id,),
+    ).fetchall()
+    connection.close()
+    return [{"label": f"{QUIZ_AREAS.get(c['area'], c['area'])} › {c['subtopic_name']}: {short(c['front'], 60)}",
+             "url": url_for("quiz_card", subject_id=subject_id, card_id=c["id"])} for c in cards]
+
+
+def question_still_needs(connection, sitting_id, question_id):
+    """What a REVEALED question still needs before you can move on (your
+    spec's rules), e.g. ["a mark", "an answer to 1 meta-question"].
+    An empty list means it's done. The working screen keeps its own live
+    copy of this checklist; this is the server's check, used when a sitting
+    is finished."""
+    needs = []
+    attempt = connection.execute(
+        "SELECT * FROM question_attempts WHERE sitting_id = ? AND question_id = ? "
+        "ORDER BY attempted_at DESC, id DESC LIMIT 1",
+        (sitting_id, question_id),
+    ).fetchone()
+    if attempt is None:
+        return ["a mark"]
+    unanswered = sum(1 for m in connection.execute(
+        "SELECT answer FROM meta_questions WHERE set_question_id = ? AND deleted_at IS NULL", (question_id,))
+        if not has_content(m["answer"]))
+    if unanswered:
+        needs.append(f"an answer to {unanswered} meta-question{'' if unanswered == 1 else 's'}")
+    if not attempt["correct"]:
+        cues = connection.execute("SELECT COUNT(*) FROM quiz_cards WHERE from_question_id = ? AND deleted_at IS NULL",
+                                  (question_id,)).fetchone()[0]
+        if not cues:
+            needs.append("a cue")
+        entry = connection.execute("SELECT model_answer FROM error_entries WHERE id = ? AND deleted_at IS NULL",
+                                   (attempt["error_entry_id"],)).fetchone() if attempt["error_entry_id"] else None
+        if entry is None or not has_content(entry["model_answer"]):
+            needs.append("a model answer")
+    return needs
+
+
+@app.route("/subjects/<int:subject_id>/training/sittings/<int:sitting_id>/reveal", methods=["POST"])
+def sitting_reveal(subject_id, sitting_id):
+    """Note that an answer was revealed in this sitting. JSON {"question_id": 3}."""
+    sitting = get_sitting(subject_id, sitting_id)
+    question_id = (request.get_json(silent=True) or {}).get("question_id")
+    if not isinstance(question_id, int):
+        abort(400)
+    question = get_question_with_set(subject_id, question_id)
+    if question["set_id"] != sitting["set_id"]:
+        abort(400)
+    connection = get_connection()
+    # INSERT OR IGNORE: if it's already noted for this sitting, do nothing.
+    connection.execute("INSERT OR IGNORE INTO sitting_reveals (sitting_id, question_id, revealed_at) VALUES (?, ?, ?)",
+                       (sitting_id, question_id, now_for_saving()))
+    touch_sitting(connection, sitting_id, question_id)
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+@app.route("/subjects/<int:subject_id>/training/sittings/<int:sitting_id>/current", methods=["POST"])
+def sitting_current(subject_id, sitting_id):
+    """Remember which question you're on. JSON {"question_id": 3}."""
+    sitting = get_sitting(subject_id, sitting_id)
+    question_id = (request.get_json(silent=True) or {}).get("question_id")
+    if not isinstance(question_id, int):
+        abort(400)
+    question = get_question_with_set(subject_id, question_id)
+    if question["set_id"] != sitting["set_id"]:
+        abort(400)
+    connection = get_connection()
+    touch_sitting(connection, sitting_id, question_id)
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+@app.route("/subjects/<int:subject_id>/training/sittings/<int:sitting_id>/finish", methods=["POST"])
+def sitting_finish(subject_id, sitting_id):
+    """Finish a sitting, if every question in the set is marked in it and
+    meets the rules. Replies with what's left, if anything."""
+    sitting = get_sitting(subject_id, sitting_id)
+    questions = [q for q in set_questions_of(sitting["set_id"]) if not question_missing(q)]
+    connection = get_connection()
+    left = {q["label"]: question_still_needs(connection, sitting_id, q["id"]) for q in questions}
+    left = {label: needs for label, needs in left.items() if needs}
+    if not left and not sitting["finished_at"]:
+        connection.execute("UPDATE sittings SET finished_at = ? WHERE id = ?", (now_for_saving(), sitting_id))
+        connection.commit()
+    connection.close()
+    return jsonify(finished=not left, left=left)
+
+
+# The cue box: "+ Add a cue" makes a Basic quiz card from a question.
+# training_work.js sends {"front": "<p>…</p>", "back": "<p>…</p>",
+#                         "area": "flashcards", "subtopic_id": 7}.
+@app.route("/subjects/<int:subject_id>/training/questions/<int:question_id>/cue", methods=["POST"])
+def add_question_cue(subject_id, question_id):
+    """Make a cue (a quiz card) from a question. Replies with the question's cues."""
+    get_subject(subject_id)
+    question = get_question_with_set(subject_id, question_id)
+    data = request.get_json(silent=True) or {}
+    front = str(data.get("front", ""))[:2_000_000]
+    back = str(data.get("back", ""))[:2_000_000]
+    area = data.get("area", "flashcards")
+    subtopic_id = data.get("subtopic_id", question["subtopic_id"])
+    if not (has_content(front) and has_content(back)):
+        return jsonify(saved=False, error="Write the front and the back first."), 400
+    if area not in QUIZ_AREAS or not isinstance(subtopic_id, int):
+        return jsonify(saved=False, error="Choose an area and a subtopic."), 400
+    get_subtopic(subject_id, subtopic_id)
+    now = now_for_saving()
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO quiz_cards (subtopic_id, area, card_type, front, back, created_at, last_edited_at, "
+        "                        from_question_id, completed_at) VALUES (?, ?, 'basic', ?, ?, ?, ?, ?, ?)",
+        (subtopic_id, area, front, back, now, now, question_id, now),
+    )
+    card = connection.execute("SELECT * FROM quiz_cards WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    sync_items(connection, card)   # it joins the Quiz as a New card
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, cues=question_cues(subject_id, question_id))
+
+
+@app.route("/subjects/<int:subject_id>/training/questions/<int:question_id>/cue-images", methods=["POST"])
+def upload_cue_image(subject_id, question_id):
+    """Images pasted into the cue box's editors (like notes)."""
+    get_subject(subject_id)
+    get_question_with_set(subject_id, question_id)
+    return save_uploaded_image()
 
 
 # --- Question sets and the Bin ---
