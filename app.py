@@ -3607,7 +3607,7 @@ def past_work(subject_id, topic_id=None, subtopic_id=None):
         available = sum(a["marks_available"] for a in latest)
         add(group["when"], "done", "training", "🎯",
             f"Worked on {group['title']}: {count} question{'' if count == 1 else 's'}, {scored}/{available} marks", "",
-            url_for("question_set_page", subject_id=subject_id, set_id=set_id), group["row"])
+            url_for("question_set_overview", subject_id=subject_id, set_id=set_id), group["row"])
 
     # --- Resources: when each was added, and when it was last opened.
     # Only the LATEST opening time is saved (like a note's last edit), so
@@ -4589,9 +4589,19 @@ def training(subject_id):
             "attempted": len(latest),
             "scored": sum(a["marks_scored"] for a in latest.values()),
             "available": sum(a["marks_available"] for a in latest.values()),
+            # Your FIRST attempts' marks (the honest mastery figure, TG5)
+            "first": "",
             # An unfinished sitting with work in it: the button says "Continue"
             "in_progress": False,
         }
+        # First-attempt score, e.g. "24 / 40 (60%)" (score_text, from TG5)
+        connection = get_connection()
+        firsts = connection.execute(
+            "SELECT COALESCE(SUM(marks_scored), 0), COALESCE(SUM(marks_available), 0) FROM question_attempts "
+            "JOIN set_questions ON question_attempts.question_id = set_questions.id "
+            "WHERE set_questions.set_id = ? AND question_attempts.is_first = 1", (s["id"],)).fetchone()
+        connection.close()
+        counts[s["id"]]["first"] = score_text(firsts[0], firsts[1]) if firsts[1] else ""
         unfinished = open_sitting(s["id"])
         if unfinished and sitting_has_work(unfinished["id"]):
             counts[s["id"]]["in_progress"] = True
@@ -4878,6 +4888,28 @@ def delete_set_question(subject_id, question_id):
 
 # --- TG2: the working screen ---
 
+def sitting_progress(sitting_id):
+    """What's been done in a sitting, for carrying on: the answers revealed
+    in it, each question's latest mark in it, and each question's last mark
+    BEFORE it (for the tabs). Gives (revealed ids, {id: attempt}, {id: attempt})."""
+    connection = get_connection()
+    revealed_ids = [r["question_id"] for r in connection.execute(
+        "SELECT question_id FROM sitting_reveals WHERE sitting_id = ?", (sitting_id,))]
+    sitting_marks = {}
+    for attempt in connection.execute("SELECT * FROM question_attempts WHERE sitting_id = ? ORDER BY attempted_at, id",
+                                      (sitting_id,)):
+        sitting_marks[attempt["question_id"]] = attempt   # later ones replace earlier ones
+    connection.close()
+    # Your last result BEFORE this sitting, for each question's tab.
+    connection = get_connection()
+    latest = {}
+    for attempt in connection.execute(
+            "SELECT * FROM question_attempts WHERE sitting_id IS NOT ? ORDER BY attempted_at, id", (sitting_id,)):
+        latest[attempt["question_id"]] = attempt
+    connection.close()
+    return revealed_ids, sitting_marks, latest
+
+
 @app.route("/subjects/<int:subject_id>/training/<int:set_id>")
 def question_set_page(subject_id, set_id):
     """Work through a question set: the question on one side, its answer on
@@ -4889,13 +4921,19 @@ def question_set_page(subject_id, set_id):
         return redirect(url_for("training_bin", subject_id=subject_id))
     questions = set_questions_of(set_id)
     ready = [q for q in questions if not question_missing(q)]
+    # TG5: ?review=1 is 📖 Review mode: only the questions you've already
+    # marked, with their answers shown, and no marking (and no sitting).
+    review = request.args.get("review") == "1"
+    if review:
+        marked_before = latest_attempts([q["id"] for q in ready])
+        ready = [q for q in ready if q["id"] in marked_before]
 
     # --- Which sitting (TG4b) ---
     #   ?sitting=continue  carry on with the unfinished one
     #   ?sitting=new       finish that one, and start a new one
     #   neither            if there's unfinished work, ASK which you want
-    sitting = open_sitting(set_id)
     choice = request.args.get("sitting", "")
+    sitting = None if review else open_sitting(set_id)   # review mode has no sitting
     if sitting and sitting_has_work(sitting["id"]) and choice != "continue":
         if choice != "new":
             # Show just the "Continue / Start a new sitting" choice.
@@ -4916,7 +4954,7 @@ def question_set_page(subject_id, set_id):
         connection.commit()
         connection.close()
         sitting = None
-    if sitting is None:
+    if sitting is None and not review:
         # A new sitting. (An unfinished one with nothing done in it is simply
         # reused, so opening the page doesn't pile up empty sittings.)
         now = now_for_saving()
@@ -4928,21 +4966,14 @@ def question_set_page(subject_id, set_id):
         connection.close()
     # What was already done in this sitting: the answers revealed, and each
     # question's latest mark in it.
-    connection = get_connection()
-    revealed_ids = [r["question_id"] for r in connection.execute(
-        "SELECT question_id FROM sitting_reveals WHERE sitting_id = ?", (sitting["id"],))]
-    sitting_marks = {}
-    for attempt in connection.execute("SELECT * FROM question_attempts WHERE sitting_id = ? ORDER BY attempted_at, id",
-                                      (sitting["id"],)):
-        sitting_marks[attempt["question_id"]] = attempt   # later ones replace earlier ones
-    connection.close()
-    # Your last result BEFORE this sitting, for each question's tab.
-    connection = get_connection()
-    latest = {}
-    for attempt in connection.execute(
-            "SELECT * FROM question_attempts WHERE sitting_id IS NOT ? ORDER BY attempted_at, id", (sitting["id"],)):
-        latest[attempt["question_id"]] = attempt
-    connection.close()
+    # (Review mode: every answer shown, no marks this "sitting", and each
+    # question's last mark on its tab.)
+    if review:
+        revealed_ids = [q["id"] for q in ready]
+        sitting_marks = {}
+        latest = marked_before
+    else:
+        revealed_ids, sitting_marks, latest = sitting_progress(sitting["id"])
     # Each question's meta-questions (TG4a), by question id and side.
     connection = get_connection()
     meta_rows_here = connection.execute(
@@ -4989,13 +5020,15 @@ def question_set_page(subject_id, set_id):
                    for q in ready],
         # TG4b: this sitting, and what's already been done in it
         sitting={
-            "id": sitting["id"],
+            "review": review,
+            "id": sitting["id"] if sitting else None,
             "revealed": revealed_ids,
             "marked": {q_id: attempt_result(subject_id, a) for q_id, a in sitting_marks.items()},
-            "start": next((i for i, q in enumerate(ready) if q["id"] == sitting["current_question_id"]), 0),
-            "reveal_url": url_for("sitting_reveal", subject_id=subject_id, sitting_id=sitting["id"]),
-            "current_url": url_for("sitting_current", subject_id=subject_id, sitting_id=sitting["id"]),
-            "finish_url": url_for("sitting_finish", subject_id=subject_id, sitting_id=sitting["id"]),
+            "start": next((i for i, q in enumerate(ready) if sitting and q["id"] == sitting["current_question_id"]), 0),
+            # (None in review mode: nothing about the sitting is saved)
+            "reveal_url": url_for("sitting_reveal", subject_id=subject_id, sitting_id=sitting["id"]) if sitting else None,
+            "current_url": url_for("sitting_current", subject_id=subject_id, sitting_id=sitting["id"]) if sitting else None,
+            "finish_url": url_for("sitting_finish", subject_id=subject_id, sitting_id=sitting["id"]) if sitting else None,
             "continued": choice == "continue",
         },
         not_ready=len(questions) - len(ready),
@@ -5324,7 +5357,8 @@ def question_cues(subject_id, question_id):
     {"label": "Flashcards › Mitosis: What is…", "url": <its page>}."""
     connection = get_connection()
     cards = connection.execute(
-        "SELECT quiz_cards.id, quiz_cards.area, quiz_cards.front, subtopics.name AS subtopic_name "
+        "SELECT quiz_cards.id, quiz_cards.area, quiz_cards.front, quiz_cards.created_at, "
+        "       subtopics.name AS subtopic_name "
         "FROM quiz_cards JOIN subtopics ON quiz_cards.subtopic_id = subtopics.id "
         "WHERE quiz_cards.from_question_id = ? AND quiz_cards.deleted_at IS NULL "
         "ORDER BY quiz_cards.created_at, quiz_cards.id",
@@ -5332,7 +5366,8 @@ def question_cues(subject_id, question_id):
     ).fetchall()
     connection.close()
     return [{"label": f"{QUIZ_AREAS.get(c['area'], c['area'])} › {c['subtopic_name']}: {short(c['front'], 60)}",
-             "url": url_for("quiz_card", subject_id=subject_id, card_id=c["id"])} for c in cards]
+             "url": url_for("quiz_card", subject_id=subject_id, card_id=c["id"]),
+             "created": uk_datetime(c["created_at"])} for c in cards]
 
 
 def question_still_needs(connection, sitting_id, question_id):
@@ -5457,6 +5492,134 @@ def upload_cue_image(subject_id, question_id):
     get_subject(subject_id)
     get_question_with_set(subject_id, question_id)
     return save_uploaded_image()
+
+
+# --- TG5: coming back to a set (the Overview page) ---------------------------------
+# Everything you did on a question set, with dates: its scores, every
+# sitting, and for each question its attempts, Error log entry, cues,
+# meta-questions, notes and model answer. Nothing new is saved here: it all
+# comes from what TG3 and TG4 already save.
+
+def score_text(scored, available):
+    """e.g. "24 / 40 (60%)", or "–" if there's nothing to count yet."""
+    if not available:
+        return "–"
+    return f"{scored} / {available} ({round(100 * scored / available)}%)"
+
+
+def set_overview_data(subject_id, set_id):
+    """Everything the Overview page shows for one set."""
+    questions = set_questions_of(set_id)
+    ids = [q["id"] for q in questions]
+    connection = get_connection()
+    # The set's sittings, oldest first, numbered 1, 2, 3... (by when they started)
+    sittings = connection.execute("SELECT * FROM sittings WHERE set_id = ? ORDER BY started_at, id",
+                                  (set_id,)).fetchall()
+    number_of = {row["id"]: n for n, row in enumerate(sittings, 1)}
+    attempts = connection.execute(
+        f"SELECT * FROM question_attempts WHERE question_id IN ({', '.join('?' for _ in ids) or 'NULL'}) "
+        "ORDER BY attempted_at, id", ids).fetchall()
+    connection.close()
+
+    by_question = {q_id: [] for q_id in ids}   # question id -> its attempts, oldest first
+    for a in attempts:
+        by_question[a["question_id"]].append(a)
+
+    # --- The three scores ---
+    # First attempts: only each question's FIRST go (the honest mastery figure).
+    firsts = [a for a in attempts if a["is_first"]]
+    # Latest: each question's most recent mark.
+    latest = [rows[-1] for rows in by_question.values() if rows]
+    # Each sitting's score: each question's latest mark IN that sitting.
+    sitting_rows = []
+    for row in sittings:
+        in_sitting = {}
+        for a in attempts:
+            if a["sitting_id"] == row["id"]:
+                in_sitting[a["question_id"]] = a   # later ones replace earlier ones
+        scored = sum(a["marks_scored"] for a in in_sitting.values())
+        available = sum(a["marks_available"] for a in in_sitting.values())
+        sitting_rows.append({
+            "number": number_of[row["id"]],
+            "started": row["started_at"],
+            "finished": row["finished_at"],
+            "marked": len(in_sitting),
+            "scored": scored,
+            "available": available,
+            "score": score_text(scored, available),
+            "open": row["finished_at"] is None,
+        })
+    # Best sitting: the highest percentage (only sittings with marks count).
+    marked_sittings = [r for r in sitting_rows if r["available"]]
+    best = max(marked_sittings, key=lambda r: r["scored"] / r["available"]) if marked_sittings else None
+
+    # --- Each question, with its full history ---
+    rows = []
+    entry_ids = [a["error_entry_id"] for a in attempts if a["error_entry_id"]]
+    connection = get_connection()
+    entries = {e["id"]: e for e in connection.execute(
+        f"SELECT * FROM error_entries WHERE deleted_at IS NULL AND id IN ({', '.join('?' for _ in entry_ids) or 'NULL'})",
+        entry_ids)}
+    metas = connection.execute(
+        META_SELECT + "WHERE sq.set_id = ? AND meta_questions.deleted_at IS NULL "
+        "ORDER BY meta_questions.created_at, meta_questions.id", (set_id,)).fetchall()
+    connection.close()
+    results = review_results(list(entries))
+    for q in questions:
+        history = by_question[q["id"]]
+        # Its Error log entry: the newest one an attempt made or linked to (if not in the Bin)
+        entry = next((entries[a["error_entry_id"]] for a in reversed(history)
+                      if a["error_entry_id"] in entries), None)
+        q_metas = [m for m in metas if m["set_question_id"] == q["id"]]
+        rows.append({
+            "question": q,
+            "ready": not question_missing(q),
+            "attempts": [{"when": a["attempted_at"], "sitting": number_of.get(a["sitting_id"]),
+                          "scored": a["marks_scored"], "available": a["marks_available"],
+                          "correct": bool(a["correct"]), "first": bool(a["is_first"])} for a in history],
+            "first": next((a for a in history if a["is_first"]), None),
+            "latest": history[-1] if history else None,
+            "entry": entry,
+            "entry_status": entry_status(entry, results[entry["id"]]) if entry else None,
+            "cues": question_cues(subject_id, q["id"]),
+            "metas": [{"side": m["set_question_side"], "question": plain_text(m["question"]) or "(No question written)",
+                       "answer": plain_text(m["answer"]), "created": m["created_at"],
+                       "answered_at": m["answered_at"]} for m in q_metas],
+            "unanswered": sum(1 for m in q_metas if not has_content(m["answer"])),
+            # Notes as plain text (they're editor HTML; never shown as HTML here)
+            "question_notes": plain_text(q["question_notes"]),
+            "answer_notes": plain_text(q["answer_notes"]),
+            "notes_edited": q["notes_edited_at"],
+            "model_answer": plain_text(entry["model_answer"]) if entry else "",
+            "model_has_picture": bool(entry and "<img" in (entry["model_answer"] or "")),
+            "trigger": entry["trigger_note"] if entry else "",
+        })
+
+    return {
+        "scores": {
+            "first": score_text(sum(a["marks_scored"] for a in firsts), sum(a["marks_available"] for a in firsts)),
+            "first_count": len(firsts),
+            "latest": score_text(sum(a["marks_scored"] for a in latest), sum(a["marks_available"] for a in latest)),
+            "latest_count": len(latest),
+            "best": best,
+            "sittings": len(sitting_rows),
+            "unfinished": sum(1 for r in sitting_rows if r["open"] and r["marked"]),
+        },
+        "sittings": list(reversed(sitting_rows)),   # newest first on the page
+        "questions": rows,
+        "attempted": len(latest),
+    }
+
+
+@app.route("/subjects/<int:subject_id>/training/<int:set_id>/overview")
+def question_set_overview(subject_id, set_id):
+    """The 📋 Overview page: everything you did on a set, with dates."""
+    subject = get_subject(subject_id)
+    qset = get_set(subject_id, set_id)
+    if qset["deleted_at"]:
+        return redirect(url_for("training_bin", subject_id=subject_id))
+    return render_template("training_overview.html", subject=subject, qset=qset,
+                           data=set_overview_data(subject_id, set_id))
 
 
 # --- Question sets and the Bin ---

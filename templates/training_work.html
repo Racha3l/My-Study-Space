@@ -224,6 +224,8 @@
         </p>
     </div>
     <span class="header-actions">
+        {# TG5: everything you've done on this set, with dates #}
+        <a class="button button-secondary" href="{{ url_for('question_set_overview', subject_id=subject['id'], set_id=qset['id']) }}">📋 Overview</a>
         <a class="button button-secondary" href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">Set up</a>
     </span>
 </div>
@@ -244,6 +246,9 @@
     </p>
     <p class="muted small">A new sitting starts at the first question with every answer hidden. Anything you wrote is kept.</p>
 </div>
+{% elif not questions and sitting and sitting.review %}
+<p class="empty">You haven't marked any questions in this set yet, so there's nothing to review.
+    <a href="{{ url_for('question_set_page', subject_id=subject['id'], set_id=qset['id']) }}">Start it</a>.</p>
 {% elif not questions %}
 <p class="empty">No questions are set up yet. <a href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">Set up the questions</a> first.</p>
 {% elif not questions_url %}

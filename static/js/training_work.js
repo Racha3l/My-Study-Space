@@ -16,6 +16,9 @@
 //      editor per side (its text swapped when you change question, saved
 //      automatically), and the current question's meta-question lists.
 //      (The meta-question boxes themselves are run by meta_questions.js.)
+//   (TG5) 📖 Review mode (sitting.review): only questions you've marked,
+//   answers shown, no marking bar and no rules; notes, meta-questions and
+//   cues still work. Nothing about the sitting is saved.
 //   8. (TG4b) the sitting (carry on where you left off), the Model answer
 //      and Cues tabs, and your spec's "can't move on until" rules, with a
 //      "To move on:" checklist and the browser's "Leave page?" warning.
@@ -235,6 +238,7 @@ document.querySelector("[data-reveal]").addEventListener("click", function () {
 // Send JSON to the server in the background (used for small things like
 // "which question am I on"). Problems are ignored: they don't lose any work.
 function postJson(url, body) {
+  if (!url) return Promise.resolve(null);   // review mode: nothing to save
   return fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
     .catch(() => null);
 }
@@ -366,6 +370,11 @@ function showTabResults() {
 
 // "This sitting: 7 / 12 marks · 3 of 4 questions marked"
 function showScore() {
+  if (sitting.review) {
+    document.getElementById("sitting-score").textContent =
+      `📖 Review mode: the answers to the ${data.questions.length} question${data.questions.length === 1 ? "" : "s"} you've marked. Nothing here is marked or counted.`;
+    return;
+  }
   const results = [...marked.values()];
   const scored = results.reduce((total, r) => total + r.marks_scored, 0);
   const available = results.reduce((total, r) => total + r.marks_available, 0);
@@ -377,7 +386,7 @@ function showScore() {
 // Show the right part of the marking bar for the question you're on.
 function updateMarkBar() {
   const question = data.questions[current];
-  markBar.hidden = !revealed.has(question.id);
+  markBar.hidden = !revealed.has(question.id) || sitting.review;   // no marking in review mode
   setMarkStatus("");
   const result = marked.get(question.id);
   const choosing = !result || changing;
@@ -720,7 +729,7 @@ window.addEventListener("pagehide", function () {
 // What a question still needs before you can move on (your spec's rules).
 // Only for questions revealed in this sitting: unrevealed ones can be skipped.
 function stillNeeds(question) {
-  if (!revealed.has(question.id)) return [];
+  if (sitting.review || !revealed.has(question.id)) return [];
   const result = marked.get(question.id);
   if (!result) return ["mark it"];
   const needs = [];
@@ -796,7 +805,7 @@ function openExtrasTab(which, name) {
 // tell the server the sitting is finished (it checks too).
 let finished = false;
 async function checkFinished() {
-  if (finished) return;
+  if (finished || sitting.review) return;
   const allDone = data.questions.every((q) => marked.has(q.id) && stillNeeds(q).length === 0);
   if (!allDone) return;
   const response = await postJson(sitting.finish_url, {});
@@ -820,6 +829,11 @@ window.addEventListener("beforeunload", function (event) {
 
 
 // --- The Model answer tab: one editor, swapped per question ---
+// The result whose Error log entry it belongs to: this sitting's mark, or
+// in review mode your last one.
+function modelResult(question) {
+  return marked.get(question.id) || (sitting.review ? question.last : null);
+}
 const modelBox = document.querySelector("[data-model-box]");
 const modelNone = document.querySelector("[data-model-none]");
 const modelTrigger = document.querySelector("[data-model-trigger]");
@@ -844,7 +858,7 @@ model.editor = new TipTap.Editor({
     if (model.loading) return;
     scheduleModelSave();
     // The checklist updates as soon as you start typing
-    const result = marked.get(model.question.id);
+    const result = modelResult(model.question);
     if (result) { result.model_answer = model.editor.getHTML(); updateMoveOn(); }
   },
 });
@@ -852,7 +866,7 @@ modelTrigger.addEventListener("input", scheduleModelSave);
 wireToolbar(extrasFor.answer, "model", () => model.editor, (file) => uploadModelImage(file));
 
 function uploadModelImage(file) {
-  const result = marked.get(model.question.id);
+  const result = modelResult(model.question);
   return EditorTools.uploadImage({ editor: model.editor, url: result.entry_image_url, file: file, position: null,
                                    setStatus: (message) => { modelStatus.textContent = "· " + message; } });
 }
@@ -869,7 +883,7 @@ function scheduleModelSave() {
 async function saveModel() {
   clearTimeout(model.timer);
   const question = model.question;
-  const result = question && marked.get(question.id);
+  const result = question && modelResult(question);
   if (!result || !result.entry_save_url || !model.unsaved) return;
   result.model_answer = model.editor.getHTML();
   result.trigger_note = modelTrigger.value;
@@ -895,7 +909,7 @@ async function saveModel() {
 // Show the current question's model answer (only for a cross with an entry).
 function loadModel(question) {
   if (model.question !== question && model.unsaved) saveModel();
-  const result = marked.get(question.id);
+  const result = modelResult(question);
   const show = Boolean(result && !result.correct && result.entry_save_url);
   modelBox.hidden = !show;
   modelNone.hidden = show;
@@ -1008,7 +1022,7 @@ function wireToolbar(extras, name, editorOf, upload) {
 
 // Leaving the page with the model answer still waiting: send it now.
 window.addEventListener("pagehide", function () {
-  const result = model.question && marked.get(model.question.id);
+  const result = model.question && modelResult(model.question);
   if (model.unsaved && result && result.entry_save_url) {
     navigator.sendBeacon(result.entry_save_url, new Blob([JSON.stringify(
       { model_answer: model.editor.getHTML(), trigger_note: modelTrigger.value })], { type: "application/json" }));

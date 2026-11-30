@@ -2841,3 +2841,70 @@ mark {
     padding: 3px 0;
     font-size: 0.9rem;
 }
+
+
+/* --- TG5: the set's Overview --- */
+
+/* Each question: a row you can open (<details>) */
+.overview-question {
+    border-top: 1px solid var(--border);
+}
+
+.overview-question summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+    padding: 10px 20px;
+    cursor: pointer;
+}
+
+.overview-question summary:hover {
+    background: var(--bg);
+}
+
+.oq-label {
+    font-weight: 700;
+    min-width: 56px;
+}
+
+/* The marks, then the extras, pushed to the right */
+.oq-extras {
+    margin-left: auto;
+}
+
+/* The opened history */
+.oq-body {
+    padding: 0 20px 14px 40px;
+}
+
+.oq-body h3 {
+    font-size: 0.95rem;
+    margin: 12px 0 4px;
+}
+
+.oq-metas {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.oq-metas li {
+    padding: 4px 0;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+/* The "(75%)" after a score in a tile: smaller, so the tile stays on one line */
+.stat-pct {
+    font-size: 0.55em;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+/* The Overview's score tiles: scores are longer ("9 / 12 (75%)"), so the
+   numbers are a little smaller and stay on one line */
+.overview-stats .stat-value {
+    font-size: 1.5rem;
+    white-space: nowrap;
+}

@@ -1,0 +1,192 @@
+{# ------------------------------------------------------------------
+   training_overview.html: the 📋 Overview of a question set (TG5).
+   Everything you've done on it, with dates: its scores, every sitting,
+   and each question's full history (open a row to see it).
+   app.py sends this template (see set_overview_data() in app.py):
+     subject = the subject you're in
+     qset    = the question set
+     data    = scores (first, latest, best, sittings, unfinished...),
+               sittings (newest first) and questions (one row each, with
+               attempts, entry, cues, metas, notes, model answer...)
+   Notes and answers are shown as PLAIN TEXT here (they're editor HTML,
+   which is only ever drawn by the editor), with a link to see them in full.
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{# A mark like "3/4", with ✓ (blue) or ✗ (orange) #}
+{% macro mark(a) %}{% if a %}<span class="{{ 'result-tick' if a['correct'] else 'result-cross' }}">{{ "✓" if a["correct"] else "✗" }} {{ a["marks_scored"] if a["marks_scored"] is defined else a.scored }}/{{ a["marks_available"] if a["marks_available"] is defined else a.available }}</span>{% else %}<span class="muted">–</span>{% endif %}{% endmacro %}
+
+{# A score like "9 / 12 (75%)", with the percentage smaller, so it fits a
+   tile on one line. split(" (") cuts it into "9 / 12" and "75%)". #}
+{% macro score_value(text) %}{% set parts = text.split(" (") %}{{ parts[0] }}{% if parts | length > 1 %} <span class="stat-pct">({{ parts[1] }}</span>{% endif %}{% endmacro %}
+
+{% block content %}
+{% set sc = data.scores %}
+<p class="breadcrumb">
+    <a href="{{ url_for('training', subject_id=subject['id']) }}">Training ground</a> &rsaquo; {{ qset["title"] }}
+</p>
+
+<div class="page-header">
+    <div>
+        <h1>📋 {{ qset["title"] }}</h1>
+        <p class="muted small">{{ "Exam questions" if qset["category"] == "exam" else "Practice questions" }} ·
+            {{ qset["topic_name"] }} &rsaquo; {{ qset["subtopic_name"] }} · added {{ qset["created_at"] | uk_date }}</p>
+    </div>
+    <span class="header-actions">
+        {# Review mode: only once something has been marked #}
+        {% if data.attempted %}
+        <a class="button button-secondary" href="{{ url_for('question_set_page', subject_id=subject['id'], set_id=qset['id'], review=1) }}">📖 Review answers</a>
+        {% endif %}
+        <a class="button button-secondary" href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">Set up</a>
+        <a class="button" href="{{ url_for('question_set_page', subject_id=subject['id'], set_id=qset['id']) }}">{{ "▶ Continue" if sc.unfinished else "▶ Start" }}</a>
+    </span>
+</div>
+
+{# --- The scores. "overview-stats" makes the numbers a little smaller
+     than other pages' tiles, so a score like "9 / 12 (75%)" fits on one line. --- #}
+<div class="stat-grid overview-stats">
+    <div class="card stat-tile">
+        <p class="stat-label">First attempts</p>
+        <p class="stat-value">{{ score_value(sc.first) }}</p>
+        <p class="stat-note">your first go at {{ sc.first_count }} question{{ "" if sc.first_count == 1 else "s" }}</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Latest</p>
+        <p class="stat-value">{{ score_value(sc.latest) }}</p>
+        <p class="stat-note">each question's most recent mark</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Best sitting</p>
+        <p class="stat-value">{{ score_value(sc.best.score) if sc.best else "–" }}</p>
+        <p class="stat-note">{{ ("sitting " ~ sc.best.number ~ ", " ~ (sc.best.started | uk_date)) if sc.best else "no marks yet" }}</p>
+    </div>
+    <div class="card stat-tile">
+        <p class="stat-label">Sittings</p>
+        <p class="stat-value">{{ sc.sittings }}</p>
+        <p class="stat-note">{{ sc.unfinished ~ " unfinished" if sc.unfinished else "all finished" if sc.sittings else "none yet" }}</p>
+    </div>
+</div>
+
+{# --- Every sitting, newest first --- #}
+<section class="card table-card">
+    <h2 class="table-title">Sittings</h2>
+    {% if data.sittings %}
+    <table class="topic-table">
+        <thead><tr><th>Sitting</th><th>Started</th><th>Finished</th><th>Marked</th><th>Score</th></tr></thead>
+        <tbody>
+            {% for r in data.sittings %}
+            <tr>
+                <td>{{ r.number }}</td>
+                <td>{{ r.started | uk_datetime }}</td>
+                <td>
+                    {% if r.finished %}{{ r.finished | uk_datetime }}
+                    {% elif r.marked %}<span class="incomplete">Unfinished</span>
+                        <a class="small" href="{{ url_for('question_set_page', subject_id=subject['id'], set_id=qset['id'], sitting='continue') }}">Continue</a>
+                    {% else %}<span class="muted">Not started</span>{% endif %}
+                </td>
+                <td>{{ r.marked }}</td>
+                <td>{{ r.score }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="muted small table-note">No sittings yet.</p>
+    {% endif %}
+</section>
+
+{# --- Each question. <details> opens to show its full history. --- #}
+<section class="card table-card">
+    <h2 class="table-title">Questions</h2>
+    <p class="muted small table-note">Open a question to see everything about it, with dates.</p>
+    <div class="overview-questions">
+        {% for row in data.questions %}
+        {% set q = row.question %}
+        <details class="overview-question">
+            {# The summary line (always shown) #}
+            <summary>
+                <span class="oq-label">Q{{ q["label"] }}</span>
+                <span class="muted small">{{ q["subtopic_name"] }} · {{ q["marks"] or "?" }} mark{{ "" if q["marks"] == 1 else "s" }}</span>
+                <span class="oq-marks small">
+                    First {{ mark(row.first) }} · Latest {{ mark(row.latest) }}
+                    · {{ row.attempts | length }} attempt{{ "" if row.attempts | length == 1 else "s" }}
+                </span>
+                <span class="oq-extras small muted">
+                    {% if row.entry %}
+                    {% set st = row.entry_status %}
+                    ❌ {% if st.key == "incomplete" %}<span class="incomplete">Incomplete</span>{% elif st.secured %}<span class="status status-secured">Secured</span>{% elif st.due %}<span class="status status-due">Due</span>{% else %}<span class="status status-learning">Learning</span>{% endif %}
+                    {% endif %}
+                    🃏 {{ row.cues | length }} · ❓ {{ row.metas | length }}{% if row.unanswered %} ({{ row.unanswered }} unanswered){% endif %}
+                    {% if row.notes_edited %} · 📝 edited {{ row.notes_edited | uk_date }}{% endif %}
+                    {% if not row.ready %} · <span class="incomplete">Not set up</span>{% endif %}
+                </span>
+            </summary>
+
+            <div class="oq-body">
+                {# Every attempt #}
+                <h3>Attempts</h3>
+                {% if row.attempts %}
+                <table class="history-table">
+                    <thead><tr><th>When</th><th>Sitting</th><th>Mark</th><th></th></tr></thead>
+                    <tbody>
+                        {% for a in row.attempts %}
+                        <tr>
+                            <td>{{ a.when | uk_datetime }}</td>
+                            <td>{{ a.sitting or "–" }}</td>
+                            <td>{{ mark(a) }}</td>
+                            <td class="muted small">{{ "first attempt" if a.first }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+                {% else %}<p class="muted small">Not marked yet.</p>{% endif %}
+
+                {# Its Error log entry, model answer and trigger #}
+                {% if row.entry %}
+                <h3>Error log entry</h3>
+                <p class="small"><a href="{{ url_for('error_entry', subject_id=subject['id'], entry_id=row.entry['id']) }}">Open the entry</a>
+                    · logged {{ row.entry["created_at"] | uk_datetime }}</p>
+                <p class="small"><strong>Model answer:</strong>
+                    {{ row.model_answer | truncate(300, end="…") if row.model_answer else ("(a picture)" if row.model_has_picture else "not written yet") }}</p>
+                <p class="small"><strong>Trigger:</strong> {{ row.trigger or "not written yet" }}</p>
+                {% endif %}
+
+                {# Cues #}
+                <h3>Cues</h3>
+                {% if row.cues %}
+                <ul class="cue-list">
+                    {% for cue in row.cues %}<li><a href="{{ cue.url }}">{{ cue.label }}</a> <span class="muted small">· {{ cue.created }}</span></li>{% endfor %}
+                </ul>
+                {% else %}<p class="muted small">None.</p>{% endif %}
+
+                {# Meta-questions, both sides #}
+                <h3>Meta-questions</h3>
+                {% if row.metas %}
+                <ul class="oq-metas">
+                    {% for m in row.metas %}
+                    <li>
+                        <span class="chip">{{ "Mark scheme" if m.side == "answer" else "Question" }}</span>
+                        <strong>{{ m.question }}</strong><br>
+                        {% if m.answer %}{{ m.answer }}{% else %}<span class="incomplete">Needs an answer</span>{% endif %}
+                        <span class="muted small">· written {{ m.created | uk_datetime }}{% if m.answered_at %} · answered {{ m.answered_at | uk_datetime }}{% endif %}</span>
+                    </li>
+                    {% endfor %}
+                </ul>
+                {% else %}<p class="muted small">None.</p>{% endif %}
+
+                {# Notes #}
+                <h3>Notes</h3>
+                {% if row.question_notes or row.answer_notes %}
+                {% if row.question_notes %}<p class="small"><strong>On the question:</strong> {{ row.question_notes | truncate(400, end="…") }}</p>{% endif %}
+                {% if row.answer_notes %}<p class="small"><strong>On the answer:</strong> {{ row.answer_notes | truncate(400, end="…") }}</p>{% endif %}
+                <p class="muted small">Last edited {{ row.notes_edited | uk_datetime }}</p>
+                {% else %}<p class="muted small">None.</p>{% endif %}
+            </div>
+        </details>
+        {% else %}
+        <p class="muted small">No questions yet. <a href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">Set them up</a>.</p>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

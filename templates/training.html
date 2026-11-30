@@ -60,7 +60,8 @@
             {# e.g. "2 of 4 attempted · latest marks 7/12", or what still
                needs setting up #}
             {% if c.attempted %}
-            <span class="muted small">{{ c.attempted }} of {{ c.total }} attempted · latest marks {{ c.scored }}/{{ c.available }}</span>
+            <span class="muted small">{{ c.attempted }} of {{ c.total }} attempted ·
+                {% if c.first %}first attempts {{ c.first }} · {% endif %}latest marks {{ c.scored }}/{{ c.available }}</span>
             {% endif %}
             {% if not c.total %}
             <span class="incomplete">⚠ No questions yet</span>
@@ -69,6 +70,8 @@
             {% elif not c.attempted %}
             <span class="muted small">{{ c.total }} question{{ "" if c.total == 1 else "s" }}</span>
             {% endif %}
+            {# TG5: everything you've done on the set, with dates #}
+            <a class="button button-secondary button-small" href="{{ url_for('question_set_overview', subject_id=subject['id'], set_id=s['id']) }}">📋 Overview</a>
             <a class="button button-secondary button-small" href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=s['id']) }}">Set up</a>
             {# Start: only once at least one question is ready #}
             {% if c.ready %}
