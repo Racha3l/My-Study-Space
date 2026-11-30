@@ -15,6 +15,9 @@ from datetime import datetime, timedelta, timezone
 # image addresses inside a note); uuid makes long random names, which we
 # use to name uploaded files so two files can never have the same name.
 import html
+# mimetypes: says what kind of file each file ending is (e.g. ".js" =
+# JavaScript), so the browser is told correctly when we send a file.
+import mimetypes
 import os
 import re
 import uuid
@@ -92,6 +95,12 @@ app.add_template_filter(readable_size)
 # add_template_global makes a function usable inside every template,
 # e.g.  {{ file_type(note["file_name"])[1] }}  gives the file's icon.
 app.add_template_global(file_type)
+
+# PDF.js (static/vendor/pdfjs) uses ".mjs" (JavaScript modules) and ".wasm"
+# files. Some computers (often Windows) don't know these endings, and then
+# the browser refuses to run them. This tells Python what they are, for sure.
+mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("application/wasm", ".wasm")
 
 # Make sure the database tables exist before anyone loads a page.
 create_table()
@@ -4771,6 +4780,43 @@ def delete_set_question(subject_id, question_id):
     connection.commit()
     connection.close()
     return jsonify(deleted=True)
+
+
+# --- TG2: the working screen ---
+
+@app.route("/subjects/<int:subject_id>/training/<int:set_id>")
+def question_set_page(subject_id, set_id):
+    """Work through a question set: the question on one side, its answer on
+    the other, one question at a time (static/js/training_work.js).
+    Only questions that are fully set up are shown."""
+    subject = get_subject(subject_id)
+    qset = get_set(subject_id, set_id)
+    if qset["deleted_at"]:
+        return redirect(url_for("training_bin", subject_id=subject_id))
+    questions = set_questions_of(set_id)
+    ready = [q for q in questions if not question_missing(q)]
+
+    def file_url(resource_id, deleted):
+        if resource_id and not deleted:
+            return url_for("resource_file", subject_id=subject_id, resource_id=resource_id)
+        return None
+    questions_url = file_url(qset["questions_resource_id"], qset["questions_deleted"])
+    # Answers in the same PDF: use the questions PDF for them too.
+    answers_url = questions_url if qset["answers_same"] else file_url(qset["answers_resource_id"],
+                                                                       qset["answers_deleted"])
+    return render_template(
+        "training_work.html",
+        subject=subject,
+        qset=qset,
+        # Just what the screen needs about each question
+        questions=[{"id": q["id"], "label": q["label"], "marks": q["marks"],
+                    "q_from": q["q_from"], "q_to": q["q_to"] or q["q_from"],
+                    "a_from": q["a_from"], "a_to": q["a_to"] or q["a_from"],
+                    "subtopic": q["subtopic_name"]} for q in ready],
+        not_ready=len(questions) - len(ready),
+        questions_url=questions_url,
+        answers_url=answers_url,
+    )
 
 
 # --- Question sets and the Bin ---

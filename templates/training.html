@@ -48,7 +48,9 @@
     <li>
         <span>
             <span aria-hidden="true">🎯</span>
-            <a href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=s['id']) }}">{{ s["title"] }}</a>
+            {# The title opens the set: the working screen if any questions are
+               ready, otherwise the set-up page #}
+            <a href="{{ url_for('question_set_page' if c.ready else 'question_set_setup', subject_id=subject['id'], set_id=s['id']) }}">{{ s["title"] }}</a>
             <span class="chip">{{ "Exam" if s["category"] == "exam" else "Practice" }}</span>
             <span class="muted small note-path">{{ s["topic_name"] }} &rsaquo; {{ s["subtopic_name"] }}</span>
         </span>
@@ -60,6 +62,11 @@
             <span class="incomplete">⚠ {{ c.ready }} of {{ c.total }} questions set up</span>
             {% else %}
             <span class="muted small">{{ c.total }} question{{ "" if c.total == 1 else "s" }}</span>
+            {% endif %}
+            <a class="button button-secondary button-small" href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=s['id']) }}">Set up</a>
+            {# Start: only once at least one question is ready #}
+            {% if c.ready %}
+            <a class="button button-small" href="{{ url_for('question_set_page', subject_id=subject['id'], set_id=s['id']) }}">▶ Start</a>
             {% endif %}
         </span>
     </li>

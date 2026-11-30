@@ -1,0 +1,127 @@
+{# ------------------------------------------------------------------
+   training_work.html: working through a question set (TG2). A row of
+   question tabs, then two sides: the question, and its answer (hidden
+   until you press Reveal). Pages are drawn by PDF.js in
+   static/js/training_work.js, which does all the work on this page.
+   app.py sends this template (see question_set_page() in app.py):
+     subject       = the subject you're in
+     qset          = this set (title, category, ...)
+     questions     = the questions that are fully set up, in order: id,
+                     label, marks, q_from/q_to, a_from/a_to, subtopic
+     not_ready     = how many questions are left out (not set up yet)
+     questions_url = the address of the questions PDF (or none if missing)
+     answers_url   = the address of the answers PDF (the questions PDF if
+                     the answers are in it; none if missing)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{# One side of the screen. which = "question" or "answer". The parts with
+   data-... are found and filled in by training_work.js. #}
+{% macro side(which) %}
+<section class="card work-side" data-side="{{ which }}">
+    <div class="work-side-head">
+        <h2 data-side-title>{{ "Question" if which == "question" else "Answer" }}</h2>
+        <span class="work-tools">
+            {# Zoom: smaller / bigger #}
+            <button type="button" class="button button-secondary button-small" data-zoom="-1" aria-label="Zoom out">−</button>
+            <button type="button" class="button button-secondary button-small" data-zoom="1" aria-label="Zoom in">+</button>
+            {# Switch between just this question's pages and the whole PDF #}
+            <label class="whole-toggle"><input type="checkbox" data-whole> Whole PDF</label>
+            {% if which == "answer" %}
+            {# The cover box: on or off #}
+            <label class="whole-toggle"><input type="checkbox" data-cover checked> Cover box</label>
+            {% endif %}
+        </span>
+    </div>
+    {# The frame stays still; the pages scroll inside it. The cover box sits
+       in the frame (not in the pages), so it stays put while you scroll. #}
+    <div class="work-frame">
+        <div class="work-pages" data-pages tabindex="0" aria-label="{{ which | capitalize }} pages"></div>
+        {% if which == "answer" %}
+        {# Shown until Reveal is pressed: the answer isn't even drawn before then #}
+        <div class="reveal-panel" data-reveal-panel>
+            <p class="reveal-icon" aria-hidden="true">🔒</p>
+            <p>Have a go at the question first.</p>
+            <button type="button" class="button" data-reveal>Reveal answer</button>
+        </div>
+        {# The cover box: covers everything below its top edge. Drag the
+           handle (the strip at its top) up or down. #}
+        <div class="cover-box" data-cover-box hidden>
+            <div class="cover-handle" data-cover-handle role="slider" tabindex="0"
+                 aria-label="Cover box edge: drag, or use the up and down arrow keys">
+                <span>⇕ drag to uncover</span>
+            </div>
+        </div>
+        {% endif %}
+        <p class="work-message muted" data-message hidden></p>
+    </div>
+</section>
+{% endmacro %}
+
+{% block content %}
+<p class="breadcrumb">
+    <a href="{{ url_for('training', subject_id=subject['id']) }}">Training ground</a> &rsaquo; {{ qset["title"] }}
+</p>
+
+<div class="page-header">
+    <div>
+        <h1>{{ qset["title"] }}</h1>
+        <p class="muted small">
+            {{ "Exam questions" if qset["category"] == "exam" else "Practice questions" }} ·
+            {{ questions | length }} question{{ "" if questions | length == 1 else "s" }}
+            {% if not_ready %}· <a href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">{{ not_ready }} not set up yet</a>{% endif %}
+        </p>
+    </div>
+    <span class="header-actions">
+        <a class="button button-secondary" href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">Set up</a>
+    </span>
+</div>
+
+{% if not questions %}
+<p class="empty">No questions are set up yet. <a href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">Set up the questions</a> first.</p>
+{% elif not questions_url %}
+<p class="empty">The questions PDF is missing (it may be in the Bin). Choose another on the <a href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">set-up page</a>.</p>
+{% else %}
+
+{# --- The question tabs, and moving between questions --- #}
+<div class="work-bar">
+    <nav class="question-tabs" id="question-tabs" aria-label="Questions">
+        {% for q in questions %}
+        {# training_work.js makes these switch question #}
+        <button type="button" data-tab="{{ loop.index0 }}">{{ q.label }}</button>
+        {% endfor %}
+    </nav>
+    <span class="work-actions">
+        <button type="button" class="button button-secondary button-small" id="prev-question">◀ Prev</button>
+        <button type="button" class="button button-secondary button-small" id="next-question">Next ▶</button>
+        <button type="button" class="button button-secondary button-small" id="swap-sides" title="Put the answers on the other side">⇄ Swap sides</button>
+    </span>
+</div>
+
+{# --- The two sides. "answers-first" (added by training_work.js when you
+     swap) puts the answer on the left. --- #}
+<div class="work-layout" id="work-layout">
+    {{ side("question") }}
+    {{ side("answer") }}
+</div>
+<p class="muted small">Tip: the ← and → keys move between questions.</p>
+
+{# Data for training_work.js: the questions, and where the PDFs and the
+   PDF.js library files are #}
+<script type="application/json" id="work-data">
+{{ {
+    "questions": questions,
+    "questions_url": questions_url,
+    "answers_url": answers_url,
+    "set_id": qset["id"],
+    "pdfjs": url_for("static", filename="vendor/pdfjs/pdf.min.mjs"),
+    "pdfjs_worker": url_for("static", filename="vendor/pdfjs/pdf.worker.min.mjs"),
+    "pdfjs_folder": url_for("static", filename="vendor/pdfjs/")
+} | tojson }}
+</script>
+{# type="module": a modern kind of script that can load other files (here,
+   PDF.js) with "import" #}
+<script type="module" src="{{ url_for('static', filename='js/training_work.js') }}"></script>
+{% endif %}
+{% endblock %}

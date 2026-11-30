@@ -2428,3 +2428,209 @@ mark {
 .question-status [data-remove] {
     margin-left: auto;     /* push Remove to the right-hand end */
 }
+
+
+/* --- TG2: the working screen --- */
+
+/* The bar with the question tabs (left) and Prev / Next / Swap (right) */
+.work-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 12px;
+}
+
+/* The question tabs: one row that scrolls sideways if there are many */
+.question-tabs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 2px 6px;
+    max-width: 100%;
+}
+
+.question-tabs button {
+    flex-shrink: 0;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    font: inherit;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+.question-tabs button:hover {
+    border-color: var(--accent);
+}
+
+/* The question you're on */
+.question-tabs button.active {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* A question whose answer you've looked at: a small tick after its label */
+.question-tabs button.seen::after {
+    content: " ✓";
+}
+
+.work-actions {
+    display: flex;
+    gap: 6px;
+}
+
+/* The two sides, side by side (each half the width) */
+.work-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+/* "⇄ Swap sides": the answer side moves to the left. "order" changes the
+   order things are shown in, without changing the page itself. */
+.work-layout.answers-first [data-side="answer"] {
+    order: -1;
+}
+
+/* On a phone: one under the other, question first */
+@media (max-width: 800px) {
+    .work-layout {
+        grid-template-columns: 1fr;
+    }
+    .work-layout.answers-first [data-side="answer"] {
+        order: 0;
+    }
+}
+
+.work-side {
+    padding: 12px;
+    min-width: 0;          /* lets the side shrink instead of spilling out */
+}
+
+/* The side's title and its tools, on one line (wrapping if needed) */
+.work-side-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+.work-side-head h2 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+.work-tools {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+/* "Whole PDF" / "Cover box" switches */
+.whole-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin: 0;
+    font-size: 0.85rem;
+    font-weight: 400;
+}
+
+.whole-toggle input {
+    width: auto;
+    margin: 0;
+}
+
+/* The frame stays still; position: relative lets the cover box and the
+   Reveal panel sit on top of it */
+.work-frame {
+    position: relative;
+    height: 75vh;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--bg);
+    overflow: hidden;
+}
+
+/* The pages scroll inside the frame */
+.work-pages {
+    height: 100%;
+    overflow: auto;
+    padding: 12px;
+}
+
+/* Each drawn PDF page: white, with a soft shadow, like paper */
+.pdf-page {
+    display: block;
+    margin: 0 auto 12px;
+    background: #ffffff;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+/* "🔒 Reveal answer": fills the answer frame until pressed */
+.reveal-panel {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 16px;
+    background: var(--bg);
+}
+
+.reveal-icon {
+    font-size: 2.5rem;
+    margin: 0;
+}
+
+/* The cover box: from its top edge (set by training_work.js) to the bottom.
+   Solid, so nothing shows through. */
+.cover-box {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: var(--surface);
+    border-top: 3px solid var(--accent);
+    box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.12);
+}
+
+/* The strip at the top of the cover box that you drag */
+.cover-handle {
+    display: flex;
+    justify-content: center;
+    padding: 6px;
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: ns-resize;     /* an up-and-down arrow pointer */
+    touch-action: none;    /* on a phone, dragging moves the box, not the page */
+    user-select: none;     /* dragging doesn't select text */
+}
+
+.cover-handle.dragging, .cover-handle:focus-visible {
+    background: var(--accent);
+    color: #ffffff;
+}
+
+/* A message in a side, e.g. "This PDF couldn't be opened" */
+.work-message {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    text-align: center;
+}
