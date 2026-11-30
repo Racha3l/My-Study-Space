@@ -17,7 +17,7 @@ Subject -> Topic -> Subtopic and help the user finish what they started.
 
 ## Rules for working on this project
 1. Build in small steps. Do one step at a time, then stop and wait for the user to say "next".
-2. Show a plan for each step and wait for approval before writing code.
+2. Show a plan for each step and wait for approval before writing code. When the user says "yes, I approve", that approves EVERY suggestion in the plan, including the recommended answer to any question they didn't answer separately. Build all of it.
 3. Comment ALL new and changed code, in plain language a beginner can follow. Every part of every file gets a comment saying what it does and why (Python, SQL, HTML templates, CSS and JavaScript). In templates, use Jinja `{# ... #}` comments so they aren't sent to the browser, and never type the closing pair (hash + curly bracket) inside a comment's text.
 4. After each step, explain what each file does and why those choices were made.
 5. Don't add features the user didn't ask for. Libraries ARE allowed without asking first, but always tell the user which library you're adding and why.
