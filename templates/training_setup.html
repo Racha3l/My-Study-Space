@@ -34,7 +34,7 @@
    data-q="..." naming the detail it saves. #}
 {% macro question_row(q) %}
 {% set q = q or {} %}
-<li class="question-row" data-id="{{ q.get('id', '') }}"
+<li class="question-row" data-id="{{ q.get('id', '') }}" data-attempts="{{ q.get('attempts', 0) }}"
     data-save-url="{{ q.get('save_url', '') }}" data-delete-url="{{ q.get('delete_url', '') }}">
     <div class="question-fields">
         <label class="mini-label">Label

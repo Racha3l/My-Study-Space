@@ -3331,8 +3331,8 @@ def empty_meta_bin(subject_id):
 # Sessions will be added here when they're built (Phase 5).
 
 # The sections the timeline can be filtered to (?section=...), with their labels.
-PAST_WORK_SECTIONS = {"notes": "Notes", "resources": "Resources", "errors": "Error log",
-                      "quiz": "Quiz", "meta": "Meta-questions"}
+PAST_WORK_SECTIONS = {"notes": "Notes", "resources": "Resources", "training": "Training ground",
+                      "errors": "Error log", "quiz": "Quiz", "meta": "Meta-questions"}
 
 
 def work_in_place(subject_id, topic_id, subtopic_id, columns, table, joins="", extra=""):
@@ -3543,6 +3543,33 @@ def past_work(subject_id, topic_id=None, subtopic_id=None):
                          meta["answered_at"], "Answered", "Needs an answer")
         if done_day and done_day != uk_day(meta["created_at"]):
             add(meta["answered_at"], "done", "meta", "💬", "Answered a meta-question", title, url, meta)
+
+    # --- Training ground: ONE line per question set per day, e.g.
+    # "Worked on June 2023 Paper 1: 4 questions, 9/12 marks". Each question
+    # counts once a day, with its LATEST mark that day (if you marked it
+    # twice, the second one). Only questions in this topic / subtopic count.
+    groups = {}   # (day, set id) -> {"when", "title", "row", "latest": {question id: attempt}}
+    attempts = find("question_attempts.question_id, question_attempts.attempted_at, question_attempts.marks_scored, "
+                    "question_attempts.marks_available, question_sets.id AS set_id, question_sets.title AS set_title",
+                    "set_questions",
+                    joins="question_attempts JOIN set_questions ON question_attempts.question_id = set_questions.id "
+                          "JOIN question_sets ON set_questions.set_id = question_sets.id",
+                    extra="AND question_sets.deleted_at IS NULL")
+    # Oldest first (sorted here, because work_in_place adds to the end of
+    # its question, where an ORDER BY can't go).
+    for a in sorted(attempts, key=lambda a: a["attempted_at"]):
+        group = groups.setdefault((uk_day(a["attempted_at"]), a["set_id"]),
+                                  {"when": a["attempted_at"], "title": a["set_title"], "row": a, "latest": {}})
+        group["when"] = max(group["when"], a["attempted_at"])
+        group["latest"][a["question_id"]] = a   # oldest first, so the last one wins
+    for (day, set_id), group in groups.items():
+        latest = group["latest"].values()
+        count = len(group["latest"])
+        scored = sum(a["marks_scored"] for a in latest)
+        available = sum(a["marks_available"] for a in latest)
+        add(group["when"], "done", "training", "🎯",
+            f"Worked on {group['title']}: {count} question{'' if count == 1 else 's'}, {scored}/{available} marks", "",
+            url_for("question_set_page", subject_id=subject_id, set_id=set_id), group["row"])
 
     # --- Resources: when each was added, and when it was last opened.
     # Only the LATEST opening time is saved (like a note's last edit), so
@@ -4515,8 +4542,16 @@ def training(subject_id):
     counts = {}
     for s in sets:
         questions = set_questions_of(s["id"])
-        counts[s["id"]] = {"total": len(questions),
-                           "ready": sum(1 for q in questions if not question_missing(q))}
+        latest = latest_attempts([q["id"] for q in questions])
+        counts[s["id"]] = {
+            "total": len(questions),
+            "ready": sum(1 for q in questions if not question_missing(q)),
+            # How many questions you've marked at least once, and your
+            # latest marks: each question's latest attempt, added up.
+            "attempted": len(latest),
+            "scored": sum(a["marks_scored"] for a in latest.values()),
+            "available": sum(a["marks_available"] for a in latest.values()),
+        }
     binned = None
     binned_id = request.args.get("binned", type=int)
     if binned_id:
@@ -4597,6 +4632,15 @@ def new_question_set(subject_id):
                            error=error, form=request.form)
 
 
+def attempts_count(question_id):
+    """How many times a question has been marked."""
+    connection = get_connection()
+    count = connection.execute("SELECT COUNT(*) FROM question_attempts WHERE question_id = ?",
+                               (question_id,)).fetchone()[0]
+    connection.close()
+    return count
+
+
 def question_item(subject_id, question):
     """One question as the set-up page and training_setup.js need it."""
     return {
@@ -4604,6 +4648,8 @@ def question_item(subject_id, question):
         "q_from": question["q_from"], "q_to": question["q_to"],
         "a_from": question["a_from"], "a_to": question["a_to"],
         "subtopic_id": question["subtopic_id"], "missing": question_missing(question),
+        # How many times it's been marked (Remove warns that these go too)
+        "attempts": attempts_count(question["id"]),
         "save_url": url_for("save_set_question", subject_id=subject_id, question_id=question["id"]),
         "delete_url": url_for("delete_set_question", subject_id=subject_id, question_id=question["id"]),
     }
@@ -4771,8 +4817,8 @@ def save_set_question(subject_id, question_id):
 
 @app.route("/subjects/<int:subject_id>/training/questions/<int:question_id>/delete", methods=["POST"])
 def delete_set_question(subject_id, question_id):
-    """Remove a question from its set (asked first, on the page). Questions
-    have no work saved yet in TG1, so this deletes it straight away."""
+    """Remove a question from its set (asked first, on the page, which
+    warns if it has been marked: its attempts are deleted with it)."""
     get_subject(subject_id)
     get_set_question(subject_id, question_id)
     connection = get_connection()
@@ -4795,6 +4841,7 @@ def question_set_page(subject_id, set_id):
         return redirect(url_for("training_bin", subject_id=subject_id))
     questions = set_questions_of(set_id)
     ready = [q for q in questions if not question_missing(q)]
+    latest = latest_attempts([q["id"] for q in ready])
 
     def file_url(resource_id, deleted):
         if resource_id and not deleted:
@@ -4812,11 +4859,223 @@ def question_set_page(subject_id, set_id):
         questions=[{"id": q["id"], "label": q["label"], "marks": q["marks"],
                     "q_from": q["q_from"], "q_to": q["q_to"] or q["q_from"],
                     "a_from": q["a_from"], "a_to": q["a_to"] or q["a_from"],
-                    "subtopic": q["subtopic_name"]} for q in ready],
+                    "subtopic": q["subtopic_name"],
+                    # Your last result before this sitting (or None)
+                    "last": attempt_result(subject_id, latest[q["id"]]) if q["id"] in latest else None,
+                    "attempt_url": url_for("save_attempt", subject_id=subject_id, question_id=q["id"]),
+                    "image_url": url_for("upload_question_snapshot", subject_id=subject_id, question_id=q["id"])}
+                   for q in ready],
         not_ready=len(questions) - len(ready),
         questions_url=questions_url,
         answers_url=answers_url,
     )
+
+
+# --- TG3: marking --------------------------------------------------------------------
+# After revealing an answer you give yourself marks. Each time is saved as
+# an ATTEMPT (question_attempts). A cross (any mark lost) goes into the
+# Error log automatically, with pictures ("snapshots") of the question and
+# mark scheme pages, which training_work.js makes with PDF.js and uploads.
+
+# The address of a snapshot this app saved (save_uploaded_image puts every
+# image in uploads/note-images/ under a random 32-letter name). Only these
+# are accepted, so nothing else can be slipped into an Error log entry.
+SNAPSHOT_ADDRESS = re.compile(r"/uploads/note-images/[0-9a-f]{32}\.(?:jpg|jpeg|png)")
+
+
+def get_question_with_set(subject_id, question_id):
+    """A question plus its set's title, category and whether the set is in
+    the Bin. 404 if it isn't in this subject."""
+    connection = get_connection()
+    row = connection.execute(
+        "SELECT set_questions.*, question_sets.title AS set_title, question_sets.category AS set_category, "
+        "       question_sets.deleted_at AS set_deleted "
+        "FROM set_questions JOIN question_sets ON set_questions.set_id = question_sets.id "
+        "WHERE set_questions.id = ? AND question_sets.subject_id = ?",
+        (question_id, subject_id),
+    ).fetchone()
+    connection.close()
+    if row is None:
+        abort(404)
+    return row
+
+
+def latest_attempts(question_ids):
+    """Each question's most recent attempt: {question id: attempt row}."""
+    if not question_ids:
+        return {}
+    connection = get_connection()
+    rows = connection.execute(
+        f"SELECT * FROM question_attempts WHERE question_id IN ({', '.join('?' for _ in question_ids)}) "
+        "ORDER BY attempted_at, id",
+        list(question_ids),
+    ).fetchall()
+    connection.close()
+    latest = {}
+    for row in rows:
+        latest[row["question_id"]] = row   # later rows replace earlier ones
+    return latest
+
+
+def attempt_result(subject_id, attempt):
+    """An attempt as the working screen shows it."""
+    entry_url = None
+    if attempt["error_entry_id"]:
+        connection = get_connection()
+        live = connection.execute("SELECT 1 FROM error_entries WHERE id = ? AND deleted_at IS NULL",
+                                  (attempt["error_entry_id"],)).fetchone()
+        connection.close()
+        if live:
+            entry_url = url_for("error_entry", subject_id=subject_id, entry_id=attempt["error_entry_id"])
+    return {
+        "id": attempt["id"],
+        "correct": bool(attempt["correct"]),
+        "marks_scored": attempt["marks_scored"],
+        "marks_available": attempt["marks_available"],
+        "is_first": bool(attempt["is_first"]),
+        "when": uk_datetime(attempt["attempted_at"]),
+        "entry_url": entry_url,
+        "change_url": url_for("change_attempt", subject_id=subject_id, attempt_id=attempt["id"]),
+    }
+
+
+def snapshot_html(caption, addresses):
+    """Editor HTML for an Error log entry: a line of text, then the snapshot
+    pictures (full width). Every part is made safe with escape(), and only
+    addresses that match SNAPSHOT_ADDRESS are used."""
+    pictures = "".join(f'<img src="{escape(a)}" data-size="full">'
+                       for a in addresses if isinstance(a, str) and SNAPSHOT_ADDRESS.fullmatch(a))
+    return f"<p>{escape(caption)}</p>{pictures}"
+
+
+def entry_for_cross(connection, question, marks_scored, question_images, answer_images):
+    """The Error log entry for a cross. If this question already has one
+    (from an earlier attempt, and not in the Bin), link to that instead of
+    making a duplicate. Gives (entry id, True if it was made just now)."""
+    existing = connection.execute(
+        "SELECT error_entries.id FROM question_attempts "
+        "JOIN error_entries ON question_attempts.error_entry_id = error_entries.id "
+        "WHERE question_attempts.question_id = ? AND error_entries.deleted_at IS NULL "
+        "ORDER BY question_attempts.attempted_at DESC LIMIT 1",
+        (question["id"],),
+    ).fetchone()
+    if existing:
+        return existing["id"], False
+
+    # e.g. "June 2023 Paper 1 · Q1(b)" (used as the entry's Source too)
+    source = f"{question['set_title']} · Q{question['label']}"
+    pages = lambda first, last: f"page {first}" if not last or last == first else f"pages {first}–{last}"
+    now = now_for_saving()
+    cursor = connection.execute(
+        "INSERT INTO error_entries (subtopic_id, category, source, marks_scored, marks_available, "
+        "                           question, mark_scheme, created_at, last_edited_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (question["subtopic_id"], question["set_category"], source[:200], marks_scored, question["marks"],
+         snapshot_html(f"From {source}, {pages(question['q_from'], question['q_to'])}:", question_images),
+         snapshot_html(f"Mark scheme, {pages(question['a_from'], question['a_to'])}:", answer_images),
+         now, now),
+    )
+    return cursor.lastrowid, True
+
+
+def read_marks(data, question):
+    """The marks from the page, as a whole number from 0 to the question's
+    marks, or None if it isn't one."""
+    try:
+        marks = int(data.get("marks_scored"))
+    except (TypeError, ValueError):
+        return None
+    return marks if 0 <= marks <= question["marks"] else None
+
+
+# Snapshots: training_work.js uploads each picture here first (the same
+# checks and folder as images pasted into notes).
+@app.route("/subjects/<int:subject_id>/training/questions/<int:question_id>/images", methods=["POST"])
+def upload_question_snapshot(subject_id, question_id):
+    get_subject(subject_id)
+    get_question_with_set(subject_id, question_id)
+    return save_uploaded_image()
+
+
+# Marking a question. training_work.js sends JSON:
+#   {"marks_scored": 3, "question_images": [...], "answer_images": [...]}
+# (the images only for a cross).
+@app.route("/subjects/<int:subject_id>/training/questions/<int:question_id>/attempt", methods=["POST"])
+def save_attempt(subject_id, question_id):
+    """Save an attempt. A cross also makes (or links) an Error log entry."""
+    get_subject(subject_id)
+    question = get_question_with_set(subject_id, question_id)
+    if question["set_deleted"] or question_missing(question):
+        abort(400)
+    data = request.get_json(silent=True) or {}
+    marks = read_marks(data, question)
+    if marks is None:
+        return jsonify(saved=False, error=f"Choose a mark from 0 to {question['marks']}."), 400
+    correct = marks == question["marks"]
+
+    connection = get_connection()
+    # Your first attempt at this question, if there are none before it.
+    first = connection.execute("SELECT COUNT(*) FROM question_attempts WHERE question_id = ?",
+                               (question_id,)).fetchone()[0] == 0
+    entry_id, created = (None, False)
+    if not correct:
+        entry_id, created = entry_for_cross(connection, question, marks,
+                                            data.get("question_images") or [], data.get("answer_images") or [])
+    cursor = connection.execute(
+        "INSERT INTO question_attempts (question_id, marks_scored, marks_available, correct, is_first, "
+        "                               attempted_at, error_entry_id, entry_created) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (question_id, marks, question["marks"], int(correct), int(first), now_for_saving(),
+         entry_id, int(created)),
+    )
+    attempt = connection.execute("SELECT * FROM question_attempts WHERE id = ?", (cursor.lastrowid,)).fetchone()
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, result=attempt_result(subject_id, attempt), entry_created=created)
+
+
+# "Change mark", for a mis-click in the same sitting. Only the question's
+# LATEST attempt can be changed (so your history can't be rewritten).
+@app.route("/subjects/<int:subject_id>/training/attempts/<int:attempt_id>/change", methods=["POST"])
+def change_attempt(subject_id, attempt_id):
+    """Change an attempt's marks, and fix its Error log entry to match."""
+    get_subject(subject_id)
+    connection = get_connection()
+    attempt = connection.execute("SELECT * FROM question_attempts WHERE id = ?", (attempt_id,)).fetchone()
+    connection.close()
+    if attempt is None:
+        abort(404)
+    question = get_question_with_set(subject_id, attempt["question_id"])   # 404 if another subject's
+    if latest_attempts([question["id"]])[question["id"]]["id"] != attempt_id:
+        return jsonify(saved=False, error="Only your latest mark can be changed."), 400
+    data = request.get_json(silent=True) or {}
+    marks = read_marks(data, question)
+    if marks is None:
+        return jsonify(saved=False, error=f"Choose a mark from 0 to {question['marks']}."), 400
+    correct = marks == attempt["marks_available"]
+
+    connection = get_connection()
+    entry_id, created = attempt["error_entry_id"], bool(attempt["entry_created"])
+    if correct and entry_id:
+        # Now full marks: an entry THIS attempt made goes to the Bin (it can
+        # be restored from there); a linked older entry is just unlinked.
+        if created:
+            connection.execute("UPDATE error_entries SET deleted_at = ? WHERE id = ?", (now_for_saving(), entry_id))
+        entry_id, created = None, False
+    elif not correct and not entry_id:
+        entry_id, created = entry_for_cross(connection, question, marks,
+                                            data.get("question_images") or [], data.get("answer_images") or [])
+    elif not correct and created:
+        # Still a cross: keep the entry's marks up to date.
+        connection.execute("UPDATE error_entries SET marks_scored = ? WHERE id = ?", (marks, entry_id))
+    connection.execute(
+        "UPDATE question_attempts SET marks_scored = ?, correct = ?, error_entry_id = ?, entry_created = ? WHERE id = ?",
+        (marks, int(correct), entry_id, int(created), attempt_id),
+    )
+    attempt = connection.execute("SELECT * FROM question_attempts WHERE id = ?", (attempt_id,)).fetchone()
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, result=attempt_result(subject_id, attempt))
 
 
 # --- Question sets and the Bin ---

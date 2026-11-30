@@ -501,6 +501,40 @@ def create_table():
     #   subtopic_id     which subtopic it tests (for the Error log and the
     #                   Progress tracker); starts as the set's main subtopic
 
+    # --- TG3: question_attempts: every time you mark a question ---
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS question_attempts (
+            id              INTEGER PRIMARY KEY AUTOINCREMENT,
+            question_id     INTEGER NOT NULL REFERENCES set_questions(id) ON DELETE CASCADE,
+            marks_scored    INTEGER NOT NULL,
+            marks_available INTEGER NOT NULL,
+            correct         INTEGER NOT NULL CHECK (correct IN (0, 1)),
+            is_first        INTEGER NOT NULL CHECK (is_first IN (0, 1)),
+            attempted_at    TEXT NOT NULL,
+            error_entry_id  INTEGER REFERENCES error_entries(id) ON DELETE SET NULL,
+            entry_created   INTEGER NOT NULL DEFAULT 0 CHECK (entry_created IN (0, 1)),
+            session_id      INTEGER
+        )
+        """
+    )
+    # What the parts mean:
+    #   question_id ... ON DELETE CASCADE   which question (deleted with it)
+    #   marks_scored     the marks you gave yourself, e.g. 3
+    #   marks_available  what it was out of WHEN you did it (kept here, so
+    #                    changing the question's marks later doesn't rewrite
+    #                    your history)
+    #   correct          1 = full marks (a tick), 0 = any mark lost (a cross)
+    #   is_first         1 = your FIRST attempt at this question. The Progress
+    #                    tracker measures mastery from first attempts only.
+    #   attempted_at     when (UTC)
+    #   error_entry_id   the Error log entry for a cross (made for it, or an
+    #                    existing one it was linked to). SET NULL: if that
+    #                    entry is deleted for good, the attempt stays.
+    #   entry_created    1 = THIS attempt made that entry (so changing the
+    #                    mark to full marks can move it to the Bin)
+    #   session_id       empty for now: sessions come in Phase 5
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

@@ -5,7 +5,9 @@
      subject    = the subject you're in
      sets       = the question sets (with subtopic_name, topic_name,
                   questions_title / answers_title: their PDFs' titles)
-     counts     = for each set's id: total questions, and how many are ready
+     counts     = for each set's id: total questions, how many are ready,
+                  how many have been attempted, and the latest marks
+                  (scored / available: each question's latest attempt added up)
      categories = {"exam": "Exam question", "practice": "Practice question"}
      binned     = a set just moved to the Bin (for "Undo"), or nothing
      bin        = what's in the Bin (for the badge and the reminder)
@@ -55,12 +57,16 @@
             <span class="muted small note-path">{{ s["topic_name"] }} &rsaquo; {{ s["subtopic_name"] }}</span>
         </span>
         <span class="item-meta">
-            {# e.g. "12 questions" or "3 of 12 questions set up" #}
+            {# e.g. "2 of 4 attempted · latest marks 7/12", or what still
+               needs setting up #}
+            {% if c.attempted %}
+            <span class="muted small">{{ c.attempted }} of {{ c.total }} attempted · latest marks {{ c.scored }}/{{ c.available }}</span>
+            {% endif %}
             {% if not c.total %}
             <span class="incomplete">⚠ No questions yet</span>
             {% elif c.ready < c.total %}
             <span class="incomplete">⚠ {{ c.ready }} of {{ c.total }} questions set up</span>
-            {% else %}
+            {% elif not c.attempted %}
             <span class="muted small">{{ c.total }} question{{ "" if c.total == 1 else "s" }}</span>
             {% endif %}
             <a class="button button-secondary button-small" href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=s['id']) }}">Set up</a>

@@ -7,7 +7,9 @@
      subject       = the subject you're in
      qset          = this set (title, category, ...)
      questions     = the questions that are fully set up, in order: id,
-                     label, marks, q_from/q_to, a_from/a_to, subtopic
+                     label, marks, q_from/q_to, a_from/a_to, subtopic,
+                     last (your last result before this sitting, or none),
+                     attempt_url and image_url (where marks and snapshots go)
      not_ready     = how many questions are left out (not set up yet)
      questions_url = the address of the questions PDF (or none if missing)
      answers_url   = the address of the answers PDF (the questions PDF if
@@ -56,6 +58,25 @@
         {% endif %}
         <p class="work-message muted" data-message hidden></p>
     </div>
+    {% if which == "answer" %}
+    {# --- TG3: marking. Shown once the answer is revealed. training_work.js
+         fills in the mark buttons (0 up to the question's marks) and, after
+         you've marked it, your result. --- #}
+    <div class="mark-bar" data-mark-bar hidden>
+        <div class="mark-choose" data-mark-choose>
+            <span class="mark-question">How many marks did you get?</span>
+            <span class="mark-buttons" data-mark-buttons></span>
+        </div>
+        <div class="mark-result" data-mark-result hidden>
+            <span data-result-text></span>
+            {# Only for a cross: the Error log entry it made or linked to #}
+            <a data-entry-link hidden>Open the Error log entry</a>
+            <button type="button" class="link-button" data-change>Change mark</button>
+        </div>
+        {# Messages: "Saving…", "Mark this question first", problems #}
+        <p class="mark-status small" data-mark-status aria-live="polite"></p>
+    </div>
+    {% endif %}
 </section>
 {% endmacro %}
 
@@ -99,13 +120,16 @@
     </span>
 </div>
 
+{# This sitting's score, e.g. "This sitting: 7 / 12 marks · 3 of 4 questions marked" #}
+<p class="sitting-score" id="sitting-score" aria-live="polite"></p>
+
 {# --- The two sides. "answers-first" (added by training_work.js when you
      swap) puts the answer on the left. --- #}
 <div class="work-layout" id="work-layout">
     {{ side("question") }}
     {{ side("answer") }}
 </div>
-<p class="muted small">Tip: the ← and → keys move between questions.</p>
+<p class="muted small">Tip: the ← and → keys move between questions. Once you've revealed an answer, mark it before moving on.</p>
 
 {# Data for training_work.js: the questions, and where the PDFs and the
    PDF.js library files are #}

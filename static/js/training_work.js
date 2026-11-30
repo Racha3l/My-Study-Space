@@ -9,6 +9,9 @@
 //   4. zoom, "Whole PDF" and "⇄ Swap sides" (remembered on this computer),
 //   5. the cover box on the answer side: covers everything below its top
 //      edge, which you drag up or down. It stays put while you scroll.
+//   6. (TG3) marking: the mark buttons, saving each attempt, snapshots of
+//      the pages for the Error log, "Change mark", and "mark it before
+//      moving on".
 // This is a "module" script (see the template), so it can use "await" and
 // "import" at the top level.
 // ------------------------------------------------------------------
@@ -62,6 +65,8 @@ const sides = { question: makeSide("question"), answer: makeSide("answer") };
 
 let current = 0;                 // which question (its place in the list)
 const revealed = new Set();      // the questions whose answer has been revealed
+const marked = new Map();        // this sitting's results: question id -> result
+let changing = false;            // true while "Change mark" is open
 
 // Show a message in a side instead of pages (e.g. "PDF missing").
 function showMessage(side, text) {
@@ -158,15 +163,24 @@ const tabs = document.querySelectorAll("[data-tab]");
 
 function showQuestion(index) {
   // Stay within the list (the first and last questions are the limits).
-  current = Math.max(0, Math.min(index, data.questions.length - 1));
+  index = Math.max(0, Math.min(index, data.questions.length - 1));
+  // Your spec's rule: once an answer is revealed, mark it before moving on.
+  const here = data.questions[current];
+  if (index !== current && revealed.has(here.id) && !marked.has(here.id)) {
+    setMarkStatus("Mark this question first: how many marks did you get?", true);
+    markBar.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
+  if (index !== current) changing = false;
+  current = index;
   tabs.forEach(function (tab) {
     const isCurrent = Number(tab.dataset.tab) === current;
     tab.classList.toggle("active", isCurrent);
     // aria-current tells screen readers which tab is chosen
     if (isCurrent) tab.setAttribute("aria-current", "true"); else tab.removeAttribute("aria-current");
-    // Questions whose answer you've seen get a small tick
-    tab.classList.toggle("seen", revealed.has(data.questions[Number(tab.dataset.tab)].id));
   });
+  showTabResults();
+  updateMarkBar();
   document.querySelector("[data-tab].active").scrollIntoView({ block: "nearest", inline: "nearest" });
   document.getElementById("prev-question").disabled = current === 0;
   document.getElementById("next-question").disabled = current === data.questions.length - 1;
@@ -284,5 +298,189 @@ coverHandle.addEventListener("keydown", function (event) {
 });
 
 
+// --- 6. Marking (TG3) ---------------------------------------------------------------
+const markBar = document.querySelector("[data-mark-bar]");
+const markChoose = markBar.querySelector("[data-mark-choose]");
+const markButtons = markBar.querySelector("[data-mark-buttons]");
+const markResult = markBar.querySelector("[data-mark-result]");
+const markStatus = markBar.querySelector("[data-mark-status]");
+const entryLink = markBar.querySelector("[data-entry-link]");
+let saving = false;   // true while a mark is being saved (stops double-clicks)
+
+function setMarkStatus(message, isError) {
+  markStatus.textContent = message;
+  markStatus.classList.toggle("save-error", Boolean(isError));
+}
+
+// The result to show for a question: this sitting's, or else your last one.
+function resultFor(question) {
+  return marked.get(question.id) || question.last;
+}
+
+// Each tab shows ✓ or ✗ for its result (data-result is styled in style.css).
+// The hover text says when, e.g. "Last time: 1/4 on 28/11/2026 14:05".
+function showTabResults() {
+  tabs.forEach(function (tab) {
+    const question = data.questions[Number(tab.dataset.tab)];
+    const result = resultFor(question);
+    if (result) {
+      tab.dataset.result = result.correct ? "correct" : "wrong";
+      tab.title = (marked.has(question.id) ? "This sitting: " : "Last time: ")
+        + result.marks_scored + "/" + result.marks_available
+        + (marked.has(question.id) ? "" : " on " + result.when);
+    } else {
+      delete tab.dataset.result;
+      tab.title = "Not marked yet";
+    }
+  });
+}
+
+// "This sitting: 7 / 12 marks · 3 of 4 questions marked"
+function showScore() {
+  const results = [...marked.values()];
+  const scored = results.reduce((total, r) => total + r.marks_scored, 0);
+  const available = results.reduce((total, r) => total + r.marks_available, 0);
+  document.getElementById("sitting-score").textContent = results.length
+    ? `This sitting: ${scored} / ${available} marks · ${results.length} of ${data.questions.length} questions marked`
+    : "Nothing marked yet this sitting.";
+}
+
+// Show the right part of the marking bar for the question you're on.
+function updateMarkBar() {
+  const question = data.questions[current];
+  markBar.hidden = !revealed.has(question.id);
+  setMarkStatus("");
+  const result = marked.get(question.id);
+  const choosing = !result || changing;
+  markChoose.hidden = !choosing;
+  markResult.hidden = choosing;
+  if (choosing) {
+    drawMarkButtons(question, result);
+  } else {
+    // e.g. "✓ 4/4 · First attempt" or "✗ 1/4"
+    markResult.querySelector("[data-result-text]").innerHTML = "";
+    const text = document.createElement("strong");
+    text.className = result.correct ? "result-tick" : "result-cross";
+    text.textContent = (result.correct ? "✓ " : "✗ ") + result.marks_scored + "/" + result.marks_available;
+    markResult.querySelector("[data-result-text]").append(text,
+      result.is_first ? " · your first attempt" : "");
+    entryLink.hidden = !result.entry_url;
+    if (result.entry_url) entryLink.href = result.entry_url;
+  }
+}
+
+// The mark buttons: 0 up to the question's marks (one press saves). Over
+// 15 marks there would be too many buttons, so it's a number box instead.
+function drawMarkButtons(question, result) {
+  markButtons.textContent = "";
+  if (question.marks <= 15) {
+    for (let mark = 0; mark <= question.marks; mark++) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "mark-button";
+      button.textContent = mark;
+      // When changing, the current mark is highlighted
+      if (result && result.marks_scored === mark) button.classList.add("current");
+      button.addEventListener("click", () => saveMark(mark));
+      markButtons.append(button);
+    }
+    markButtons.append(` out of ${question.marks}`);
+  } else {
+    const box = document.createElement("input");
+    box.type = "number";
+    box.min = 0;
+    box.max = question.marks;
+    box.className = "mark-box";
+    box.setAttribute("aria-label", "Marks scored");
+    if (result) box.value = result.marks_scored;
+    const save = document.createElement("button");
+    save.type = "button";
+    save.className = "button button-small";
+    save.textContent = "Save mark";
+    save.addEventListener("click", () => saveMark(Number(box.value)));
+    // Pressing Enter in the box saves too
+    box.addEventListener("keydown", (event) => { if (event.key === "Enter") saveMark(Number(box.value)); });
+    markButtons.append(box, ` out of ${question.marks} `, save);
+  }
+}
+
+// Snapshots for the Error log: draw each page into a picture (JPEG, to keep
+// it small) and upload it. Gives the pictures' addresses. If something goes
+// wrong, it gives what it managed: the entry still gets the page numbers.
+async function snapshots(which, from, to, uploadUrl) {
+  const addresses = [];
+  try {
+    const pdf = await pdfs[which];
+    for (let n = from; n <= Math.min(to, pdf.numPages); n++) {
+      const page = await pdf.getPage(n);
+      const plain = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: 1100 / plain.width });   // 1100 pixels wide
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      await page.render({ canvas: canvas, canvasContext: canvas.getContext("2d"), viewport: viewport }).promise;
+      // toBlob turns the drawing into a picture file (0.85 = good quality, small size)
+      const blob = await new Promise((done) => canvas.toBlob(done, "image/jpeg", 0.85));
+      const form = new FormData();
+      form.append("image", blob, "snapshot.jpg");
+      const response = await fetch(uploadUrl, { method: "POST", body: form });
+      const reply = await response.json();
+      if (response.ok && reply.saved) addresses.push(reply.url);
+    }
+  } catch (error) {
+    // Carry on without (more) pictures
+  }
+  return addresses;
+}
+
+// Save a mark (a new attempt, or a change to this sitting's one).
+async function saveMark(mark) {
+  const question = data.questions[current];
+  if (saving) return;
+  if (!Number.isInteger(mark) || mark < 0 || mark > question.marks) {
+    setMarkStatus(`Choose a mark from 0 to ${question.marks}.`, true);
+    return;
+  }
+  saving = true;
+  const result = marked.get(question.id);
+  const body = { marks_scored: mark };
+  try {
+    // A cross needs an Error log entry with pictures of the pages, unless
+    // this attempt already has one.
+    if (mark < question.marks && !(result && result.entry_url)) {
+      setMarkStatus("Saving, and adding pictures of the pages to the Error log…");
+      body.question_images = await snapshots("question", question.q_from, question.q_to, question.image_url);
+      body.answer_images = pdfs.answer ? await snapshots("answer", question.a_from, question.a_to, question.image_url) : [];
+    } else {
+      setMarkStatus("Saving…");
+    }
+    const response = await fetch(result ? result.change_url : question.attempt_url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const reply = await response.json();
+    if (!response.ok || !reply.saved) throw new Error(reply.error || "Couldn't save the mark.");
+    marked.set(question.id, reply.result);
+    changing = false;
+    showTabResults();
+    showScore();
+    updateMarkBar();
+    if (reply.entry_created) setMarkStatus("Added to the Error log, with pictures of the question and mark scheme.");
+  } catch (error) {
+    setMarkStatus(error.message + " Please try again.", true);
+  } finally {
+    saving = false;
+  }
+}
+
+// "Change mark": show the buttons again, with your mark highlighted.
+markBar.querySelector("[data-change]").addEventListener("click", function () {
+  changing = true;
+  updateMarkBar();
+});
+
+
 // --- Start on the first question ---
+showScore();
 showQuestion(0);

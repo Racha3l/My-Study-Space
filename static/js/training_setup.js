@@ -196,7 +196,12 @@
 
   async function removeRow(row) {
     const label = row.element.querySelector('[data-q="label"]').value || "this question";
-    if (!window.confirm("Remove " + label + " from the set?")) return;
+    // If it's been marked, say that those marks will be deleted too.
+    const attempts = Number(row.element.dataset.attempts || 0);
+    const warning = attempts
+      ? "\n\nIt has been marked " + attempts + " time" + (attempts === 1 ? "" : "s") + ": those marks will be deleted too."
+      : "";
+    if (!window.confirm("Remove " + label + " from the set?" + warning)) return;
     try {
       const response = await fetch(row.element.dataset.deleteUrl, { method: "POST" });
       if (!response.ok) throw new Error("Remove failed");
