@@ -1,14 +1,17 @@
 {# ------------------------------------------------------------------
    place_options.html: the choices for WHERE a resource is filed, as
-   <option>s for a dropdown: Whole subject, then each topic, with its
-   subtopics indented underneath. A macro, used on the Resources tab
-   (adding) and on a resource's page (moving it).
+   <option>s for a dropdown: each topic, with its subtopics indented
+   underneath. A macro, used on the Resources tab (adding) and on a
+   resource's page (moving it).
      tree     = topics with their subtopics (get_folder_tree in app.py)
-     selected = the current choice: "subject", "topic-3" or "subtopic-7"
+     selected = the current choice: "topic-3" or "subtopic-7"
+                ("" = nothing chosen yet: shows "Choose a topic or subtopic…")
    ------------------------------------------------------------------ #}
 
 {% macro place_options(tree, selected) %}
-<option value="subject" {{ "selected" if selected == "subject" }}>Whole subject</option>
+{# Nothing chosen yet: a first line that can't be picked (disabled), so the
+   page's "required" check asks you to choose a real one #}
+{% if not selected %}<option value="" disabled selected>Choose a topic or subtopic…</option>{% endif %}
 {% for item in tree %}
 <option value="topic-{{ item.topic['id'] }}" {{ "selected" if selected == "topic-" ~ item.topic["id"] }}>{{ item.topic["name"] }}</option>
 {% for sub in item.subtopics %}

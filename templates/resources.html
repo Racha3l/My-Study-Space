@@ -8,12 +8,13 @@
      counts      = how many resources in each folder, e.g. counts["topic-3"]
      total       = how many resources altogether
      items       = the resources in the chosen folder, newest first
-     folder      = the chosen folder: "", "subject", "topic-N" or "subtopic-N"
+     folder      = the chosen folder: "", "topic-N" or "subtopic-N"
      folder_name = its name, for the heading
      filters     = the category and search words chosen
      categories  = category key -> label (RESOURCE_CATEGORIES in settings.py)
      skipped     = how many uploaded files were skipped (or nothing)
-     error       = "link" if a typed web address wasn't usable
+     error       = "link" if a typed web address wasn't usable,
+                   "place" if no topic or subtopic was chosen
      binned      = a resource just moved to the Bin (for "Undo"), or nothing
      bin         = what's in the Bin (for the badge and the reminder)
      max_file_mb = the biggest file that can be uploaded, in MB
@@ -29,11 +30,6 @@
     <aside class="card folder-panel">
         <a class="folder-link {{ 'active' if not folder }}" href="{{ url_for('resources', subject_id=subject['id']) }}">
             All resources <span class="count">{{ total }}</span>
-        </a>
-        {# Resources for the whole subject (e.g. past papers) #}
-        <a class="folder-link topic-link {{ 'active' if folder == 'subject' }}"
-           href="{{ url_for('resources', subject_id=subject['id'], folder='subject') }}">
-            📚 Whole subject <span class="count">{{ counts.get("subject", 0) }}</span>
         </a>
         {% for item in tree %}
         {% set key = "topic-" ~ item.topic["id"] %}
@@ -75,6 +71,11 @@
                 PowerPoint, image and text files, up to {{ max_file_mb }} MB each.</span>
         </div>
         {% endif %}
+        {% if error == "place" %}
+        <div class="notice notice-warning">
+            <span>Choose a topic or subtopic to add it to first.</span>
+        </div>
+        {% endif %}
         {% if error == "link" %}
         <div class="notice notice-warning">
             <span>That didn't look like a web address. Paste the full address, e.g. https://www.youtube.com/watch?v=...</span>
@@ -97,9 +98,11 @@
               data-upload-url="{{ url_for('upload_resources', subject_id=subject['id']) }}">
             <div class="inline-form-row">
                 <label for="resource-place" class="inline-label">Add to</label>
-                <select id="resource-place" name="place" class="compact-select">
-                    {# Starts on the folder you're looking at ("All" = whole subject) #}
-                    {{ place_options(tree, folder or "subject") }}
+                {# Starts on the folder you're looking at; in "All resources" you
+                   choose. required: the browser won't send the form (or open
+                   the file picker) until a topic or subtopic is chosen. #}
+                <select id="resource-place" name="place" class="compact-select" required>
+                    {{ place_options(tree, folder) }}
                 </select>
                 {% include "upload_button.html" %}
             </div>

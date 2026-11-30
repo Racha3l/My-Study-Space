@@ -419,10 +419,11 @@ def create_table():
     # What the parts mean:
     #   subject_id    which subject it's in (always set)
     #   topic_id / subtopic_id
-    #                 where it's filed. Only ONE of these is set, or neither:
-    #                   neither     -> "Whole subject" (e.g. a past paper)
+    #                 where it's filed. Only ONE of these is set:
     #                   topic_id    -> a topic (e.g. a textbook chapter)
     #                   subtopic_id -> a subtopic
+    #                 (The app always asks for one. Neither = "Not filed
+    #                 yet", only possible for resources added before that.)
     #                 (A subtopic's topic is found through the subtopic, so
     #                 it stays right if the subtopic is moved.)
     #   kind          'file' (uploaded), 'video' (a YouTube link, played in

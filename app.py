@@ -3910,36 +3910,41 @@ RESOURCE_SELECT = (
 # one it's filed in directly, or its subtopic's topic.)
 
 
+# Every resource is filed in a topic or a subtopic (the user's choice: the
+# whole app is already one subject, so a "Whole subject" level isn't needed).
+# Resources added before that rule may have neither: they show as "Not
+# filed yet" until a topic or subtopic is chosen on their page.
+
 def resource_place(resource):
     """Where a resource is filed, as the value the dropdowns use:
-    "subject", "topic-3" or "subtopic-7"."""
+    "topic-3" or "subtopic-7" ("" if it isn't filed yet)."""
     if resource["subtopic_id"]:
         return f"subtopic-{resource['subtopic_id']}"
     if resource["topic_id"]:
         return f"topic-{resource['topic_id']}"
-    return "subject"
+    return ""
 
 
 def resource_where(resource):
-    """Where a resource is filed, in words: "Whole subject",
-    "Cells" or "Cells › Mitosis"."""
+    """Where a resource is filed, in words: "Cells" or "Cells › Mitosis"
+    ("Not filed yet" if it isn't filed)."""
     if resource["subtopic_id"]:
         return f"{resource['topic_name']} › {resource['subtopic_name']}"
     if resource["topic_id"]:
         return resource["topic_name"]
-    return "Whole subject"
+    return "Not filed yet"
 
 
 def read_place(subject_id, value):
-    """Turn a "subject" / "topic-3" / "subtopic-7" choice from a form into
+    """Turn a "topic-3" / "subtopic-7" choice from a form into
     (topic_id, subtopic_id), checking it belongs to this subject (404 if
-    not). Anything else means the whole subject: (None, None)."""
+    not). Gives None if no topic or subtopic was chosen."""
     kind, _, number = (value or "").partition("-")
     if kind == "topic" and number.isdigit():
         return get_topic(subject_id, int(number))["id"], None
     if kind == "subtopic" and number.isdigit():
         return None, get_subtopic(subject_id, int(number))["id"]
-    return None, None
+    return None
 
 
 def youtube_id(url):
@@ -4009,10 +4014,10 @@ app.add_template_global(resource_where)
 
 
 # The Resources tab. Choices in the address, like the other tabs:
-#   ?folder=subject | topic-3 | subtopic-7   (nothing = all resources)
+#   ?folder=topic-3 | subtopic-7              (nothing = all resources)
 #   ?category=textbook ...                    only one category
 #   ?q=words                                  search titles, descriptions, links
-#   ?skipped=2 / ?error=link / ?binned=5      messages after an action
+#   ?skipped=2 / ?error=link|place / ?binned=5  messages after an action
 @app.route("/subjects/<int:subject_id>/resources")
 def resources(subject_id):
     """Show the folder list and the resources in the chosen folder."""
@@ -4022,23 +4027,18 @@ def resources(subject_id):
 
     # How many in each folder, for the numbers in the folder list. A topic's
     # number includes its subtopics' resources.
-    counts = {"subject": 0}
+    counts = {}
     for r in rows:
         if r["subtopic_id"]:
             counts[f"subtopic-{r['subtopic_id']}"] = counts.get(f"subtopic-{r['subtopic_id']}", 0) + 1
         if r["place_topic_id"]:
             counts[f"topic-{r['place_topic_id']}"] = counts.get(f"topic-{r['place_topic_id']}", 0) + 1
-        else:
-            counts["subject"] += 1
 
     # --- The chosen folder ---
     folder = request.args.get("folder", "")
     kind, _, number = folder.partition("-")
     folder_name = "All resources"
-    if folder == "subject":
-        rows = [r for r in rows if not r["place_topic_id"]]
-        folder_name = "Whole subject"
-    elif kind == "topic" and number.isdigit():
+    if kind == "topic" and number.isdigit():
         topic = get_topic(subject_id, int(number))
         rows = [r for r in rows if r["place_topic_id"] == topic["id"]]
         folder_name = topic["name"]
@@ -4093,8 +4093,12 @@ def resources(subject_id):
 def upload_resources(subject_id):
     """Save each uploaded file as a resource."""
     get_subject(subject_id)
-    place = request.form.get("place", "subject")
-    topic_id, subtopic_id = read_place(subject_id, place)
+    place = request.form.get("place", "")
+    spot = read_place(subject_id, place)
+    if spot is None:
+        # No topic or subtopic chosen: back to the tab with a message.
+        return redirect(url_for("resources", subject_id=subject_id, error="place"))
+    topic_id, subtopic_id = spot
     files = [f for f in request.files.getlist("files") if f and f.filename]
     os.makedirs(os.path.join(UPLOAD_FOLDER, "resources"), exist_ok=True)
 
@@ -4129,8 +4133,7 @@ def upload_resources(subject_id):
         return redirect(url_for("resource_page", subject_id=subject_id, resource_id=new_ids[0]))
     # Otherwise show the folder they went into (with a message if any were skipped).
     return redirect(url_for("resources", subject_id=subject_id,
-                            folder=place if (topic_id or subtopic_id) else "subject",
-                            skipped=skipped or None))
+                            folder=place, skipped=skipped or None))
 
 
 # "+ Add link" on the Resources tab: a web address, filed in "place".
@@ -4138,8 +4141,10 @@ def upload_resources(subject_id):
 def add_resource_link(subject_id):
     """Add a web link (or a YouTube video) as a resource, then open it."""
     get_subject(subject_id)
-    place = request.form.get("place", "subject")
-    topic_id, subtopic_id = read_place(subject_id, place)
+    spot = read_place(subject_id, request.form.get("place", ""))
+    if spot is None:
+        return redirect(url_for("resources", subject_id=subject_id, error="place"))
+    topic_id, subtopic_id = spot
     url = clean_url(request.form.get("url"))
     if not url:
         # Not a usable web address: back to the tab with a message.
@@ -4221,7 +4226,10 @@ def save_resource(subject_id, resource_id):
     category = data.get("category", resource["category"])
     if category not in RESOURCE_CATEGORIES:
         return jsonify(saved=False, error="Unknown category."), 400
-    topic_id, subtopic_id = read_place(subject_id, data.get("place", resource_place(resource)))
+    # Where it's filed. If no topic or subtopic was chosen (only possible for
+    # an older resource that isn't filed yet), keep it as it is.
+    spot = read_place(subject_id, data.get("place", resource_place(resource)))
+    topic_id, subtopic_id = spot if spot else (resource["topic_id"], resource["subtopic_id"])
 
     # Links and videos: the address can be changed. A YouTube address makes
     # it a video, any other address a link (the page reloads to show it).
