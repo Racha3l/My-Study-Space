@@ -1,0 +1,71 @@
+{# ------------------------------------------------------------------
+   training.html: the Training ground tab. Your question sets (past
+   papers and practice questions), newest first.
+   app.py sends this template (see training() in app.py):
+     subject    = the subject you're in
+     sets       = the question sets (with subtopic_name, topic_name,
+                  questions_title / answers_title: their PDFs' titles)
+     counts     = for each set's id: total questions, and how many are ready
+     categories = {"exam": "Exam question", "practice": "Practice question"}
+     binned     = a set just moved to the Bin (for "Undo"), or nothing
+     bin        = what's in the Bin (for the badge and the reminder)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>Training ground</h1>
+        <p class="muted small">Work through past papers and practice questions, one question at a time.</p>
+    </div>
+    <span class="header-actions">
+        <a class="button" href="{{ url_for('new_question_set', subject_id=subject['id']) }}">+ New question set</a>
+        {# The Training ground Bin, with a red badge when it has sets in it #}
+        <a class="button button-secondary" href="{{ url_for('training_bin', subject_id=subject['id']) }}">
+            🗑 Bin
+            {% if bin.training %}<span class="notification-badge" aria-label="{{ bin.training }} in the Bin">{{ bin.training }}</span>{% endif %}
+        </a>
+    </span>
+</div>
+
+{% include "bin_reminder.html" %}
+
+{# A set was just moved to the Bin: offer to undo it #}
+{% if binned %}
+<div class="notice">
+    <span>"{{ binned["title"] }}" was moved to the Bin.</span>
+    <form method="post" action="{{ url_for('restore_question_set', subject_id=subject['id'], set_id=binned['id']) }}">
+        <button type="submit" class="button button-secondary button-small">Undo</button>
+    </form>
+</div>
+{% endif %}
+
+{% if sets %}
+<ul class="card item-list note-list">
+    {% for s in sets %}
+    {% set c = counts[s["id"]] %}
+    <li>
+        <span>
+            <span aria-hidden="true">🎯</span>
+            <a href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=s['id']) }}">{{ s["title"] }}</a>
+            <span class="chip">{{ "Exam" if s["category"] == "exam" else "Practice" }}</span>
+            <span class="muted small note-path">{{ s["topic_name"] }} &rsaquo; {{ s["subtopic_name"] }}</span>
+        </span>
+        <span class="item-meta">
+            {# e.g. "12 questions" or "3 of 12 questions set up" #}
+            {% if not c.total %}
+            <span class="incomplete">⚠ No questions yet</span>
+            {% elif c.ready < c.total %}
+            <span class="incomplete">⚠ {{ c.ready }} of {{ c.total }} questions set up</span>
+            {% else %}
+            <span class="muted small">{{ c.total }} question{{ "" if c.total == 1 else "s" }}</span>
+            {% endif %}
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">No question sets yet. Press "+ New question set" to add a past paper or practice questions.</p>
+{% endif %}
+{% endblock %}

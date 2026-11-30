@@ -143,6 +143,16 @@ a {
     overflow-x: auto;             /* on a narrow screen, scroll sideways instead of squashing */
 }
 
+/* On a computer, if the tabs don't all fit on one line, they wrap onto a
+   second line, so no tab is ever hidden. (On a phone, above, they scroll.)
+   @media (min-width: 701px) means "only on screens wider than 700px". */
+@media (min-width: 701px) {
+    .section-nav {
+        flex-wrap: wrap;
+        overflow-x: visible;
+    }
+}
+
 .section-nav a {
     /* 8px either side (was 12px) so all ten tabs fit across a computer
        screen; on a phone the row still scrolls sideways */
@@ -2266,4 +2276,155 @@ mark {
 .link-card-url {
     overflow-wrap: anywhere;
     color: var(--muted);
+}
+
+
+/* ====================================================================
+   TRAINING GROUND (Phase 3)
+   ==================================================================== */
+
+/* --- "New question set": the Answers radio buttons --- */
+.answers-mode {
+    border: 0;
+    padding: 0;
+    margin: 16px 0 0;
+}
+
+.answers-mode legend {
+    font-weight: 600;
+    padding: 0;
+}
+
+/* One radio button with its words, on its own line */
+.radio-line {
+    display: block;
+    font-weight: 400;
+    margin: 6px 0;
+}
+
+.radio-line input {
+    width: auto;
+    margin-right: 6px;
+}
+
+/* The file picker under a PDF dropdown */
+.pdf-upload {
+    margin-top: 8px;
+}
+
+/* --- The set-up page: the PDF on the left, the questions on the right --- */
+.setup-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    gap: 16px;
+    align-items: start;
+}
+
+/* The PDF stays in view while you scroll down the list of questions */
+.setup-viewer {
+    position: sticky;
+    top: 8px;
+}
+
+.setup-viewer .file-viewer {
+    height: 75vh;          /* 75% of the screen's height */
+}
+
+/* On a phone, one under another (the PDF first) */
+@media (max-width: 800px) {
+    .setup-layout {
+        grid-template-columns: 1fr;
+    }
+    .setup-viewer {
+        position: static;
+    }
+    .setup-viewer .file-viewer {
+        height: 60vh;
+    }
+}
+
+/* "Questions PDF" / "Answers PDF": tabs made of buttons, looking like the
+   other tabs (which are links) */
+.viewer-tabs button {
+    background: none;
+    border: 0;
+    border-bottom: 3px solid transparent;
+    padding: 8px 12px;
+    font: inherit;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.viewer-tabs button.active {
+    color: var(--accent);
+    border-bottom-color: var(--accent);
+    font-weight: 600;
+}
+
+/* --- The list of questions: each one a box with its boxes in a row --- */
+.question-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.question-row {
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin-bottom: 10px;
+}
+
+/* The boxes: as many as fit on a line, wrapping onto the next */
+.question-fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 12px;
+}
+
+/* A small label sitting above its box */
+.mini-label {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+}
+
+.mini-label input, .mini-label select {
+    padding: 5px 8px;
+    font-size: 0.9rem;
+}
+
+/* Narrow boxes for numbers; the label box a little wider */
+.mini-label input[type="number"] {
+    width: 64px;
+}
+
+.mini-label input[type="text"] {
+    width: 90px;
+}
+
+/* "2 to 3" */
+.page-pair {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-weight: 400;
+}
+
+/* Under the boxes: what's missing, the save status, and Remove */
+.question-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+    margin-top: 8px;
+}
+
+.question-status [data-remove] {
+    margin-left: auto;     /* push Remove to the right-hand end */
 }

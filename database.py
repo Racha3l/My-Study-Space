@@ -438,6 +438,69 @@ def create_table():
     #   last_opened_at  when it was last opened
     #   deleted_at    for the Bin. Empty = not in the Bin.
 
+    # --- Training ground (Phase 3) ---------------------------------------
+    # question_sets: a past paper or set of practice questions you work
+    # through. Its PDFs are resources (see the resources table).
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS question_sets (
+            id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject_id            INTEGER NOT NULL REFERENCES subjects(id),
+            title                 TEXT NOT NULL DEFAULT '',
+            category              TEXT NOT NULL DEFAULT 'exam' CHECK (category IN ('exam', 'practice')),
+            subtopic_id           INTEGER NOT NULL REFERENCES subtopics(id),
+            questions_resource_id INTEGER REFERENCES resources(id) ON DELETE SET NULL,
+            answers_resource_id   INTEGER REFERENCES resources(id) ON DELETE SET NULL,
+            answers_same          INTEGER NOT NULL DEFAULT 0 CHECK (answers_same IN (0, 1)),
+            created_at            TEXT NOT NULL,
+            last_edited_at        TEXT NOT NULL,
+            deleted_at            TEXT
+        )
+        """
+    )
+    # What the parts mean:
+    #   category       'exam' or 'practice', for the WHOLE set: its mistakes go
+    #                  into the Error log as an exam or a practice question
+    #   subtopic_id    the main subtopic: new questions start in it
+    #   questions_resource_id   the PDF with the questions (a resource)
+    #   answers_resource_id     the PDF with the answers (mark scheme)
+    #   answers_same   1 = the answers are in the SAME PDF as the questions
+    #                  (then answers_resource_id is empty). Kept as its own
+    #                  setting so that a mark scheme deleted for good shows
+    #                  as "missing", rather than quietly becoming "same PDF".
+    #   ON DELETE SET NULL: if a PDF resource is deleted for good, the set
+    #                  stays (and says its PDF is missing) instead of breaking
+    #   deleted_at     for the Bin. Empty = not in the Bin.
+
+    # set_questions: the questions in a set, in order.
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS set_questions (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            set_id      INTEGER NOT NULL REFERENCES question_sets(id) ON DELETE CASCADE,
+            position    INTEGER NOT NULL,
+            label       TEXT NOT NULL DEFAULT '',
+            marks       INTEGER,
+            q_from      INTEGER,
+            q_to        INTEGER,
+            a_from      INTEGER,
+            a_to        INTEGER,
+            subtopic_id INTEGER NOT NULL REFERENCES subtopics(id),
+            created_at  TEXT NOT NULL
+        )
+        """
+    )
+    # What the parts mean:
+    #   set_id ... ON DELETE CASCADE   which set; deleted along with the set
+    #   position        its place in the list (1, 2, 3...)
+    #   label           e.g. "1(a)" or "3(b)(ii)", as printed on the paper
+    #   marks           how many marks it's worth
+    #   q_from / q_to   the pages the QUESTION is on (e.g. 2 to 3)
+    #   a_from / a_to   the pages its ANSWER is on (in the answers PDF, or in
+    #                   the same PDF if the set has no separate answers PDF)
+    #   subtopic_id     which subtopic it tests (for the Error log and the
+    #                   Progress tracker); starts as the set's main subtopic
+
     # .commit() saves the changes permanently. Without it, nothing is saved.
     connection.commit()
     connection.close()

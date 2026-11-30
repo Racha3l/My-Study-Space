@@ -982,7 +982,8 @@ def note_file(subject_id, note_id):
 
 # The Bin pages, by the short name forms use for them (see back_to_bin).
 BIN_PAGES = {"notes": "notes_bin", "errors": "error_bin", "quiz": "quiz_bin",
-             "meta": "meta_bin", "resources": "resources_bin", "all": "bin_all"}
+             "meta": "meta_bin", "resources": "resources_bin", "training": "training_bin",
+             "all": "bin_all"}
 
 
 def bin_status(subject_id):
@@ -1023,6 +1024,10 @@ def bin_status(subject_id):
         "WHERE subject_id = ? AND deleted_at IS NOT NULL",
         (subject_id,),
     ).fetchone()
+    training_count = connection.execute(
+        "SELECT COUNT(*) FROM question_sets WHERE subject_id = ? AND deleted_at IS NOT NULL",
+        (subject_id,),
+    ).fetchone()[0]
     meta_count = connection.execute(
         "SELECT COUNT(*) FROM meta_questions "
         "JOIN subtopics ON meta_questions.subtopic_id = subtopics.id "
@@ -1038,7 +1043,8 @@ def bin_status(subject_id):
     ).fetchone()
     connection.close()
 
-    total = notes_row["count"] + errors_count + quiz_count + meta_count + resources_row["count"]
+    total = (notes_row["count"] + errors_count + quiz_count + meta_count + resources_row["count"]
+             + training_count)
     total_bytes = notes_row["bytes"] + resources_row["bytes"]
     is_full = (total >= BIN_REMINDER_NOTES
                or total_bytes >= BIN_REMINDER_MB * 1024 * 1024)
@@ -1051,6 +1057,7 @@ def bin_status(subject_id):
         "quiz": quiz_count,
         "meta": meta_count,
         "resources": resources_row["count"],
+        "training": training_count,
         "count": total,
         "bytes": total_bytes,
         "remind": is_full and not is_snoozed,
@@ -1068,7 +1075,7 @@ def add_bin_total():
 def back_to_bin(subject_id, default):
     """After deleting or emptying, go back to whichever Bin page you were on.
     The forms send a hidden "back" value: "notes", "errors", "quiz", "meta",
-    "resources" or "all"."""
+    "resources", "training" or "all"."""
     page = BIN_PAGES.get(request.form.get("back"), BIN_PAGES[default])
     return redirect(url_for(page, subject_id=subject_id))
 
@@ -1296,7 +1303,7 @@ def empty_error_bin(subject_id):
 @app.route("/subjects/<int:subject_id>/bin")
 def bin_all(subject_id):
     """Show everything in this subject's Bin, newest first, labelled by section.
-    ?section=notes, errors, quiz, meta or resources shows just one section."""
+    ?section=notes, errors, quiz, meta, resources or training shows just one section."""
     subject = get_subject(subject_id)
     section = request.args.get("section", "")
 
@@ -1362,6 +1369,18 @@ def bin_all(subject_id):
                 "restore_url": url_for("restore_resource", subject_id=subject_id, resource_id=resource["id"]),
                 "delete_url": url_for("delete_resource_for_good", subject_id=subject_id, resource_id=resource["id"]),
             })
+    if section in ("", "training"):
+        for qset in binned_sets(subject_id):
+            items.append({
+                "section": "training",
+                "title": qset["title"],
+                "icon": "🎯",
+                "where": f"{qset['topic_name']} › {qset['subtopic_name']}",
+                "deleted_at": qset["deleted_at"],
+                "size": None,
+                "restore_url": url_for("restore_question_set", subject_id=subject_id, set_id=qset["id"]),
+                "delete_url": url_for("delete_question_set_for_good", subject_id=subject_id, set_id=qset["id"]),
+            })
     # Newest deletions first, across all sections. key= says what to sort
     # by; reverse=True means biggest (latest) first.
     items.sort(key=lambda item: item["deleted_at"], reverse=True)
@@ -1385,6 +1404,8 @@ def empty_all_bins(subject_id):
         delete_meta_forever(connection, meta)
     for resource in resource_rows(subject_id, deleted=True):
         delete_resource_forever(connection, resource)
+    for qset in binned_sets(subject_id):
+        delete_set_forever(connection, qset)
     connection.commit()
     connection.close()
     return redirect(url_for("bin_all", subject_id=subject_id))
@@ -4133,6 +4154,36 @@ def resources(subject_id):
     )
 
 
+def store_resource_file(connection, subject_id, topic_id, subtopic_id, uploaded,
+                        category="other", endings=None):
+    """Save ONE uploaded file as a file resource, and give its new id, or
+    None if it isn't allowed (wrong type, or too big). Used by the
+    Resources tab AND the Training ground (question papers, mark schemes).
+      endings - the file endings allowed (all of NOTE_FILE_TYPES if not given;
+                the Training ground only allows "pdf")
+    The caller saves the change with connection.commit()."""
+    # The same checks as uploading notes (see upload_note_files).
+    original_name = os.path.basename(uploaded.filename)
+    ending = original_name.rsplit(".", 1)[-1].lower() if "." in original_name else ""
+    allowed = endings or NOTE_FILE_TYPES
+    size = file_size_of(uploaded)
+    if ending not in allowed or size > MAX_NOTE_FILE_MB * 1024 * 1024:
+        return None
+    # Saved under a random name, so two files with the same name never clash.
+    os.makedirs(os.path.join(UPLOAD_FOLDER, "resources"), exist_ok=True)
+    stored_name = f"resources/{uuid.uuid4().hex}.{ending}"
+    uploaded.save(os.path.join(UPLOAD_FOLDER, stored_name))
+    now = now_for_saving()
+    cursor = connection.execute(
+        "INSERT INTO resources (subject_id, topic_id, subtopic_id, kind, category, title, "
+        "                       file_name, stored_file, file_size, created_at, last_edited_at) "
+        "VALUES (?, ?, ?, 'file', ?, ?, ?, ?, ?, ?, ?)",
+        (subject_id, topic_id, subtopic_id, category, original_name.rsplit(".", 1)[0][:200] or "Untitled file",
+         original_name, stored_name, size, now, now),
+    )
+    return cursor.lastrowid
+
+
 # "⬆ Upload files" on the Resources tab sends the files here, with where
 # to file them ("place"). Several files can be uploaded at once.
 @app.route("/subjects/<int:subject_id>/resources/upload", methods=["POST"])
@@ -4146,31 +4197,16 @@ def upload_resources(subject_id):
         return redirect(url_for("resources", subject_id=subject_id, error="place"))
     topic_id, subtopic_id = spot
     files = [f for f in request.files.getlist("files") if f and f.filename]
-    os.makedirs(os.path.join(UPLOAD_FOLDER, "resources"), exist_ok=True)
 
     new_ids = []
     skipped = 0
     connection = get_connection()
     for uploaded in files:
-        # The same checks as uploading notes (see upload_note_files).
-        original_name = os.path.basename(uploaded.filename)
-        ending = original_name.rsplit(".", 1)[-1].lower() if "." in original_name else ""
-        size = file_size_of(uploaded)
-        if ending not in NOTE_FILE_TYPES or size > MAX_NOTE_FILE_MB * 1024 * 1024:
-            skipped += 1
-            continue
-        # Saved under a random name, so two files with the same name never clash.
-        stored_name = f"resources/{uuid.uuid4().hex}.{ending}"
-        uploaded.save(os.path.join(UPLOAD_FOLDER, stored_name))
-        now = now_for_saving()
-        cursor = connection.execute(
-            "INSERT INTO resources (subject_id, topic_id, subtopic_id, kind, category, title, "
-            "                       file_name, stored_file, file_size, created_at, last_edited_at) "
-            "VALUES (?, ?, ?, 'file', 'other', ?, ?, ?, ?, ?, ?)",
-            (subject_id, topic_id, subtopic_id, original_name.rsplit(".", 1)[0][:200] or "Untitled file",
-             original_name, stored_name, size, now, now),
-        )
-        new_ids.append(cursor.lastrowid)
+        resource_id = store_resource_file(connection, subject_id, topic_id, subtopic_id, uploaded)
+        if resource_id is None:
+            skipped += 1   # wrong type or too big
+        else:
+            new_ids.append(resource_id)
     connection.commit()
     connection.close()
 
@@ -4386,6 +4422,433 @@ def empty_resources_bin(subject_id):
     connection.commit()
     connection.close()
     return back_to_bin(subject_id, "resources")
+
+
+# --- Training ground (Phase 3) ---------------------------------------------------
+# Work through past papers and practice questions, one question at a time.
+# TG1 (this part): setting up a question set: its PDFs (which are
+# resources) and the list of questions with their marks and pages.
+# Marking, attempts and the working screen come in the next steps.
+
+# The start of every question about sets: each set with its main subtopic,
+# and the titles of its PDFs (and whether those are in the Bin).
+SET_SELECT = (
+    "SELECT question_sets.*, subtopics.name AS subtopic_name, topics.name AS topic_name, "
+    "       qr.title AS questions_title, qr.deleted_at AS questions_deleted, "
+    "       ar.title AS answers_title, ar.deleted_at AS answers_deleted "
+    "FROM question_sets "
+    "JOIN subtopics ON question_sets.subtopic_id = subtopics.id "
+    "JOIN topics ON subtopics.topic_id = topics.id "
+    "LEFT JOIN resources AS qr ON question_sets.questions_resource_id = qr.id "
+    "LEFT JOIN resources AS ar ON question_sets.answers_resource_id = ar.id "
+)
+
+
+def get_set(subject_id, set_id):
+    """Find a question set in this subject (in the Bin or not), or show 404."""
+    connection = get_connection()
+    row = connection.execute(SET_SELECT + "WHERE question_sets.id = ? AND question_sets.subject_id = ?",
+                             (set_id, subject_id)).fetchone()
+    connection.close()
+    if row is None:
+        abort(404)
+    return row
+
+
+def set_questions_of(set_id):
+    """A set's questions, in order, with each one's subtopic name."""
+    connection = get_connection()
+    rows = connection.execute(
+        "SELECT set_questions.*, subtopics.name AS subtopic_name FROM set_questions "
+        "JOIN subtopics ON set_questions.subtopic_id = subtopics.id "
+        "WHERE set_id = ? ORDER BY position, id",
+        (set_id,),
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def question_missing(question):
+    """What a question still needs before it can be worked through, e.g.
+    ["marks", "answer pages"]. An empty list means it's ready."""
+    missing = []
+    if not question["label"].strip():
+        missing.append("label")
+    if not question["marks"]:
+        missing.append("marks")
+    if not question["q_from"]:
+        missing.append("question pages")
+    if not question["a_from"]:
+        missing.append("answer pages")
+    return missing
+app.add_template_global(question_missing)
+
+
+def pdf_resources(subject_id):
+    """Every PDF resource in this subject (not in the Bin), for choosing a
+    set's question paper and mark scheme. Newest first."""
+    return [r for r in resource_rows(subject_id)
+            if r["kind"] == "file" and (r["file_name"] or "").lower().endswith(".pdf")]
+
+
+@app.route("/subjects/<int:subject_id>/training")
+def training(subject_id):
+    """The Training ground tab: every question set, newest first."""
+    subject = get_subject(subject_id)
+    connection = get_connection()
+    sets = connection.execute(
+        SET_SELECT + "WHERE question_sets.subject_id = ? AND question_sets.deleted_at IS NULL "
+        "ORDER BY question_sets.created_at DESC, question_sets.id DESC",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+    # For each set: how many questions, and how many are ready to work through.
+    counts = {}
+    for s in sets:
+        questions = set_questions_of(s["id"])
+        counts[s["id"]] = {"total": len(questions),
+                           "ready": sum(1 for q in questions if not question_missing(q))}
+    binned = None
+    binned_id = request.args.get("binned", type=int)
+    if binned_id:
+        binned = get_set(subject_id, binned_id)
+    return render_template("training.html", subject=subject, sets=sets, counts=counts,
+                           categories=ERROR_CATEGORIES, binned=binned, bin=bin_status(subject_id))
+
+
+def pdf_choice_ok(subject_id, prefix):
+    """Check one PDF choice on the "new question set" form, WITHOUT saving
+    anything. prefix is "questions" or "answers". The form sends either an
+    existing resource's id, or "upload" plus a file. OK means: a PDF
+    resource in this subject, or an uploaded .pdf within the size limit."""
+    choice = request.form.get(f"{prefix}_resource", "")
+    if choice == "upload":
+        uploaded = request.files.get(f"{prefix}_file")
+        return (bool(uploaded and uploaded.filename)
+                and uploaded.filename.lower().endswith(".pdf")
+                and file_size_of(uploaded) <= MAX_NOTE_FILE_MB * 1024 * 1024)
+    return choice.isdigit() and any(r["id"] == int(choice) for r in pdf_resources(subject_id))
+
+
+def chosen_pdf(connection, subject_id, prefix, subtopic_id, category):
+    """The resource id for a PDF choice that pdf_choice_ok() has already
+    checked. An uploaded file becomes a new resource first, filed in the
+    set's main subtopic, with the given category."""
+    choice = request.form.get(f"{prefix}_resource", "")
+    if choice == "upload":
+        return store_resource_file(connection, subject_id, None, subtopic_id,
+                                   request.files[f"{prefix}_file"], category=category, endings={"pdf": True})
+    return int(choice)
+
+
+@app.route("/subjects/<int:subject_id>/training/new", methods=["GET", "POST"])
+def new_question_set(subject_id):
+    """The "New question set" form. POST creates the set, then opens it."""
+    subject = get_subject(subject_id)
+    error = None
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()[:200]
+        category = request.form.get("category", "exam")
+        subtopic_id = request.form.get("subtopic_id", type=int) or 0
+        get_subtopic(subject_id, subtopic_id)   # 404 if it isn't in this subject
+        if category not in ERROR_CATEGORIES:
+            category = "exam"
+        separate = request.form.get("answers_mode") == "separate"
+
+        # Check everything BEFORE saving anything, so a mistake never leaves
+        # a half-made set or an unused uploaded file behind.
+        if not title:
+            error = "Give the set a name, e.g. June 2023 Paper 1."
+        elif not pdf_choice_ok(subject_id, "questions"):
+            error = f"Choose the questions PDF (or upload one). Only PDF files, up to {MAX_NOTE_FILE_MB} MB."
+        elif separate and not pdf_choice_ok(subject_id, "answers"):
+            error = "Choose the answers PDF (or upload one), or pick \"In the same PDF\"."
+        if not error:
+            connection = get_connection()
+            # New uploads are filed as resources: a past paper (or practice
+            # questions) and a mark scheme.
+            questions_id = chosen_pdf(connection, subject_id, "questions", subtopic_id,
+                                      "past_paper" if category == "exam" else "practice")
+            answers_id = chosen_pdf(connection, subject_id, "answers", subtopic_id, "mark_scheme") if separate else None
+            now = now_for_saving()
+            cursor = connection.execute(
+                "INSERT INTO question_sets (subject_id, title, category, subtopic_id, questions_resource_id, "
+                "                           answers_resource_id, answers_same, created_at, last_edited_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (subject_id, title, category, subtopic_id, questions_id, answers_id,
+                 0 if separate else 1, now, now),
+            )
+            set_id = cursor.lastrowid
+            connection.commit()
+            connection.close()
+            return redirect(url_for("question_set_setup", subject_id=subject_id, set_id=set_id))
+
+    return render_template("training_new.html", subject=subject, tree=get_folder_tree(subject_id),
+                           pdfs=pdf_resources(subject_id), categories=ERROR_CATEGORIES,
+                           error=error, form=request.form)
+
+
+def question_item(subject_id, question):
+    """One question as the set-up page and training_setup.js need it."""
+    return {
+        "id": question["id"], "label": question["label"], "marks": question["marks"],
+        "q_from": question["q_from"], "q_to": question["q_to"],
+        "a_from": question["a_from"], "a_to": question["a_to"],
+        "subtopic_id": question["subtopic_id"], "missing": question_missing(question),
+        "save_url": url_for("save_set_question", subject_id=subject_id, question_id=question["id"]),
+        "delete_url": url_for("delete_set_question", subject_id=subject_id, question_id=question["id"]),
+    }
+
+
+@app.route("/subjects/<int:subject_id>/training/<int:set_id>/setup")
+def question_set_setup(subject_id, set_id):
+    """The set-up page: the PDF on the left, the set's details and its list
+    of questions on the right. Everything autosaves (training_setup.js)."""
+    subject = get_subject(subject_id)
+    qset = get_set(subject_id, set_id)
+    if qset["deleted_at"]:
+        return redirect(url_for("training_bin", subject_id=subject_id))
+    # The PDFs' addresses (or None if missing / in the Bin).
+    def file_url(resource_id, deleted):
+        if resource_id and not deleted:
+            return url_for("resource_file", subject_id=subject_id, resource_id=resource_id)
+        return None
+    return render_template(
+        "training_setup.html",
+        subject=subject,
+        qset=qset,
+        questions=[question_item(subject_id, q) for q in set_questions_of(set_id)],
+        tree=get_folder_tree(subject_id),
+        pdfs=pdf_resources(subject_id),
+        categories=ERROR_CATEGORIES,
+        questions_url=file_url(qset["questions_resource_id"], qset["questions_deleted"]),
+        answers_url=file_url(qset["answers_resource_id"], qset["answers_deleted"]),
+        # True if the set should have a separate answers PDF, but it's gone
+        # (deleted for good, or in the Bin)
+        answers_missing=not qset["answers_same"] and not file_url(qset["answers_resource_id"], qset["answers_deleted"]),
+    )
+
+
+# Autosave for a set's details (title, category, main subtopic, PDFs).
+@app.route("/subjects/<int:subject_id>/training/<int:set_id>/save", methods=["POST"])
+def save_question_set(subject_id, set_id):
+    """Save a set's details. Replies with JSON."""
+    get_subject(subject_id)
+    qset = get_set(subject_id, set_id)
+    data = request.get_json(silent=True) or {}
+    title = str(data.get("title", qset["title"])).strip()[:200] or "Untitled set"
+    category = data.get("category", qset["category"])
+    subtopic_id = data.get("subtopic_id", qset["subtopic_id"])
+    if category not in ERROR_CATEGORIES or not isinstance(subtopic_id, int):
+        return jsonify(saved=False, error="Unknown choice."), 400
+    get_subtopic(subject_id, subtopic_id)
+    pdf_ids = {r["id"] for r in pdf_resources(subject_id)}
+    questions_id = data.get("questions_resource_id", qset["questions_resource_id"])
+    # Answers: the page sends null for "in the questions PDF". If it isn't
+    # sent at all, keep things as they are.
+    if "answers_resource_id" in data:
+        answers_id = data["answers_resource_id"]
+        answers_same = 1 if answers_id is None else 0
+    else:
+        answers_id, answers_same = qset["answers_resource_id"], qset["answers_same"]
+    if questions_id not in pdf_ids or (answers_id is not None and answers_id not in pdf_ids):
+        # (Keeping a PDF that's now in the Bin is allowed: it's what's saved.)
+        if questions_id != qset["questions_resource_id"] or answers_id != qset["answers_resource_id"]:
+            return jsonify(saved=False, error="Choose a PDF from your resources."), 400
+    connection = get_connection()
+    connection.execute(
+        "UPDATE question_sets SET title = ?, category = ?, subtopic_id = ?, questions_resource_id = ?, "
+        "answers_resource_id = ?, answers_same = ?, last_edited_at = ? WHERE id = ?",
+        (title, category, subtopic_id, questions_id, answers_id, answers_same, now_for_saving(), set_id),
+    )
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, saved_at=uk_time(now_for_saving()),
+                   # True if a PDF changed: the page reloads to show it
+                   reload=(questions_id, answers_id, answers_same)
+                   != (qset["questions_resource_id"], qset["answers_resource_id"], qset["answers_same"]))
+
+
+def next_label(label):
+    """A guess at the next question's label: "3" -> "4". Anything else
+    (e.g. "3(a)") is left for you to type: ""."""
+    return str(int(label) + 1) if label.strip().isdigit() else ""
+
+
+# "+ Add question": a new row at the end, copying the last row's pages and
+# subtopic (questions often share pages), so filling in a paper is quick.
+@app.route("/subjects/<int:subject_id>/training/<int:set_id>/questions/new", methods=["POST"])
+def new_set_question(subject_id, set_id):
+    """Add a question to a set. Replies with it as JSON."""
+    get_subject(subject_id)
+    qset = get_set(subject_id, set_id)
+    questions = set_questions_of(set_id)
+    last = questions[-1] if questions else None
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO set_questions (set_id, position, label, q_from, q_to, a_from, a_to, subtopic_id, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (set_id, (last["position"] + 1) if last else 1,
+         next_label(last["label"]) if last else "1",
+         last["q_to"] or last["q_from"] if last else 1, None,
+         last["a_to"] or last["a_from"] if last else None, None,
+         last["subtopic_id"] if last else qset["subtopic_id"], now_for_saving()),
+    )
+    connection.commit()
+    new_id = cursor.lastrowid
+    connection.close()
+    return jsonify(saved=True, item=question_item(subject_id, get_set_question(subject_id, new_id)))
+
+
+def get_set_question(subject_id, question_id):
+    """Find a question (of a set in this subject), or show 404."""
+    connection = get_connection()
+    row = connection.execute(
+        "SELECT set_questions.* FROM set_questions "
+        "JOIN question_sets ON set_questions.set_id = question_sets.id "
+        "WHERE set_questions.id = ? AND question_sets.subject_id = ?",
+        (question_id, subject_id),
+    ).fetchone()
+    connection.close()
+    if row is None:
+        abort(404)
+    return row
+
+
+# Autosave for one question row (label, marks, pages, subtopic).
+@app.route("/subjects/<int:subject_id>/training/questions/<int:question_id>/save", methods=["POST"])
+def save_set_question(subject_id, question_id):
+    """Save one question. Pages and marks must be whole numbers of 1 or
+    more (empty is allowed while you're filling it in). Replies with what
+    it still needs."""
+    get_subject(subject_id)
+    question = get_set_question(subject_id, question_id)
+    data = request.get_json(silent=True) or {}
+
+    def whole_number(value):
+        """1 or more as a number; empty (None) for anything else."""
+        try:
+            number = int(value)
+        except (TypeError, ValueError):
+            return None
+        return number if 1 <= number <= 9999 else None
+
+    new = dict(question)
+    new["label"] = str(data.get("label", question["label"]))[:40]
+    for field in ("marks", "q_from", "q_to", "a_from", "a_to"):
+        if field in data:
+            new[field] = whole_number(data[field])
+    # A "to" page before its "from" page makes no sense: treat it as empty.
+    for start, end in (("q_from", "q_to"), ("a_from", "a_to")):
+        if new[start] and new[end] and new[end] < new[start]:
+            new[end] = None
+    if "subtopic_id" in data:
+        if not isinstance(data["subtopic_id"], int):
+            return jsonify(saved=False, error="Unknown subtopic."), 400
+        new["subtopic_id"] = get_subtopic(subject_id, data["subtopic_id"])["id"]
+    connection = get_connection()
+    connection.execute(
+        "UPDATE set_questions SET label = ?, marks = ?, q_from = ?, q_to = ?, a_from = ?, a_to = ?, "
+        "subtopic_id = ? WHERE id = ?",
+        (new["label"], new["marks"], new["q_from"], new["q_to"], new["a_from"], new["a_to"],
+         new["subtopic_id"], question_id),
+    )
+    connection.execute("UPDATE question_sets SET last_edited_at = ? WHERE id = ?",
+                       (now_for_saving(), question["set_id"]))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, saved_at=uk_time(now_for_saving()), missing=question_missing(new))
+
+
+@app.route("/subjects/<int:subject_id>/training/questions/<int:question_id>/delete", methods=["POST"])
+def delete_set_question(subject_id, question_id):
+    """Remove a question from its set (asked first, on the page). Questions
+    have no work saved yet in TG1, so this deletes it straight away."""
+    get_subject(subject_id)
+    get_set_question(subject_id, question_id)
+    connection = get_connection()
+    connection.execute("DELETE FROM set_questions WHERE id = ?", (question_id,))
+    connection.commit()
+    connection.close()
+    return jsonify(deleted=True)
+
+
+# --- Question sets and the Bin ---
+
+def binned_sets(subject_id):
+    """The question sets in this subject's Bin, most recently deleted first."""
+    connection = get_connection()
+    rows = connection.execute(
+        SET_SELECT + "WHERE question_sets.subject_id = ? AND question_sets.deleted_at IS NOT NULL "
+        "ORDER BY question_sets.deleted_at DESC",
+        (subject_id,),
+    ).fetchall()
+    connection.close()
+    return rows
+
+
+def delete_set_forever(connection, qset):
+    """Delete a question set for good (its questions go too: ON DELETE
+    CASCADE). Its PDFs are resources, so they're kept."""
+    connection.execute("DELETE FROM question_sets WHERE id = ?", (qset["id"],))
+
+
+@app.route("/subjects/<int:subject_id>/training/<int:set_id>/delete", methods=["POST"])
+def delete_question_set(subject_id, set_id):
+    """Move a question set to the Bin."""
+    get_subject(subject_id)
+    get_set(subject_id, set_id)
+    connection = get_connection()
+    connection.execute("UPDATE question_sets SET deleted_at = ? WHERE id = ?", (now_for_saving(), set_id))
+    connection.commit()
+    connection.close()
+    return redirect(url_for("training", subject_id=subject_id, binned=set_id))
+
+
+@app.route("/subjects/<int:subject_id>/training/<int:set_id>/restore", methods=["POST"])
+def restore_question_set(subject_id, set_id):
+    """Take a question set out of the Bin, then open it."""
+    get_subject(subject_id)
+    get_set(subject_id, set_id)
+    connection = get_connection()
+    connection.execute("UPDATE question_sets SET deleted_at = NULL WHERE id = ?", (set_id,))
+    connection.commit()
+    connection.close()
+    return redirect(url_for("question_set_setup", subject_id=subject_id, set_id=set_id))
+
+
+@app.route("/subjects/<int:subject_id>/training/<int:set_id>/delete-forever", methods=["POST"])
+def delete_question_set_for_good(subject_id, set_id):
+    """Delete one question set from the Bin for good."""
+    get_subject(subject_id)
+    qset = get_set(subject_id, set_id)
+    if not qset["deleted_at"]:
+        abort(400)
+    connection = get_connection()
+    delete_set_forever(connection, qset)
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "training")
+
+
+@app.route("/subjects/<int:subject_id>/training/bin")
+def training_bin(subject_id):
+    """Show the question sets in this subject's Bin."""
+    subject = get_subject(subject_id)
+    return render_template("training_bin.html", subject=subject, items=binned_sets(subject_id),
+                           bin=bin_status(subject_id))
+
+
+@app.route("/subjects/<int:subject_id>/training/bin/empty", methods=["POST"])
+def empty_training_bin(subject_id):
+    """Delete every QUESTION SET in this subject's Bin for good."""
+    get_subject(subject_id)
+    connection = get_connection()
+    for qset in binned_sets(subject_id):
+        delete_set_forever(connection, qset)
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "training")
 
 
 # Give older items an estimated completion time (see the function above).

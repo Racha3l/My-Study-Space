@@ -1,0 +1,184 @@
+{# ------------------------------------------------------------------
+   training_setup.html: setting up a question set (TG1). The PDF is on
+   the left, so you can see the page numbers; on the right are the set's
+   details and its list of questions. EVERYTHING autosaves
+   (static/js/training_setup.js).
+   app.py sends this template (see question_set_setup() in app.py):
+     subject       = the subject you're in
+     qset          = this set (plus subtopic_name, questions_title, ...)
+     questions     = its questions, in order (see question_item in app.py)
+     tree          = topics with their subtopics
+     pdfs          = every PDF resource in this subject
+     categories    = {"exam": "Exam question", "practice": "Practice question"}
+     questions_url = the address of the questions PDF (or none if missing)
+     answers_url   = the address of the answers PDF (or none: same PDF / missing)
+     answers_missing = True if the set should have an answers PDF but it's gone
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{# The subtopic choices, as <option>s, with one chosen #}
+{% macro subtopic_options(selected) %}
+{% for item in tree if item.subtopics %}
+<optgroup label="{{ item.topic['name'] }}">
+    {% for sub in item.subtopics %}
+    <option value="{{ sub.id }}" {{ "selected" if sub.id == selected }}>{{ sub.name }}</option>
+    {% endfor %}
+</optgroup>
+{% endfor %}
+{% endmacro %}
+
+{# ONE question's row. Used for every row, and for the blank copy that
+   training_setup.js fills in when you press "+ Add question".
+   q is a question (or nothing, for the blank copy). Each box has
+   data-q="..." naming the detail it saves. #}
+{% macro question_row(q) %}
+{% set q = q or {} %}
+<li class="question-row" data-id="{{ q.get('id', '') }}"
+    data-save-url="{{ q.get('save_url', '') }}" data-delete-url="{{ q.get('delete_url', '') }}">
+    <div class="question-fields">
+        <label class="mini-label">Label
+            <input type="text" data-q="label" value="{{ q.get('label', '') }}" maxlength="40" placeholder="1(a)"></label>
+        <label class="mini-label">Marks
+            <input type="number" data-q="marks" value="{{ q.get('marks') or '' }}" min="1" max="999"></label>
+        {# Pages: "from" and "to" ("to" can be empty for a single page) #}
+        <span class="mini-label">Question pages
+            <span class="page-pair">
+                <input type="number" data-q="q_from" data-pdf="questions" value="{{ q.get('q_from') or '' }}" min="1" aria-label="Question: first page">
+                <span>to</span>
+                <input type="number" data-q="q_to" data-pdf="questions" value="{{ q.get('q_to') or '' }}" min="1" aria-label="Question: last page">
+            </span></span>
+        <span class="mini-label">Answer pages
+            <span class="page-pair">
+                <input type="number" data-q="a_from" data-pdf="answers" value="{{ q.get('a_from') or '' }}" min="1" aria-label="Answer: first page">
+                <span>to</span>
+                <input type="number" data-q="a_to" data-pdf="answers" value="{{ q.get('a_to') or '' }}" min="1" aria-label="Answer: last page">
+            </span></span>
+        <label class="mini-label">Subtopic
+            <select data-q="subtopic_id">{{ subtopic_options(q.get('subtopic_id')) }}</select></label>
+    </div>
+    <div class="question-status">
+        {# What's still missing (filled in by training_setup.js after each save) #}
+        <span class="incomplete" data-missing {{ "hidden" if not q.get("missing") }}>⚠ Needs: {{ q.get("missing", []) | join(", ") }}</span>
+        <span class="state-done" data-ready {{ "hidden" if q.get("missing") or not q }}>✓ Ready</span>
+        <span class="muted small" data-status aria-live="polite"></span>
+        <button type="button" class="button button-secondary button-small" data-remove title="Remove this question">✕ Remove</button>
+    </div>
+</li>
+{% endmacro %}
+
+{% block content %}
+<p class="breadcrumb">
+    <a href="{{ url_for('training', subject_id=subject['id']) }}">Training ground</a> &rsaquo; {{ qset["title"] }}
+</p>
+
+<div class="note-header">
+    <h1 class="entry-title">Set up: {{ qset["title"] }}</h1>
+    <span id="save-status" class="save-status" aria-live="polite">All changes saved</span>
+</div>
+<div class="note-meta">
+    <span class="muted small">Created {{ qset["created_at"] | uk_datetime }}</span>
+    <span class="spacer"></span>
+    <form method="post" action="{{ url_for('delete_question_set', subject_id=subject['id'], set_id=qset['id']) }}">
+        <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
+    </form>
+</div>
+
+<div class="setup-layout">
+
+    {# ============ LEFT: the PDF, to read the page numbers from ============ #}
+    <section class="card setup-viewer">
+        {% if answers_url %}
+        {# Two PDFs: buttons to switch between them. training_setup.js also
+           switches automatically when you type in a page box. #}
+        <nav class="tabs viewer-tabs" aria-label="Which PDF">
+            <button type="button" class="active" data-show-pdf="questions">Questions PDF</button>
+            <button type="button" data-show-pdf="answers">Answers PDF</button>
+        </nav>
+        {% endif %}
+        {% if questions_url %}
+        <iframe id="setup-pdf" class="file-viewer" src="{{ questions_url }}" title="The question set's PDF"></iframe>
+        {% else %}
+        <p class="empty">The questions PDF is missing (it may be in the Bin). Choose another one on the right.</p>
+        {% endif %}
+        {% if answers_missing %}
+        <p class="incomplete">⚠ The answers PDF is missing (it may be in the Bin). Choose one on the right.</p>
+        {% endif %}
+        <p class="muted small">Tip: click in a page box and the PDF jumps to that page.</p>
+    </section>
+
+    {# ============ RIGHT: the set's details and its questions ============ #}
+    <section>
+        {# --- Details. Each box has data-set="..." naming what it saves. --- #}
+        <div class="card">
+            <label for="set-title">Name</label>
+            <input type="text" id="set-title" data-set="title" value="{{ qset['title'] }}" maxlength="200">
+            <div class="field-grid">
+                <div>
+                    <label for="set-category">Type</label>
+                    <select id="set-category" data-set="category">
+                        <option value="exam" {{ "selected" if qset["category"] == "exam" }}>Exam questions</option>
+                        <option value="practice" {{ "selected" if qset["category"] == "practice" }}>Practice questions</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="set-subtopic">Main subtopic</label>
+                    <select id="set-subtopic" data-set="subtopic_id">{{ subtopic_options(qset["subtopic_id"]) }}</select>
+                </div>
+                <div>
+                    <label for="set-questions-pdf">Questions PDF</label>
+                    <select id="set-questions-pdf" data-set="questions_resource_id">
+                        {% if not questions_url %}<option value="" selected disabled>Missing: choose one</option>{% endif %}
+                        {% for r in pdfs %}
+                        <option value="{{ r['id'] }}" {{ "selected" if r["id"] == qset["questions_resource_id"] }}>{{ r["title"] }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div>
+                    <label for="set-answers-pdf">Answers</label>
+                    <select id="set-answers-pdf" data-set="answers_resource_id">
+                        {# value "" = the answers are in the questions PDF #}
+                        {% if answers_missing %}<option value="missing" selected disabled>Missing: choose one</option>{% endif %}
+                        <option value="" {{ "selected" if qset["answers_same"] }}>In the questions PDF</option>
+                        {% for r in pdfs %}
+                        <option value="{{ r['id'] }}" {{ "selected" if r["id"] == qset["answers_resource_id"] }}>{{ r["title"] }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+            </div>
+        </div>
+
+        {# --- The questions --- #}
+        <div class="card">
+            <div class="page-header card-header">
+                <h2>Questions</h2>
+                <span class="muted small" id="ready-count"></span>
+            </div>
+            <p class="muted small">One row per question, as numbered on the paper. "+ Add question" copies the last row's pages,
+                so you only change what's different.</p>
+            <ol class="question-list" id="question-list">
+                {% for q in questions %}{{ question_row(q) }}{% endfor %}
+            </ol>
+            <p class="empty" id="no-questions" {{ "hidden" if questions }}>No questions yet.</p>
+            <div class="meta-add-row">
+                <button type="button" class="button" id="add-question">+ Add question</button>
+                <span id="add-status" class="save-error small" aria-live="polite"></span>
+            </div>
+        </div>
+    </section>
+</div>
+
+{# The blank row that training_setup.js copies for each new question #}
+<template id="question-template">{{ question_row(none) }}</template>
+
+{# Data for training_setup.js #}
+<script type="application/json" id="setup-data">
+{{ {
+    "save_url": url_for("save_question_set", subject_id=subject["id"], set_id=qset["id"]),
+    "add_url": url_for("new_set_question", subject_id=subject["id"], set_id=qset["id"]),
+    "questions_url": questions_url,
+    "answers_url": answers_url
+} | tojson }}
+</script>
+<script src="{{ url_for('static', filename='js/training_setup.js') }}"></script>
+{% endblock %}

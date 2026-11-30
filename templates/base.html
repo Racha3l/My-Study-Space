@@ -69,7 +69,7 @@
         {% if subject %}
         {# The list of sections: each pair is (function name in app.py, label).
            "set" creates a variable inside the template. Looping over a list
-           means we write the link code once instead of ten times. #}
+           means we write the link code once instead of eleven times. #}
         {% set sections = [
             ("subject_home", "Overview"),
             ("topics", "Topics"),
@@ -79,6 +79,7 @@
             ("notes", "Notes"),
             ("resources", "Resources"),
             ("meta_questions", "Meta-questions"),
+            ("training", "Training ground"),
             ("error_log", "Error log"),
             ("quiz", "Quiz"),
         ] %}
@@ -95,6 +96,7 @@
                 "notes": ["note_page", "notes_combined", "notes_bin"],
                 "meta_questions": ["meta_bin"],
                 "resources": ["resource_page", "resources_bin"],
+                "training": ["new_question_set", "question_set_setup", "training_bin"],
                 "error_log": ["error_entry", "error_types", "error_bin", "error_review", "error_progress"],
                 "quiz": ["quiz_card", "quiz_bin", "quiz_review_page", "quiz_progress"],
             } %}

@@ -1,0 +1,61 @@
+{# ------------------------------------------------------------------
+   training_bin.html: the question sets in this subject's Bin.
+   Each can be restored or deleted for good. (Their PDFs are resources,
+   so deleting a set never deletes its PDFs.)
+   app.py sends this template:
+     subject = the subject you're in
+     items   = the sets in the Bin, most recently deleted first
+     bin     = what's in the Bin: notes, errors, quiz, meta, resources, training, count...
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('training', subject_id=subject['id']) }}">Training ground</a> &rsaquo; Bin</p>
+
+<div class="page-header">
+    <div>
+        <h1>🗑 Training ground Bin</h1>
+        <p class="muted small">
+            {{ bin.training }} question set{{ "" if bin.training == 1 else "s" }}
+            · They stay here until you restore them or empty the Bin. Their PDFs stay in Resources.
+            <a href="{{ url_for('bin_all', subject_id=subject['id']) }}">See everything in the Bin</a>
+        </p>
+    </div>
+    {% if items %}
+    <form method="post" action="{{ url_for('empty_training_bin', subject_id=subject['id']) }}"
+          data-confirm="Delete all {{ bin.training }} question sets in the Bin for good? This can't be undone.">
+        <input type="hidden" name="back" value="training">
+        <button type="submit" class="button button-danger">Empty Training ground Bin</button>
+    </form>
+    {% endif %}
+</div>
+
+{% if items %}
+<ul class="card item-list note-list">
+    {% for s in items %}
+    <li>
+        <span>
+            <span aria-hidden="true">🎯</span>
+            <strong>{{ s["title"] }}</strong>
+            <span class="muted small note-path">
+                Was in {{ s["topic_name"] }} &rsaquo; {{ s["subtopic_name"] }} · Deleted {{ s["deleted_at"] | uk_datetime }}
+            </span>
+        </span>
+        <span class="header-actions">
+            <form method="post" action="{{ url_for('restore_question_set', subject_id=subject['id'], set_id=s['id']) }}">
+                <button type="submit" class="button button-secondary button-small">Restore</button>
+            </form>
+            <form method="post" action="{{ url_for('delete_question_set_for_good', subject_id=subject['id'], set_id=s['id']) }}"
+                  data-confirm="Delete &quot;{{ s['title'] | truncate(60, end='…') }}&quot; for good? This can't be undone.">
+                <input type="hidden" name="back" value="training">
+                <button type="submit" class="button button-danger button-small">Delete forever</button>
+            </form>
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">The Training ground Bin is empty.</p>
+{% endif %}
+{% endblock %}

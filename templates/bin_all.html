@@ -1,20 +1,20 @@
 {# ------------------------------------------------------------------
    bin_all.html: the OVERALL Bin. Everything deleted in this subject,
-   newest first, labelled by section (Notes / Error log / Quiz / Meta-questions / Resources).
+   newest first, labelled by section (Notes / Error log / Quiz / Meta-questions / Resources / Training ground).
    app.py sends this template:
      subject = the subject you're in
      items   = the deleted items, all in the same shape:
                section, title, icon, where, deleted_at, size,
                restore_url, delete_url
-     section = which tab is showing: "" (All), "notes", "errors", "quiz", "meta" or "resources"
-     bin     = what's in the Bin: notes, errors, quiz, meta, count (total), bytes, remind
+     section = which tab is showing: "" (All), "notes", "errors", "quiz", "meta", "resources" or "training"
+     bin     = what's in the Bin: notes, errors, quiz, meta, resources, training, count (total), bytes, remind
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
 
 {% block content %}
 {# The name shown for each section #}
-{% set section_names = {"notes": "Notes", "errors": "Error log", "quiz": "Quiz", "meta": "Meta-questions", "resources": "Resources"} %}
+{% set section_names = {"notes": "Notes", "errors": "Error log", "quiz": "Quiz", "meta": "Meta-questions", "resources": "Resources", "training": "Training ground"} %}
 
 <div class="page-header">
     <div>
@@ -25,7 +25,7 @@
     </div>
     {% if bin.count %}
     <form method="post" action="{{ url_for('empty_all_bins', subject_id=subject['id']) }}"
-          data-confirm="Delete all {{ bin.count }} items in the Bin for good (notes, error log entries, quiz cards, meta-questions AND resources)? This can't be undone.">
+          data-confirm="Delete all {{ bin.count }} items in the Bin for good (notes, error log entries, quiz cards, meta-questions, resources AND question sets)? This can't be undone.">
         <button type="submit" class="button button-danger">Empty whole Bin</button>
     </form>
     {% endif %}
@@ -39,6 +39,7 @@
     <a href="{{ url_for('bin_all', subject_id=subject['id'], section='quiz') }}" class="{{ 'active' if section == 'quiz' }}">🃏 Quiz <span class="count">{{ bin.quiz }}</span></a>
     <a href="{{ url_for('bin_all', subject_id=subject['id'], section='meta') }}" class="{{ 'active' if section == 'meta' }}">❓ Meta-questions <span class="count">{{ bin.meta }}</span></a>
     <a href="{{ url_for('bin_all', subject_id=subject['id'], section='resources') }}" class="{{ 'active' if section == 'resources' }}">📚 Resources <span class="count">{{ bin.resources }}</span></a>
+    <a href="{{ url_for('bin_all', subject_id=subject['id'], section='training') }}" class="{{ 'active' if section == 'training' }}">🎯 Training ground <span class="count">{{ bin.training }}</span></a>
 </nav>
 
 {% if items %}

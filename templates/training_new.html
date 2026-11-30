@@ -1,0 +1,92 @@
+{# ------------------------------------------------------------------
+   training_new.html: the "New question set" form. One normal form (no
+   autosave needed: nothing exists until you press "Create set").
+   app.py sends this template (see new_question_set() in app.py):
+     subject    = the subject you're in
+     tree       = topics with their subtopics (for "Main subtopic")
+     pdfs       = every PDF resource in this subject, to choose from
+     categories = {"exam": "Exam question", "practice": "Practice question"}
+     error      = what to fix, if the form was sent with a problem
+     form       = what was typed last time (so nothing is lost after an error)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{# One "which PDF?" dropdown: your PDF resources, then "Upload a new PDF…".
+   Choosing "upload" shows the file picker (training_new.js).
+     prefix = "questions" or "answers"; label = the text above it #}
+{% macro pdf_choice(prefix, label) %}
+<label for="{{ prefix }}-resource">{{ label }}</label>
+<select id="{{ prefix }}-resource" name="{{ prefix }}_resource" data-pdf-choice="{{ prefix }}">
+    <option value="">Choose a PDF…</option>
+    {% for r in pdfs %}
+    <option value="{{ r['id'] }}" {{ "selected" if form.get(prefix ~ "_resource") == r["id"] ~ "" }}>{{ r["title"] }} ({{ resource_where(r) }})</option>
+    {% endfor %}
+    <option value="upload" {{ "selected" if form.get(prefix ~ "_resource") == "upload" }}>⬆ Upload a new PDF…</option>
+</select>
+{# Shown only when "Upload a new PDF…" is chosen. accept=".pdf": the
+   picker only shows PDF files. #}
+<input type="file" name="{{ prefix }}_file" accept=".pdf" id="{{ prefix }}-file"
+       class="pdf-upload" {{ "hidden" if form.get(prefix ~ "_resource") != "upload" }}>
+{% endmacro %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('training', subject_id=subject['id']) }}">Training ground</a> &rsaquo; New question set</p>
+<h1>New question set</h1>
+<p class="muted small">A past paper or a set of practice questions. Next, you'll list its questions and which pages they're on.</p>
+
+{% if error %}<div class="notice notice-warning"><span>{{ error }}</span></div>{% endif %}
+
+{# enctype="multipart/form-data" is needed for a form to send files #}
+<form method="post" enctype="multipart/form-data" class="card form">
+    <label for="set-title">Name</label>
+    <input type="text" id="set-title" name="title" maxlength="200" required
+           value="{{ form.get('title', '') }}" placeholder="e.g. June 2023 Paper 1">
+
+    <div class="field-grid">
+        <div>
+            {# Whether its mistakes go into the Error log as exam or practice questions #}
+            <label for="set-category">Type</label>
+            <select id="set-category" name="category">
+                <option value="exam" {{ "selected" if form.get("category") != "practice" }}>Exam questions (past paper)</option>
+                <option value="practice" {{ "selected" if form.get("category") == "practice" }}>Practice questions</option>
+            </select>
+        </div>
+        <div>
+            {# Every question starts in this subtopic; you can change any of them #}
+            <label for="set-subtopic">Main subtopic</label>
+            <select id="set-subtopic" name="subtopic_id" required>
+                {% for item in tree if item.subtopics %}
+                <optgroup label="{{ item.topic['name'] }}">
+                    {% for sub in item.subtopics %}
+                    <option value="{{ sub.id }}" {{ "selected" if form.get("subtopic_id") == sub.id ~ "" }}>{{ sub.name }}</option>
+                    {% endfor %}
+                </optgroup>
+                {% endfor %}
+            </select>
+        </div>
+    </div>
+
+    {{ pdf_choice("questions", "Questions PDF") }}
+
+    {# Where the answers are: a separate PDF (e.g. a mark scheme), or later
+       pages of the same PDF. A fieldset groups radio buttons together. #}
+    <fieldset class="answers-mode">
+        <legend>Answers</legend>
+        <label class="radio-line"><input type="radio" name="answers_mode" value="separate"
+            {{ "checked" if form.get("answers_mode", "separate") == "separate" }}> In a separate PDF (e.g. a mark scheme)</label>
+        <label class="radio-line"><input type="radio" name="answers_mode" value="same"
+            {{ "checked" if form.get("answers_mode") == "same" }}> In the same PDF as the questions</label>
+    </fieldset>
+    <div id="answers-pdf" {{ "hidden" if form.get("answers_mode") == "same" }}>
+        {{ pdf_choice("answers", "Answers PDF") }}
+    </div>
+
+    <div class="form-actions">
+        <button type="submit" class="button">Create set</button>
+        <a href="{{ url_for('training', subject_id=subject['id']) }}">Cancel</a>
+    </div>
+</form>
+
+<script src="{{ url_for('static', filename='js/training_new.js') }}"></script>
+{% endblock %}
