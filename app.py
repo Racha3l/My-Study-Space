@@ -5365,6 +5365,64 @@ def new_set_question(subject_id, set_id):
     return jsonify(saved=True, item=question_item(subject_id, get_set_question(subject_id, new_id)))
 
 
+# "✓ Use these" after "🔍 Find questions" (question_finder.js) sends
+# {"questions": [{"label": "1.1", "marks": 2, "q_from": 2, "q_to": 2,
+#   "a_from": 3, "a_to": 3, "group_label": "1",
+#   "stem": {"page": 2, "top": 0.1, "bottom": 0.3} or null,
+#   "answer_text": "..."}, ...]}
+@app.route("/subjects/<int:subject_id>/training/<int:set_id>/questions/found", methods=["POST"])
+def add_found_questions(subject_id, set_id):
+    """Add the questions the finder found, after any already in the set.
+    A label that's already in the table is SKIPPED, so nothing you've set
+    up or marked is ever changed. Each new one goes in the set's main
+    subtopic (change it in the table). Replies with how many were added."""
+    get_subject(subject_id)
+    qset = get_set(subject_id, set_id)
+    found = (request.get_json(silent=True) or {}).get("questions")
+    if not isinstance(found, list) or len(found) > 300:
+        return jsonify(error="Nothing to add."), 400
+
+    def whole(value):
+        """A whole number of 1 or more, or None (anything else)."""
+        return value if isinstance(value, int) and not isinstance(value, bool) and 1 <= value <= 9999 else None
+
+    def fraction(value):
+        """A number from 0 to 1 (how far down a page), or None."""
+        return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1 else None
+
+    # Labels compared without spaces or capitals ("1 (a)" = "1(a)")
+    same = lambda text: re.sub(r"\s+", "", text).lower()
+    questions = set_questions_of(set_id)
+    taken = {same(q["label"]) for q in questions}
+    position = max([q["position"] for q in questions], default=0)
+    added = 0
+    connection = get_connection()
+    for item in found:
+        if not isinstance(item, dict):
+            continue
+        label = str(item.get("label", "")).strip()[:40]
+        if not label or same(label) in taken:
+            continue
+        taken.add(same(label))
+        position += 1
+        stem = item.get("stem") if isinstance(item.get("stem"), dict) else {}
+        connection.execute(
+            "INSERT INTO set_questions (set_id, position, label, marks, q_from, q_to, a_from, a_to, subtopic_id, "
+            "                           created_at, group_label, stem_page, stem_top, stem_bottom, answer_text) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (set_id, position, label, whole(item.get("marks")), whole(item.get("q_from")), whole(item.get("q_to")),
+             whole(item.get("a_from")), whole(item.get("a_to")), qset["subtopic_id"], now_for_saving(),
+             str(item.get("group_label", ""))[:40] or None,
+             whole(stem.get("page")), fraction(stem.get("top")), fraction(stem.get("bottom")),
+             str(item.get("answer_text", ""))[:5000] or None),
+        )
+        added += 1
+    connection.execute("UPDATE question_sets SET last_edited_at = ? WHERE id = ?", (now_for_saving(), set_id))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, added=added)
+
+
 def get_set_question(subject_id, question_id):
     """Find a question (of a set in this subject), or show 404."""
     connection = get_connection()

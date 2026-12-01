@@ -159,10 +159,37 @@
             <ol class="question-list" id="question-list">
                 {% for q in questions %}{{ question_row(q) }}{% endfor %}
             </ol>
-            <p class="empty" id="no-questions" {{ "hidden" if questions }}>No questions yet.</p>
+            <p class="empty" id="no-questions" {{ "hidden" if questions }}>No questions yet.
+                Press <strong>🔍 Find questions</strong> to fill this in from the PDF, or add them one at a time.</p>
             <div class="meta-add-row">
-                <button type="button" class="button" id="add-question">+ Add question</button>
+                {# 🔍 Find questions (TG6a): reads the PDFs and fills in the table
+                   for you, after showing a preview (question_finder.js). Only
+                   when the questions PDF is there. #}
+                {% if questions_url %}
+                <button type="button" class="button" id="find-questions">🔍 Find questions</button>
+                {% endif %}
+                <button type="button" class="button {{ 'button-secondary' if questions_url }}" id="add-question">+ Add question</button>
                 <span id="add-status" class="save-error small" aria-live="polite"></span>
+            </div>
+            {# The finder's messages: "Reading page 3 of 20…", or why it couldn't #}
+            <p class="small finder-status" id="finder-status" aria-live="polite"></p>
+
+            {# --- The finder's preview. Nothing is saved until "✓ Use these".
+                 question_finder.js fills in the rows. --- #}
+            <div class="finder-preview" id="finder-preview" hidden>
+                <h3 id="finder-summary"></h3>
+                <p class="muted small">Check the amber rows. "Use these" adds them to the table above, where you can
+                    change anything (each starts in the set's main subtopic). Labels already in the table are skipped.</p>
+                <div class="table-scroll">
+                    <table class="topic-table finder-table">
+                        <thead><tr><th>Question</th><th>Marks</th><th>Question pages</th><th>Answer pages</th><th>Check</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <div class="meta-add-row">
+                    <button type="button" class="button" id="finder-use">✓ Use these</button>
+                    <button type="button" class="button button-secondary" id="finder-cancel">Cancel</button>
+                </div>
             </div>
         </div>
     </section>
@@ -177,8 +204,14 @@
     "save_url": url_for("save_question_set", subject_id=subject["id"], set_id=qset["id"]),
     "add_url": url_for("new_set_question", subject_id=subject["id"], set_id=qset["id"]),
     "questions_url": questions_url,
-    "answers_url": answers_url
+    "answers_url": answers_url,
+    "found_url": url_for("add_found_questions", subject_id=subject["id"], set_id=qset["id"]),
+    "pdfjs": url_for("static", filename="vendor/pdfjs/pdf.min.mjs"),
+    "pdfjs_worker": url_for("static", filename="vendor/pdfjs/pdf.worker.min.mjs"),
+    "pdfjs_folder": url_for("static", filename="vendor/pdfjs/")
 } | tojson }}
 </script>
 <script src="{{ url_for('static', filename='js/training_setup.js') }}"></script>
+{# 🔍 Find questions: a module script, as it loads PDF.js (a module) #}
+{% if questions_url %}<script type="module" src="{{ url_for('static', filename='js/question_finder.js') }}"></script>{% endif %}
 {% endblock %}

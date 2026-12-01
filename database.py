@@ -567,6 +567,19 @@ def create_table():
     add_column_if_missing(connection, "quiz_cards", "from_note_id",
                           "INTEGER REFERENCES notes(id) ON DELETE SET NULL")
 
+    # --- TG6a: questions found automatically ("🔍 Find questions") -------
+    # Kept for each part, for its 📌 Context box in the Error log (TG6b):
+    #   group_label   the question number it's a part of, e.g. "1" for 1.2
+    #   stem_page / stem_top / stem_bottom
+    #                 where its question's opening information is: the page,
+    #                 and how far down it starts and ends (0 = top, 1 = bottom)
+    #   answer_text   the text of its row in the mark scheme
+    add_column_if_missing(connection, "set_questions", "group_label", "TEXT")
+    add_column_if_missing(connection, "set_questions", "stem_page", "INTEGER")
+    add_column_if_missing(connection, "set_questions", "stem_top", "REAL")
+    add_column_if_missing(connection, "set_questions", "stem_bottom", "REAL")
+    add_column_if_missing(connection, "set_questions", "answer_text", "TEXT")
+
     # --- LG4: which resources a note was "taken from" ----------------------
     # One row per (note, resource) pair, so a note can have several sources
     # (e.g. a textbook chapter AND a video). PRIMARY KEY on the pair means

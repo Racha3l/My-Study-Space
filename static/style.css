@@ -2338,7 +2338,10 @@ mark {
 /* On a phone, one under another (the PDF first) */
 @media (max-width: 800px) {
     .setup-layout {
-        grid-template-columns: 1fr;
+        /* minmax(0, 1fr): the column may shrink to the screen, so a wide
+           table (e.g. the finder's preview) scrolls inside its own box
+           instead of making the whole page too wide */
+        grid-template-columns: minmax(0, 1fr);
     }
     .setup-viewer {
         position: static;
@@ -3426,4 +3429,37 @@ body.embedded .hidden-embedded {
     background: var(--accent-soft);
     border-radius: var(--radius);
     padding: 8px 12px;
+}
+
+/* --- TG6a: 🔍 Find questions --- */
+.finder-status:empty {
+    display: none;          /* no gap when there's no message */
+}
+
+.finder-preview {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.finder-preview h3 {
+    margin: 0 0 4px;
+    font-size: 1rem;
+}
+
+/* A row to check: amber, like other things that need finishing */
+.finder-table tr.finder-check td {
+    background: #fff6e5;
+    color: #8a5300;
+}
+
+/* A row that's already in the table (skipped): greyed out */
+.finder-table tr.finder-skip td {
+    color: var(--muted);
+    text-decoration: line-through;
+}
+
+/* A wide table that scrolls sideways on a phone, instead of spilling out */
+.table-scroll {
+    overflow-x: auto;
 }
