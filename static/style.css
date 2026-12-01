@@ -3738,3 +3738,244 @@ body.embedded .hidden-embedded {
 .upcoming-message:empty {
     display: none;
 }
+
+/* --- S3: running a session --- */
+
+/* The header's Start button / live timer (top right) */
+.session-timer {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    font: inherit;
+    font-size: 0.85rem;
+    color: inherit;
+    cursor: pointer;
+    text-decoration: none;
+    list-style: none;          /* no ▶ marker on the <summary> version */
+    white-space: nowrap;
+    max-width: 320px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.session-timer::-webkit-details-marker {
+    display: none;
+}
+
+.session-timer.is-paused {
+    color: var(--muted);
+}
+
+/* "▶ Start Biology: Mitosis session NOW": stands out */
+.session-start-now {
+    white-space: nowrap;
+}
+
+/* The small Start panel that opens under "⏱ Start study session" */
+.session-start-menu {
+    position: relative;
+}
+
+.session-start-panel {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    width: 260px;
+    z-index: 30;
+    padding: 12px;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+}
+
+.session-start-panel p {
+    margin: 0 0 8px;
+}
+
+/* The session bar under the header: left = Flow / Pause, middle = the task,
+   right = the time and "Done, next task". Sticks to the top as you scroll. */
+.session-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: var(--accent-soft);
+    border-bottom: 1px solid var(--border);
+}
+
+.session-bar.is-paused {
+    background: #fff6e5;
+}
+
+.session-bar-inner {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 6px 16px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 12px;
+}
+
+.session-bar-left,
+.session-bar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.session-bar-middle {
+    flex: 1 1 200px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.session-clock {
+    font-variant-numeric: tabular-nums;   /* digits the same width, so it doesn't jiggle */
+    font-weight: 700;
+}
+
+/* Time's up: the timer turns red ("+2:05 over") */
+.is-over {
+    color: var(--red);
+}
+
+.session-paused-chip {
+    margin-left: 6px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    background: var(--amber);
+    color: #ffffff;
+    font-size: 0.75rem;
+}
+
+/* The gentle banner on other pages */
+.away-banner {
+    max-width: 960px;
+    margin: 12px auto 0;
+    padding: 8px 12px;
+    border-radius: var(--radius);
+    background: var(--accent-soft);
+}
+
+/* The flow panel: slides over the page from the left */
+.flow-panel {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(340px, 90vw);
+    z-index: 40;
+    overflow-y: auto;
+    padding: 16px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    box-shadow: 4px 0 20px rgba(0, 0, 0, 0.12);
+}
+
+.flow-panel h2 {
+    margin: 0;
+    font-size: 1.05rem;
+}
+
+.flow-panel-list {
+    list-style: none;
+    margin: 12px 0;
+    padding: 0;
+}
+
+.flow-panel-item {
+    display: flex;
+    gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.flow-panel-words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.flow-panel-icon {
+    width: 1.2em;
+    flex-shrink: 0;
+    font-weight: 700;
+    color: var(--muted);
+}
+
+/* ▶ the task you're on: blue; ✓ done: greyed out */
+.flow-panel-item.is-current .flow-panel-icon,
+.flow-panel-item.is-current strong {
+    color: var(--accent);
+}
+
+.flow-panel-item.is-done strong {
+    color: var(--muted);
+    text-decoration: line-through;
+}
+
+.session-todos {
+    list-style: none;
+    margin: 6px 0 0;
+    padding: 0;
+}
+
+.session-todos label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 400;
+}
+
+.session-todos input {
+    width: auto;
+    margin: 0;
+}
+
+/* The arrival notice: a box in the middle of a dimmed page */
+.arrival-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    background: rgba(31, 41, 51, 0.45);
+}
+
+.arrival {
+    width: min(440px, 100%);
+    margin: 0;
+}
+
+.arrival h2 {
+    margin: 4px 0;
+}
+
+/* The Now screen: a big timer in the middle */
+.now-screen {
+    max-width: 560px;
+    margin: 24px auto;
+    text-align: center;
+}
+
+.now-clock {
+    font-size: 4rem;
+    font-weight: 700;
+    margin: 12px 0 0;
+    font-variant-numeric: tabular-nums;
+}
+
+.now-todos {
+    display: inline-block;
+    text-align: left;
+    margin: 12px 0 16px;
+}
+
+.session-done h1 {
+    margin-top: 0;
+}

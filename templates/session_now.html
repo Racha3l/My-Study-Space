@@ -1,0 +1,39 @@
+{# ------------------------------------------------------------------
+   session_now.html: the Now screen of a running session (Phase 5, S3).
+   For breaks, "off the app" tasks (e.g. a past paper on paper) and tasks
+   with no place chosen: a big timer and the task's to-dos to tick off.
+   The timer and buttons are run by session_runner.js (using "run", the
+   running session, from add_session_info() in app.py).
+     subject = the subject you're in
+     session = this session
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{% set item = run.current if run else none %}
+<div class="now-screen card">
+    {% if item %}
+    <p class="muted small">{{ "☕ Break" if item.kind == "break" else "Task " ~ run.number ~ " of " ~ (run["items"] | length) }}
+        · {{ session["title"] }}</p>
+    <h1>{{ item.name }}</h1>
+    {% if item.kind == "task" %}<p class="muted">{{ item.where or "No particular place in the app" }}</p>{% endif %}
+    {# The big timer: "12:34", or "+2:05" in red once time's up #}
+    <p class="now-clock" id="now-clock" aria-live="off">–</p>
+    <p class="muted small">of {{ minutes_text(item.minutes) }}{{ " · paused" if run.status == "paused" }}</p>
+
+    {% if item.todos %}
+    <ul class="session-todos now-todos">
+        {% for todo in item.todos %}
+        <li><label><input type="checkbox" data-todo="{{ loop.index0 }}" data-todo-url="{{ item.todo_url }}"
+                          {{ "checked" if todo.done }}> {{ todo.text }}</label></li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+    <button type="button" class="button" data-action="next">
+        {{ "✓ Finish session" if run.number == run["items"] | length else "✓ Done, next task" }}</button>
+    {% else %}
+    <p class="empty">This session isn't running.</p>
+    {% endif %}
+</div>
+{% endblock %}

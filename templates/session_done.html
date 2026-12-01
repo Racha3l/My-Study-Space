@@ -1,0 +1,49 @@
+{# ------------------------------------------------------------------
+   session_done.html: a FINISHED session (Phase 5, S3): "🎉 Session
+   complete", when it really started and ended, and each task with the time
+   it took. (S5 adds everything that was done in it.)
+     subject      = the subject you're in
+     session      = this session
+     items        = its tasks and breaks, in order
+     spent_minutes = the time spent on them altogether
+     item_seconds = works out the time spent on one task (a function)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('sessions', subject_id=subject['id']) }}">Sessions</a> &rsaquo; {{ session["title"] }}</p>
+
+{% set done = items | selectattr("status", "equalto", "done") | list %}
+<div class="card session-done">
+    <h1>{{ "🎉 Session complete" if done | length == items | length else "■ Session ended" }}</h1>
+    <p class="muted">
+        {{ session["title"] }} · {{ session["started_at"] | uk_day_date }}
+        {{ session["started_at"] | uk_time }}–{{ session["finished_at"] | uk_time }}
+        · {{ minutes_text(spent_minutes) }} spent · {{ done | length }} of {{ items | length }} done
+    </p>
+</div>
+
+<div class="card table-card">
+    <h2 class="table-title">The flow</h2>
+    <div class="table-scroll">
+        <table class="topic-table">
+            <thead><tr><th>Task</th><th>Planned</th><th>Took</th><th></th></tr></thead>
+            <tbody>
+                {% for item in items %}
+                <tr>
+                    <td>{{ "☕ Break" if item["kind"] == "break" else item["name"] or "Untitled task" }}
+                        {% if item["kind"] == "task" %}<span class="muted small">· {{ session_destinations.get(item["destination"], "") }}</span>{% endif %}</td>
+                    <td>{{ minutes_text(item["minutes"]) }}</td>
+                    <td>{{ minutes_text((item_seconds(item) / 60) | round | int) if item["status"] != "pending" else "–" }}</td>
+                    <td>{% if item["status"] == "done" %}<span class="status status-secured">✓ Done</span>
+                        {% elif item["status"] == "stopped" %}<span class="incomplete">Stopped</span>
+                        {% else %}<span class="muted small">Not reached</span>{% endif %}</td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="muted small table-note">Tasks not done go back on the upcoming tasks list.</p>
+</div>
+{% endblock %}

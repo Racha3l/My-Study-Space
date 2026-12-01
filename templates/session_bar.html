@@ -1,0 +1,137 @@
+{# ------------------------------------------------------------------
+   session_bar.html: the study session parts shown on EVERY page in a
+   subject (Phase 5, S3). base.html includes it twice: once with
+   part="button" (the header's Start button / live timer, top right) and
+   once with part="bar" (the session bar, the flow panel, the arrival
+   notice and the gentle banner, under the header).
+   It uses (from add_session_info() in app.py):
+     run   = the running session (see run_state()), or none
+     offer = what the Start button can offer: {"due", "next"}, or none
+     away  = the current task, when you're on a different page, or none
+   static/js/session_runner.js runs the timer and the buttons.
+   ------------------------------------------------------------------ #}
+
+{% if part == "button" %}
+{# ===== Top right: the Start button, or the live timer ===== #}
+{% if run %}
+    {% if run.subject_id == subject["id"] %}
+    {# The live timer: click it to open / close the flow panel #}
+    <button type="button" class="session-timer {{ 'is-paused' if run.status == 'paused' }}" data-flow-toggle
+            title="Open the session flow">
+        ⏱ <span data-time>–</span> · {{ run.current.name if run.current else run.title }}
+    </button>
+    {% else %}
+    {# A session is running in another subject #}
+    <a class="session-timer" href="{{ run.urls.now }}">⏱ Session running in {{ run.subject_name }} ↗</a>
+    {% endif %}
+{% elif offer and offer.due %}
+    {# A session is due now: one bright button #}
+    {% set s = offer.due %}
+    <button type="button" class="button session-start-now"
+            data-start="{{ url_for('session_start', subject_id=subject['id'], session_id=s['id']) }}">
+        ▶ Start {{ subject["name"] }}{{ ": " ~ session_focus(s) if session_focus(s) }} session NOW
+    </button>
+{% else %}
+    {# Nothing due right now: a small panel with the next session today #}
+    <details class="session-start-menu">
+        <summary class="session-timer">⏱ Start study session</summary>
+        <div class="session-start-panel card">
+            {% if offer and offer.next %}
+            {% set s = offer.next %}
+            <p class="small"><strong>{{ s["title"] }}</strong><br>
+                <span class="muted">Today {{ s["planned_start"] | uk_time }}{{ " · " ~ session_focus(s) if session_focus(s) }}</span></p>
+            <button type="button" class="button button-small"
+                    data-start="{{ url_for('session_start', subject_id=subject['id'], session_id=s['id']) }}">▶ Start now</button>
+            {% else %}
+            <p class="small muted">No session planned for the rest of today.</p>
+            {% endif %}
+            <p class="small"><a href="{{ url_for('sessions', subject_id=subject['id']) }}">See your sessions or plan one ↗</a></p>
+        </div>
+    </details>
+{% endif %}
+
+{% elif part == "bar" and run and run.subject_id == subject["id"] %}
+{# ===== Under the header: the session bar ===== #}
+<div class="session-bar {{ 'is-paused' if run.status == 'paused' }}" id="session-bar">
+    <div class="session-bar-inner">
+        {# Top left: the flow panel and Pause / Resume #}
+        <span class="session-bar-left">
+            <button type="button" class="button button-secondary button-small" data-flow-toggle aria-expanded="false">☰ Flow</button>
+            {% if run.status == "paused" %}
+            <button type="button" class="button button-small" data-action="resume">▶ Resume</button>
+            {% else %}
+            <button type="button" class="button button-secondary button-small" data-action="pause">⏸ Pause</button>
+            {% endif %}
+        </span>
+        {# What you're on, e.g. "Task 2 of 5: Flashcards" #}
+        <span class="session-bar-middle small">
+            {% if run.current %}
+            <strong>{{ run.number }} of {{ run["items"] | length }}:</strong> {{ run.current.name }}
+            {% if run.status == "paused" %}<span class="session-paused-chip">Paused</span>{% endif %}
+            {% endif %}
+        </span>
+        {# The time left (or over), and moving on #}
+        <span class="session-bar-right">
+            <span class="session-clock" data-time>–</span>
+            <button type="button" class="button button-small" data-action="next">
+                {{ "✓ Finish session" if run.number == run["items"] | length else "✓ Done, next task" }}</button>
+        </span>
+    </div>
+</div>
+
+{# --- The gentle banner: you're not where this task happens (never blocks) --- #}
+{% if away %}
+<p class="away-banner small">You're not on this task's page: <strong>{{ away.name }}</strong> is in {{ away.where }}.
+    <a href="{{ away.url }}">↩ Back to it</a></p>
+{% endif %}
+
+{# --- The flow panel (left): every task and break, ✓ done / ▶ now / to come --- #}
+<aside class="flow-panel" id="flow-panel" hidden aria-label="Session flow">
+    <div class="page-header card-header">
+        <h2>☰ {{ run.title }}</h2>
+        <button type="button" class="link-button" data-flow-toggle aria-label="Close the flow">✕</button>
+    </div>
+    <ol class="flow-panel-list">
+        {% for item in run["items"] %}
+        <li class="flow-panel-item is-{{ item.status }}">
+            <span class="flow-panel-icon" aria-hidden="true">{{ {"done": "✓", "current": "▶", "stopped": "■"}.get(item.status, "○") }}</span>
+            <span class="flow-panel-words">
+                <strong>{{ item.name }}</strong>
+                <span class="muted small">{{ item.where }} · {{ minutes_text(item.minutes) }}
+                    {%- if item.status == "done" %} · took {{ minutes_text((item.seconds / 60) | round | int) }}{% endif %}</span>
+                {# The current task's to-dos, to tick off #}
+                {% if item.status == "current" and item.todos %}
+                <ul class="session-todos">
+                    {% for todo in item.todos %}
+                    <li><label><input type="checkbox" data-todo="{{ loop.index0 }}" data-todo-url="{{ item.todo_url }}"
+                                      {{ "checked" if todo.done }}> {{ todo.text }}</label></li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+            </span>
+        </li>
+        {% endfor %}
+    </ol>
+    <button type="button" class="button button-danger button-small" data-action="end">■ End session</button>
+</aside>
+
+{# --- The arrival notice: the task's name, to-dos and duration. It stays
+     until you close it (once per task). --- #}
+{% if run.current and not run.current.notice_seen %}
+<div class="arrival-backdrop" id="arrival-notice" role="dialog" aria-modal="true" aria-labelledby="arrival-title">
+    <div class="arrival card">
+        <p class="muted small">{{ "Break" if run.current.kind == "break" else "Task " ~ run.number ~ " of " ~ (run["items"] | length) }}</p>
+        <h2 id="arrival-title">{{ run.current.name }}</h2>
+        <p class="small">{{ run.current.where }} · {{ minutes_text(run.current.minutes) }}</p>
+        {% if run.current.todos %}
+        <p class="small"><strong>To do:</strong></p>
+        <ul class="small">{% for todo in run.current.todos %}<li>{{ todo.text }}</li>{% endfor %}</ul>
+        {% endif %}
+        <button type="button" class="button" data-close-notice>Let's go</button>
+    </div>
+</div>
+{% endif %}
+
+{# The running session for session_runner.js (tojson makes it safe) #}
+<script type="application/json" id="session-state">{{ run | tojson }}</script>
+{% endif %}

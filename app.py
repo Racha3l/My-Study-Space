@@ -6824,9 +6824,13 @@ def sessions(subject_id):
     # The start of today in the UK, as UTC text (saved times are UTC text,
     # which sorts in time order, so comparing the text works)
     today_start = uk_to_utc(today_uk().isoformat(), "00:00")
-    coming = [session_row(subject_id, r) for r in rows if (r["planned_start"] or "") >= today_start]
-    past = [session_row(subject_id, r) for r in reversed(rows) if (r["planned_start"] or "") < today_start]
-    return render_template("sessions.html", subject=subject, coming=coming, past=past,
+    # Running or paused (S3) at the top; then Coming up (not finished)
+    running = [session_row(subject_id, r) for r in rows if r["status"] in ("running", "paused")]
+    coming = [session_row(subject_id, r) for r in rows
+              if (r["planned_start"] or "") >= today_start and r["status"] == "planned"]
+    past = [session_row(subject_id, r) for r in reversed(rows)
+            if r["status"] == "finished" or ((r["planned_start"] or "") < today_start and r["status"] == "planned")]
+    return render_template("sessions.html", subject=subject, coming=coming, past=past, running=running,
                            binned=binned, bin=bin_status(subject_id),
                            today=today_uk().strftime("%d/%m/%Y"))
 
@@ -6857,6 +6861,12 @@ def session_page(subject_id, session_id):
     session = get_session(subject_id, session_id)
     if session["deleted_at"]:
         return redirect(url_for("sessions_bin", subject_id=subject_id))
+    # A finished session: what happened (S5 will add much more)
+    if session["status"] == "finished":
+        items = session_items_of(session_id)
+        spent = sum(item_seconds(item) for item in items)
+        return render_template("session_done.html", subject=subject, session=session, items=items,
+                               spent_minutes=round(spent / 60), item_seconds=item_seconds)
     day, time = uk_parts(session["planned_start"])
     focus = (f"subtopic-{session['focus_subtopic_id']}" if session["focus_subtopic_id"]
              else f"topic-{session['focus_topic_id']}" if session["focus_topic_id"] else "")
@@ -7034,7 +7044,8 @@ def uk_day_of(saved_time):
 
 def scheduled_sources(subject_id):
     """The list items already put into a session that's still to come (today
-    or later, not finished, not in the Bin): they're off the list."""
+    or later, not finished, not in the Bin), or done in a session: they're
+    off the list."""
     connection = get_connection()
     rows = connection.execute(
         "SELECT session_items.source FROM session_items "
@@ -7043,8 +7054,25 @@ def scheduled_sources(subject_id):
         "  AND study_sessions.status != 'finished' AND study_sessions.planned_start >= ? "
         "  AND session_items.source IS NOT NULL",
         (subject_id, uk_to_utc(today_uk().isoformat(), "00:00"))).fetchall()
+    # Also those DONE in a session: a subtopic review done for its current
+    # date, and Error log / flashcard / blurting reviews done today.
+    done = connection.execute(
+        "SELECT session_items.source, session_items.due_date, session_items.finished_at FROM session_items "
+        "JOIN study_sessions ON session_items.session_id = study_sessions.id "
+        "WHERE study_sessions.subject_id = ? AND session_items.status = 'done' AND session_items.source IS NOT NULL",
+        (subject_id,)).fetchall()
+    reviews = {f"review-{r['id']}": r["next_review"] for r in connection.execute(
+        "SELECT subtopics.id, subtopics.next_review FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ?", (subject_id,))}
     connection.close()
-    return {row["source"] for row in rows}
+    hidden = {row["source"] for row in rows}
+    for row in done:
+        if row["source"].startswith("review-") and reviews.get(row["source"]) == row["due_date"]:
+            hidden.add(row["source"])
+        elif row["source"] in ("errors", "quiz-flashcards", "quiz-blurting") and row["finished_at"] \
+                and uk_day_of(row["finished_at"]) == today_uk():
+            hidden.add(row["source"])
+    return hidden
 
 
 OWN_TASK_SELECT = (
@@ -7201,6 +7229,321 @@ def reschedule_upcoming(subject_id):
     connection.commit()
     connection.close()
     return jsonify(saved=True)
+
+
+# --- Phase 5, S3: running a session --------------------------------------------
+# One session can run at a time (across all subjects). Its status goes
+# planned -> running (or paused) -> finished. Each task / break keeps the
+# time spent on it as elapsed_seconds + (now - running_since), so the timer
+# is right after a reload, on another device, or if the app was closed (it
+# keeps counting real time unless you pause).
+
+# How long before its planned start the "▶ Start … NOW" button appears
+START_EARLY_MINUTES = 10
+
+
+def seconds_since(saved_time):
+    """Whole seconds from a saved UTC time until now."""
+    return int((datetime.now(timezone.utc) - datetime.fromisoformat(saved_time)).total_seconds())
+
+
+def item_seconds(item):
+    """Time spent on a task or break so far, in seconds (counting the
+    stretch since its timer last started, if it's running now)."""
+    extra = seconds_since(item["running_since"]) if item["running_since"] else 0
+    return (item["elapsed_seconds"] or 0) + max(0, extra)
+
+
+def running_session():
+    """The session that's running or paused right now (any subject), or None."""
+    connection = get_connection()
+    row = connection.execute(SESSION_SELECT + "WHERE study_sessions.status IN ('running', 'paused') "
+                             "AND study_sessions.deleted_at IS NULL ORDER BY study_sessions.started_at DESC LIMIT 1"
+                             ).fetchone()
+    connection.close()
+    return row
+
+
+# Where each kind of task takes you: the page's function name in app.py,
+# and the other pages that count as "being there" (for the gentle banner)
+DESTINATION_PAGES = {
+    "learning": {"learn"},
+    "training": {"question_set_page", "training", "question_set_setup", "question_set_overview"},
+    "flashcards": {"quiz_review_page"},
+    "blurting": {"quiz_review_page"},
+    "errors": {"error_review"},
+    "notes": {"notes", "note_page", "notes_combined"},
+    "meta": {"meta_questions"},
+    "review": {"review"},
+}
+
+
+def destination_url(subject_id, session_id, item):
+    """The page a task takes you to. Breaks, "off the app" tasks and tasks
+    with no place chosen use the session's Now screen (a big timer)."""
+    where = item["destination"] if item["kind"] == "task" else ""
+    place = item_place(item)
+    if where == "learning":
+        return url_for("learn", subject_id=subject_id, place=place or None)
+    if where == "training":
+        return (url_for("question_set_page", subject_id=subject_id, set_id=item["set_id"]) if item["set_id"]
+                else url_for("training", subject_id=subject_id))
+    if where in ("flashcards", "blurting"):
+        return url_for("quiz_review_page", subject_id=subject_id, area=where)
+    if where == "errors":
+        return url_for("error_review", subject_id=subject_id)
+    if where == "notes":
+        return url_for("notes", subject_id=subject_id, subtopic=item["subtopic_id"] or None,
+                       topic=None if item["subtopic_id"] else item["topic_id"])
+    if where == "meta":
+        return url_for("meta_questions", subject_id=subject_id, folder=place or None)
+    if where == "review":
+        return url_for("review", subject_id=subject_id)
+    return url_for("session_now", subject_id=subject_id, session_id=session_id)
+
+
+def run_state(session):
+    """Everything the page needs about a running session (session_runner.js):
+    the session, every task and break (with its time so far and where it
+    takes you), and which one you're on."""
+    subject_id = session["subject_id"]
+    items = []
+    for item in session_items_of(session["id"]):
+        try:
+            todos = json.loads(item["todos"] or "[]")
+        except ValueError:
+            todos = []
+        items.append({
+            "id": item["id"], "kind": item["kind"], "status": item["status"],
+            "name": item["name"] or ("Break" if item["kind"] == "break" else "Untitled task"),
+            "minutes": item["minutes"] or 0, "seconds": item_seconds(item),
+            "destination": item["destination"] if item["kind"] == "task" else "",
+            "where": SESSION_DESTINATIONS.get(item["destination"], "") if item["kind"] == "task" else "☕ Break",
+            "todos": todos, "notice_seen": bool(item["notice_seen"]),
+            "url": destination_url(subject_id, session["id"], item),
+            "todo_url": url_for("session_todo", subject_id=subject_id, item_id=item["id"]),
+        })
+    current = next((i for i in items if i["id"] == session["current_item_id"]), None)
+    subject = get_subject(subject_id)
+    return {
+        "id": session["id"], "subject_id": subject_id, "subject_name": subject["name"],
+        "title": session["title"], "status": session["status"], "items": items,
+        "current": current, "number": items.index(current) + 1 if current else 0,
+        "urls": {name: url_for(f"session_{name}", subject_id=subject_id, session_id=session["id"])
+                 for name in ("pause", "resume", "next", "end", "notice", "now")},
+    }
+
+
+def start_offer(subject_id):
+    """What the Start button offers in this subject when no session is
+    running: {"due": a session to start NOW (from START_EARLY_MINUTES before
+    its start until its planned end), "next": the next one later today}."""
+    now = datetime.now(timezone.utc)
+    connection = get_connection()
+    rows = connection.execute(SESSION_SELECT + "WHERE study_sessions.subject_id = ? AND study_sessions.status = 'planned' "
+                              "AND study_sessions.deleted_at IS NULL AND study_sessions.planned_start >= ? "
+                              "ORDER BY study_sessions.planned_start",
+                              (subject_id, uk_to_utc(today_uk().isoformat(), "00:00"))).fetchall()
+    connection.close()
+    due = following = None
+    for row in rows:
+        start = datetime.fromisoformat(row["planned_start"])
+        end = start + timedelta(minutes=session_minutes(session_items_of(row["id"])))
+        if start - timedelta(minutes=START_EARLY_MINUTES) <= now <= max(end, start):
+            due = due or row
+        elif start > now and uk_day_of(row["planned_start"]) == today_uk():
+            following = following or row
+    return {"due": due, "next": following}
+
+
+# Every page knows about the running session (for the header timer, the
+# session bar, the flow panel and the gentle banner), or what the Start
+# button can offer.
+@app.context_processor
+def add_session_info():
+    if request.args.get("embed") == "1" or not request.view_args or "subject_id" not in request.view_args:
+        return {"run": None, "offer": None, "away": None}
+    run_row = running_session()
+    run = run_state(run_row) if run_row else None
+    away = None
+    if run and run["current"] and run["subject_id"] == request.view_args["subject_id"]:
+        # The gentle banner: on a page that isn't where the current task happens
+        current = run["current"]
+        pages = DESTINATION_PAGES.get(current["destination"], {"session_now"})
+        if request.endpoint not in pages | {"session_now", "session_page"}:
+            away = current
+    offer = None if run else start_offer(request.view_args["subject_id"])
+    return {"run": run, "offer": offer, "away": away}
+
+
+def finish_item(connection, item, status):
+    """Stop a task's timer and give it a status ("done" or "stopped").
+    A done task that came from the upcoming list ticks off your own task."""
+    spent = item_seconds(item)
+    connection.execute("UPDATE session_items SET status = ?, elapsed_seconds = ?, running_since = NULL, "
+                       "finished_at = ? WHERE id = ?", (status, spent, now_for_saving(), item["id"]))
+    if status == "done" and (item["source"] or "").startswith("own-"):
+        connection.execute("UPDATE own_tasks SET done_at = ? WHERE id = ? AND done_at IS NULL",
+                           (now_for_saving(), int(item["source"][4:])))
+
+
+def begin_item(connection, item, running):
+    """Make a task the current one, and start its timer (if the session
+    isn't paused)."""
+    connection.execute("UPDATE session_items SET status = 'current', started_at = COALESCE(started_at, ?), "
+                       "running_since = ? WHERE id = ?",
+                       (now_for_saving(), now_for_saving() if running else None, item["id"]))
+    connection.execute("UPDATE study_sessions SET current_item_id = ? WHERE id = ?", (item["id"], item["session_id"]))
+
+
+def end_session(connection, session):
+    """Finish a session: stop the current task (not done) and save the end."""
+    for item in connection.execute("SELECT * FROM session_items WHERE session_id = ? AND status = 'current'",
+                                   (session["id"],)).fetchall():
+        finish_item(connection, item, "stopped")
+    connection.execute("UPDATE study_sessions SET status = 'finished', finished_at = ?, current_item_id = NULL "
+                       "WHERE id = ?", (now_for_saving(), session["id"]))
+
+
+# ▶ Start. JSON {"end_other": true} ends another running session first
+# (only one at a time); without it, a running one is refused (409) so the
+# page can ask.
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/start", methods=["POST"])
+def session_start(subject_id, session_id):
+    get_subject(subject_id)
+    session = get_session(subject_id, session_id)
+    if session["deleted_at"] or session["status"] == "finished":
+        return jsonify(saved=False, error="This session can't be started."), 400
+    items = session_items_of(session_id)
+    if not items:
+        return jsonify(saved=False, error="This session has no tasks yet: plan it first."), 400
+    other = running_session()
+    connection = get_connection()
+    if other and other["id"] != session_id:
+        if not (request.get_json(silent=True) or {}).get("end_other"):
+            connection.close()
+            return jsonify(saved=False, other=other["title"],
+                           error=f"“{other['title']}” is still running."), 409
+        end_session(connection, other)
+    if session["status"] == "planned":
+        connection.execute("UPDATE study_sessions SET status = 'running', started_at = ? WHERE id = ?",
+                           (now_for_saving(), session_id))
+        begin_item(connection, items[0], True)
+    connection.commit()
+    connection.close()
+    # Off to the task you're on (the first one, for a session just started)
+    session = get_session(subject_id, session_id)
+    return jsonify(saved=True, url=destination_url(subject_id, session_id,
+                                                   get_session_item(subject_id, session["current_item_id"])))
+
+
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/pause", methods=["POST"])
+def session_pause(subject_id, session_id):
+    """⏸ Pause: stop the current task's timer (its time so far is kept)."""
+    session = get_session(subject_id, session_id)
+    if session["status"] != "running":
+        return jsonify(saved=False, error="This session isn't running."), 400
+    connection = get_connection()
+    item = connection.execute("SELECT * FROM session_items WHERE id = ?", (session["current_item_id"],)).fetchone()
+    if item:
+        connection.execute("UPDATE session_items SET elapsed_seconds = ?, running_since = NULL WHERE id = ?",
+                           (item_seconds(item), item["id"]))
+    connection.execute("UPDATE study_sessions SET status = 'paused' WHERE id = ?", (session_id,))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/resume", methods=["POST"])
+def session_resume(subject_id, session_id):
+    """▶ Resume: the current task's timer carries on from where it was."""
+    session = get_session(subject_id, session_id)
+    if session["status"] != "paused":
+        return jsonify(saved=False, error="This session isn't paused."), 400
+    connection = get_connection()
+    connection.execute("UPDATE session_items SET running_since = ? WHERE id = ?", (now_for_saving(), session["current_item_id"]))
+    connection.execute("UPDATE study_sessions SET status = 'running' WHERE id = ?", (session_id,))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+# ✓ Done, next task: the current one is done; the next one starts (or the
+# session finishes). Replies with where to go.
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/next", methods=["POST"])
+def session_next(subject_id, session_id):
+    session = get_session(subject_id, session_id)
+    if session["status"] not in ("running", "paused"):
+        return jsonify(saved=False, error="This session isn't running."), 400
+    connection = get_connection()
+    current = connection.execute("SELECT * FROM session_items WHERE id = ?", (session["current_item_id"],)).fetchone()
+    if current:
+        finish_item(connection, current, "done")
+    following = connection.execute("SELECT * FROM session_items WHERE session_id = ? AND status = 'pending' "
+                                   "ORDER BY position, id LIMIT 1", (session_id,)).fetchone()
+    if following:
+        begin_item(connection, following, session["status"] == "running")
+        url = destination_url(subject_id, session_id, following)
+    else:
+        end_session(connection, session)
+        url = url_for("session_page", subject_id=subject_id, session_id=session_id)   # 🎉 Session complete
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, url=url)
+
+
+# ■ End session (the page asks first). Unfinished tasks go back on the
+# upcoming tasks list (finished sessions don't hold on to them).
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/end", methods=["POST"])
+def session_end(subject_id, session_id):
+    session = get_session(subject_id, session_id)
+    if session["status"] not in ("running", "paused"):
+        return jsonify(saved=False, error="This session isn't running."), 400
+    connection = get_connection()
+    end_session(connection, session)
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, url=url_for("session_page", subject_id=subject_id, session_id=session_id))
+
+
+# The arrival notice was closed: don't show it again for this task.
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/notice", methods=["POST"])
+def session_notice(subject_id, session_id):
+    session = get_session(subject_id, session_id)
+    connection = get_connection()
+    connection.execute("UPDATE session_items SET notice_seen = 1 WHERE id = ? AND session_id = ?",
+                       (session["current_item_id"], session_id))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+# Ticking a to-do off (or on again). JSON {"index": 0, "done": true}.
+@app.route("/subjects/<int:subject_id>/sessions/items/<int:item_id>/todo", methods=["POST"])
+def session_todo(subject_id, item_id):
+    item = get_session_item(subject_id, item_id)
+    data = request.get_json(silent=True) or {}
+    try:
+        todos = json.loads(item["todos"] or "[]")
+        todos[int(data.get("index"))]["done"] = bool(data.get("done"))
+    except (ValueError, TypeError, IndexError, KeyError):
+        return jsonify(saved=False, error="That to-do couldn't be found."), 400
+    connection = get_connection()
+    connection.execute("UPDATE session_items SET todos = ? WHERE id = ?", (json.dumps(todos), item_id))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+# The Now screen: a big timer and the to-dos, for breaks and tasks that
+# don't happen in a particular part of the app.
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/now")
+def session_now(subject_id, session_id):
+    subject = get_subject(subject_id)
+    session = get_session(subject_id, session_id)
+    if session["status"] not in ("running", "paused"):
+        return redirect(url_for("session_page", subject_id=subject_id, session_id=session_id))
+    return render_template("session_now.html", subject=subject, session=session)
 
 
 # --- Your own tasks ---

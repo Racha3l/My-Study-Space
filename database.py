@@ -670,6 +670,28 @@ def create_table():
     #   due_date  its due date when it was added ("YYYY-MM-DD", UK date)
     add_column_if_missing(connection, "session_items", "source", "TEXT")
     add_column_if_missing(connection, "session_items", "due_date", "TEXT")
+    # --- Phase 5, S3: running a session ----------------------------------------
+    #   study_sessions.status  planned -> running (or paused) -> finished
+    #   study_sessions.current_item_id  the task / break you're on
+    #   session_items.status   pending (to come) / current (now) / done /
+    #                          stopped (the session ended before it was done)
+    #   session_items.elapsed_seconds  time spent on it so far, not counting
+    #                          the stretch since running_since
+    #   session_items.running_since    when its timer last started (UTC);
+    #                          NULL while paused or not started. So the time
+    #                          spent = elapsed_seconds + (now - running_since),
+    #                          which stays right after a reload, or if you
+    #                          close the app (the timer keeps counting).
+    #   session_items.started_at / finished_at  the real start and end
+    #   session_items.notice_seen  1 once its arrival notice has been closed
+    add_column_if_missing(connection, "study_sessions", "current_item_id", "INTEGER")
+    add_column_if_missing(connection, "session_items", "status", "TEXT NOT NULL DEFAULT 'pending'")
+    add_column_if_missing(connection, "session_items", "elapsed_seconds", "INTEGER NOT NULL DEFAULT 0")
+    add_column_if_missing(connection, "session_items", "running_since", "TEXT")
+    add_column_if_missing(connection, "session_items", "started_at", "TEXT")
+    add_column_if_missing(connection, "session_items", "finished_at", "TEXT")
+    add_column_if_missing(connection, "session_items", "notice_seen", "INTEGER NOT NULL DEFAULT 0")
+
     # own_tasks: tasks you type in yourself. Each belongs to a topic OR a
     # subtopic and has a due date, so it fits the learn -> review -> retain
     # cycle (and shows in that place's "To finish" box).

@@ -4,7 +4,8 @@
    recent first). Each opens its plan page.
    app.py sends this template (see sessions() in app.py):
      subject = the subject you're in
-     coming  = sessions from today on; past = earlier ones. Each is
+     running = the session running or paused now (S3), if any
+     coming  = sessions from today on; past = earlier (and finished) ones. Each is
                {"session", "tasks" (how many), "total" (minutes), "times" ("17:00–18:35")}
      binned  = a session just moved to the Bin (for "Undo"), or nothing
      bin     = what's in the Bin (for the Bin button's number)
@@ -27,7 +28,13 @@
         {% if session_focus(s) %}· {{ session_focus(s) }}{% endif %}
         · {{ row.tasks }} task{{ "" if row.tasks == 1 else "s" }}
         {% if row.total %}· {{ minutes_text(row.total) }}{% endif %}
+        {% if s["status"] == "finished" %}· <span class="status status-secured">✓ Finished</span>{% endif %}
     </span>
+    {# A planned session can be started from here (session_runner.js) #}
+    {% if s["status"] == "planned" and row.tasks %}
+    <button type="button" class="button button-small"
+            data-start="{{ url_for('session_start', subject_id=subject['id'], session_id=s['id']) }}">▶ Start</button>
+    {% endif %}
 </li>
 {% endmacro %}
 
@@ -59,6 +66,12 @@
         <button type="submit" class="button button-secondary button-small">Undo</button>
     </form>
 </div>
+{% endif %}
+
+{# Running or paused now (S3) #}
+{% if running %}
+<h2>In progress</h2>
+<ul class="card item-list note-list">{% for row in running %}{{ session_line(row) }}{% endfor %}</ul>
 {% endif %}
 
 <h2>Coming up</h2>

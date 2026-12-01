@@ -30,6 +30,13 @@
 <div class="note-meta">
     <span class="muted small">Created {{ session["created_at"] | uk_datetime }}</span>
     <span class="spacer"></span>
+    {# ▶ Start it now (session_runner.js) / it's already running #}
+    {% if session["status"] == "planned" %}
+    <button type="button" class="button button-small"
+            data-start="{{ url_for('session_start', subject_id=subject['id'], session_id=session['id']) }}">▶ Start now</button>
+    {% elif session["status"] in ("running", "paused") %}
+    <span class="status status-due">▶ Running now</span>
+    {% endif %}
     <form method="post" action="{{ url_for('delete_session', subject_id=subject['id'], session_id=session['id']) }}">
         <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
     </form>

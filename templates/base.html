@@ -69,6 +69,8 @@
                     {% if in_bin %}<span class="notification-badge" aria-label="{{ in_bin }} in the Bin">{{ in_bin }}</span>{% endif %}
                 </a>
                 <a class="switch-link" href="{{ url_for('subjects') }}">Switch subject</a>
+                {# ⏱ Sessions (Phase 5): the Start button, or the live timer #}
+                {% with part = "button" %}{% include "session_bar.html" %}{% endwith %}
             </div>
             {% endif %}
         </div>
@@ -119,6 +121,9 @@
         </nav>
         {% endif %}
     </header>
+    {# ⏱ The session bar, flow panel, arrival notice and gentle banner (only
+       while a session in this subject is running) #}
+    {% if subject %}{% with part = "bar" %}{% include "session_bar.html" %}{% endwith %}{% endif %}
     {% endif %}
 
     {# --- The main area, where each page puts its own content. A page can add
@@ -128,6 +133,8 @@
         {% block content %}{% endblock %}
     </main>
 
+    {# session_runner.js: the session timer and buttons (Phase 5) #}
+    {% if subject and not embedded %}<script src="{{ url_for('static', filename='js/session_runner.js') }}"></script>{% endif %}
     {# confirm.js: any form with data-confirm="..." asks "Are you sure?" first #}
     <script src="{{ url_for('static', filename='js/confirm.js') }}"></script>
 </body>
