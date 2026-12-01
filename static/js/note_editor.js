@@ -33,6 +33,8 @@
     // (from editor_tools.js) so you can edit it.
     extensions: noteEditorExtensions(false, (kind, node, pos) => EditorTools.openMathBox(editor, kind, node, pos)),
     content: noteData.content,                     // the saved note (HTML)
+    // In the Learning ground's 📖 Read view the note can't be typed in
+    editable: !noteData.read_only,
     // editorProps: extra behaviour for the editing area itself.
     editorProps: {
       // handleDOMEvents lets us react to normal browser events in the note.
@@ -170,6 +172,21 @@
     if (changeCount !== savedCount) {
       const body = new Blob([JSON.stringify(currentNote())], { type: "application/json" });
       navigator.sendBeacon(noteData.save_url, body);
+    }
+  });
+
+  // The Learning ground shows this page in a frame. Before it swaps the
+  // note for another page (e.g. ✏️ Write -> 📖 Read), it runs everything in
+  // window.beforeLeaving and waits, so the next page shows your latest
+  // words. This one keeps saving until every change is saved (giving up
+  // after 5 seconds, e.g. if the app has stopped).
+  window.beforeLeaving = window.beforeLeaving || [];
+  window.beforeLeaving.push(async function () {
+    const giveUp = Date.now() + 5000;
+    while (changeCount !== savedCount && Date.now() < giveUp) {
+      if (!saving) await saveNow();
+      // A short wait before checking again (a save may still be on its way)
+      if (changeCount !== savedCount) await new Promise((done) => setTimeout(done, 150));
     }
   });
 

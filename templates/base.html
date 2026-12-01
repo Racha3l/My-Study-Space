@@ -30,10 +30,17 @@
     <title>My Study Space</title>
     {# Load our CSS file. url_for works out its address inside the "static" folder #}
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {# Inside the Learning ground's frame ("embedded"), every link opens in a
+       NEW browser tab, so clicking one never replaces the note you're in.
+       <base target="_blank"> sets that for the whole page at once. #}
+    {% if embedded %}<base target="_blank">{% endif %}
 </head>
 
-<body>
-    {# --- The header bar across the top of every page --- #}
+{# "embedded" adds a class, so style.css can make the page fit the frame #}
+<body class="{{ 'embedded' if embedded }}">
+    {# --- The header bar across the top of every page (not inside the
+         Learning ground's frame: the Learning ground already shows it) --- #}
+    {% if not embedded %}
     <header class="topbar">
         <div class="topbar-inner">
             {# The app name. Clicking it goes back to the subject list. #}
@@ -110,6 +117,7 @@
         </nav>
         {% endif %}
     </header>
+    {% endif %}
 
     {# --- The main area, where each page puts its own content. A page can add
          a class with the main_class block, e.g. "container-wide" for the

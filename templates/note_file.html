@@ -17,7 +17,8 @@
 {% set file_url = url_for('note_file', subject_id=subject['id'], note_id=note['id']) %}
 
 {# Breadcrumb, with ids so note_file.js can update it after a move #}
-<p class="breadcrumb">
+{# Hidden inside the Learning ground (see note.html) #}
+<p class="breadcrumb {{ 'hidden-embedded' if embedded }}">
     <a href="{{ url_for('notes', subject_id=subject['id']) }}">Notes</a> &rsaquo;
     <a id="crumb-topic" href="{{ url_for('notes', subject_id=subject['id'], topic=note['topic_id']) }}">{{ note["topic_name"] }}</a> &rsaquo;
     <a id="crumb-subtopic" href="{{ url_for('notes', subject_id=subject['id'], subtopic=note['subtopic_id']) }}">{{ note["subtopic_name"] }}</a>
@@ -55,10 +56,23 @@
     <span class="muted small">Last edited <span id="last-edited">{{ note["last_edited_at"] | uk_datetime }}</span></span>
     {# Pushes the button to the right-hand end of the row #}
     <span class="spacer"></span>
+    {# Not inside the Learning ground (use "Open full page" there) #}
+    {% if not embedded %}
     <form method="post" action="{{ url_for('delete_note', subject_id=subject['id'], note_id=note['id']) }}">
         <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
     </form>
+    {% endif %}
 </div>
+
+{# Inside the Learning ground: what this frame is showing, for learn.js.
+   An uploaded file can only be read, so it has no Write / Read switch. #}
+{% if embedded %}
+<script type="application/json" id="embed-info">
+{{ {"type": "note", "id": note["id"], "kind": "file", "mode": "read",
+    "subtopic_id": note["subtopic_id"],
+    "full_url": url_for("note_page", subject_id=subject["id"], note_id=note["id"])} | tojson }}
+</script>
+{% endif %}
 
 {# --- The file itself: the viewer is shared with resources (file_viewer.html) --- #}
 {% set viewer_file_name = note["file_name"] %}

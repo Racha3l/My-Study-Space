@@ -12,7 +12,8 @@
 {% extends "base.html" %}
 
 {% block content %}
-<p class="breadcrumb">
+{# Hidden inside the Learning ground (see note.html) #}
+<p class="breadcrumb {{ 'hidden-embedded' if embedded }}">
     <a href="{{ url_for('notes', subject_id=subject['id']) }}">Notes</a> &rsaquo;
     <a href="{{ url_for('notes', subject_id=subject['id'], topic=subtopic['topic_id']) }}">{{ subtopic["topic_name"] }}</a> &rsaquo;
     <a href="{{ url_for('notes', subject_id=subject['id'], subtopic=subtopic['id']) }}">{{ subtopic["name"] }}</a> &rsaquo;
@@ -28,8 +29,14 @@
 <article class="card combined-note">
     <div class="page-header card-header">
         <h2>{{ note["title"] }}</h2>
-        {# A link to open this note in the editor #}
+        {# A link to open this note in the editor. Inside the Learning ground
+           it opens the note right here in the frame (target="_self"), still
+           embedded, instead of in a new browser tab. #}
+        {% if embedded %}
+        <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id'], embed=1) }}" target="_self">Edit</a>
+        {% else %}
         <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}">Edit</a>
+        {% endif %}
     </div>
     <p class="muted small">Created {{ note["created_at"] | uk_datetime }} · Last edited {{ note["last_edited_at"] | uk_datetime }}</p>
     {% if note["kind"] == "file" %}
@@ -59,4 +66,12 @@
 <script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
 <script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
 <script src="{{ url_for('static', filename='js/note_viewer.js') }}"></script>
+
+{# Inside the Learning ground: what this frame is showing, for learn.js #}
+{% if embedded %}
+<script type="application/json" id="embed-info">
+{{ {"type": "subtopic", "id": subtopic["id"], "subtopic_id": subtopic["id"],
+    "full_url": url_for("notes_combined", subject_id=subject["id"], subtopic_id=subtopic["id"])} | tojson }}
+</script>
+{% endif %}
 {% endblock %}

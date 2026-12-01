@@ -1,7 +1,13 @@
 {# ------------------------------------------------------------------
    learn.html: the 📖 Learning ground (Phase 4). A split screen:
      - resources side: open resources in tabs (a PDF, a video, a link...)
-     - notes side: notes and meta-questions (built in the next step, LG2)
+     - notes side: ONE note at a time (Write or Read), the whole subtopic
+       to read, or "Meta-questions only". It's shown in a frame (a page
+       inside this page): the real note page with ?embed=1, so the editor,
+       autosave and meta-questions all work exactly as on the Notes tab, and
+       changing note never reloads the resources side.
+     - a divider between them: drag it (or use the arrow keys) to make one
+       side bigger. Both start at half the width.
    static/js/learn.js opens, switches, closes and saves the tabs WITHOUT
    reloading the page, so a video keeps playing and a PDF keeps its place.
    app.py sends this template (see learn() in app.py):
@@ -11,7 +17,10 @@
      resource_groups = (where it's filed, its resources), for "Open a saved resource"
      open_tabs     = resources to reopen from last time (only if remembered)
      file_texts    = resource id -> text of a .txt file
-     state         = {"tabs", "active", "swapped"} saved last time
+     state         = {"tabs", "active", "swapped", "right", "split"} saved last time
+     right_src     = the notes side's first page ("" = show the choices)
+     note_groups   = (place, its notes) for "Open a note"
+     any_id        = a pretend id in the addresses below, swapped by learn.js
      remember      = "yes" / "no" / None (None = not asked yet)
      max_file_mb   = the biggest file allowed
    ------------------------------------------------------------------ #}
@@ -59,7 +68,13 @@
      data-state-url="{{ url_for('learn_save_state', subject_id=subject['id']) }}"
      data-remember-url="{{ url_for('learn_remember') }}"
      data-active="{{ state.active or '' }}"
-     data-max-mb="{{ max_file_mb }}">
+     data-max-mb="{{ max_file_mb }}"
+     data-split="{{ state.split }}"
+     data-new-note-url="{{ url_for('learn_new_note', subject_id=subject['id']) }}"
+     data-any-id="{{ any_id }}"
+     data-note-page="{{ url_for('note_page', subject_id=subject['id'], note_id=any_id, embed=1) }}"
+     data-subtopic-page="{{ url_for('notes_combined', subject_id=subject['id'], subtopic_id=any_id, embed=1) }}"
+     data-meta-page="{{ url_for('learn_meta', subject_id=subject['id'], subtopic_id=any_id, embed=1) }}">
 
     {# ================= Resources side ================= #}
     <section class="card learn-side learn-resources-side" aria-label="Resources">
@@ -121,13 +136,85 @@
         </div>
     </section>
 
-    {# ================= Notes side (LG2 fills this in) ================= #}
+    {# ================= The divider =================
+         Drag it left or right (or focus it and press ← →) to resize the
+         sides. Double-click puts it back in the middle. role="separator"
+         tells screen readers what it is. #}
+    <div class="learn-divider" id="learn-divider" role="separator" tabindex="0"
+         aria-orientation="vertical" aria-label="Resize the two sides (← →)"
+         title="Drag to resize · double-click for half and half"></div>
+
+    {# ================= Notes side ================= #}
     <section class="card learn-side learn-notes-side" aria-label="Notes">
-        <div class="learn-empty">
-            <p class="file-placeholder-icon" aria-hidden="true">📝</p>
-            <p><strong>Notes and meta-questions</strong> will go here.</p>
-            <p class="muted small">Coming in the next step.</p>
+        {# The bar at the top: what you can do with what's open. learn.js
+           shows only the buttons that fit what's open. #}
+        <div class="learn-notes-bar" id="notes-bar" {{ "hidden" if not right_src }}>
+            {# ✏️ Write / 📖 Read: only for a written note #}
+            <span class="learn-mode" id="mode-switch" role="group" aria-label="Write or read">
+                <button type="button" data-mode="write">✏️ Write</button>
+                <button type="button" data-mode="read">📖 Read</button>
+            </span>
+            {# Only for a note: show all of its subtopic's notes, read-only #}
+            <button type="button" class="button button-secondary button-small" id="read-all" hidden>📚 Read all in this subtopic</button>
+            {# Back from "Read all" to the note you were on #}
+            <button type="button" class="button button-secondary button-small" id="back-to-note" hidden>← Back to the note</button>
+            <span class="spacer"></span>
+            <a class="small" id="full-page" href="#" target="_blank" rel="noopener">Open full page ↗</a>
+            <button type="button" class="button button-secondary button-small" id="switch-right" aria-expanded="false">Switch ▾</button>
         </div>
+
+        {# --- The choices: shown when nothing is open, or after "Switch ▾" --- #}
+        <div class="learn-choose" id="right-choose" {{ "hidden" if right_src }}>
+            <h3>📝 New note</h3>
+            <div class="learn-open-row">
+                <input type="text" id="new-note-title" placeholder="Title, e.g. Chapter 3: Mitosis" aria-label="New note's title" maxlength="200">
+                {# Only subtopics can be chosen (a note always belongs to one).
+                   learn.js starts it on the open resource's subtopic. #}
+                <select id="new-note-subtopic" aria-label="New note's subtopic">
+                    <option value="">Choose a subtopic…</option>
+                    {% for item in tree if item.subtopics %}
+                    <optgroup label="{{ item.topic['name'] }}">
+                        {% for sub in item.subtopics %}<option value="{{ sub.id }}">{{ sub.name }}</option>{% endfor %}
+                    </optgroup>
+                    {% endfor %}
+                </select>
+                <button type="button" class="button" id="new-note-button">Create</button>
+            </div>
+
+            <h3>📂 Open a note</h3>
+            <div class="learn-open-row">
+                <select id="open-note" aria-label="Choose a note">
+                    <option value="">Choose a note…</option>
+                    {% for where, group in note_groups %}
+                    <optgroup label="{{ where }}">
+                        {# Uploaded files get their file type's icon, written notes 📝 #}
+                        {% for n in group %}<option value="{{ n['id'] }}">{{ file_type(n["file_name"])[1] if n["kind"] == "file" else "📝" }} {{ n["title"] }}</option>{% endfor %}
+                    </optgroup>
+                    {% endfor %}
+                </select>
+                <button type="button" class="button" id="open-note-button">Open</button>
+            </div>
+
+            <h3>❓ Meta-questions only</h3>
+            <div class="learn-open-row">
+                <select id="meta-subtopic" aria-label="Subtopic for meta-questions">
+                    <option value="">Choose a subtopic…</option>
+                    {% for item in tree if item.subtopics %}
+                    <optgroup label="{{ item.topic['name'] }}">
+                        {% for sub in item.subtopics %}<option value="{{ sub.id }}">{{ sub.name }}</option>{% endfor %}
+                    </optgroup>
+                    {% endfor %}
+                </select>
+                <button type="button" class="button" id="meta-button">Open</button>
+            </div>
+            <p class="small learn-error" id="right-error" aria-live="polite" hidden></p>
+        </div>
+
+        {# --- The frame that shows the note (or meta-questions). Its page
+             autosaves by itself, and saves anything waiting when it's
+             swapped for another page. --- #}
+        <iframe class="learn-frame" id="right-frame" title="Notes" {{ "hidden" if not right_src }}
+                src="{{ right_src or 'about:blank' }}"></iframe>
     </section>
 </div>
 

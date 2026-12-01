@@ -3,6 +3,9 @@
    The editing itself is done by JavaScript: static/js/note_editor.js
    (which uses the TipTap library in static/vendor/tiptap/).
    app.py sends this template:
+     read_only         = True for the Learning ground's 📖 Read view: no
+                         toolbar, and the note can't be typed in
+     embedded          = True when shown inside the Learning ground
      subject           = the subject you're in
      note              = this note (plus topic_name, subtopic_name, topic_id)
      tree              = topics with their subtopics, for the Folder dropdown
@@ -13,8 +16,10 @@
 
 {% block content %}
 {# Breadcrumb: Notes > topic > subtopic. Each part is a link back to that
-   folder. The ids let note_editor.js update them if the note is moved. #}
-<p class="breadcrumb">
+   folder. The ids let note_editor.js update them if the note is moved.
+   Inside the Learning ground it's hidden (class "hidden-embedded"): the
+   links would open other pages, and the Learning ground shows the place. #}
+<p class="breadcrumb {{ 'hidden-embedded' if embedded }}">
     <a href="{{ url_for('notes', subject_id=subject['id']) }}">Notes</a> &rsaquo;
     <a id="crumb-topic" href="{{ url_for('notes', subject_id=subject['id'], topic=note['topic_id']) }}">{{ note["topic_name"] }}</a> &rsaquo;
     <a id="crumb-subtopic" href="{{ url_for('notes', subject_id=subject['id'], subtopic=note['subtopic_id']) }}">{{ note["subtopic_name"] }}</a>
@@ -23,8 +28,9 @@
 {# --- Title (edited in place) and the save status --- #}
 <div class="note-header">
     {# aria-label names the box for screen readers, since it has no visible label #}
+    {# In Read view the title can't be changed (readonly) #}
     <input type="text" id="note-title" class="note-title" value="{{ note['title'] }}"
-           placeholder="Untitled note" aria-label="Note title" maxlength="200">
+           placeholder="Untitled note" aria-label="Note title" maxlength="200" {{ "readonly" if read_only }}>
     {# note_editor.js changes this text: "Saving…", "Saved 14:05", etc.
        aria-live="polite" makes screen readers announce the changes. #}
     <span id="save-status" class="save-status" aria-live="polite">All changes saved</span>
@@ -36,7 +42,8 @@
     {# Changing this moves the note (and autosaves). Only subtopics can be
        chosen; the topics are bold headings (optgroup). Each option also
        carries the names and links note_editor.js needs to update the breadcrumb. #}
-    <select id="note-folder" class="compact-select">
+    {# In Read view the note can't be moved (disabled) #}
+    <select id="note-folder" class="compact-select" {{ "disabled" if read_only }}>
         {% for item in tree %}
         {% if item.subtopics %}
         <optgroup label="{{ item.topic['name'] }}">
@@ -61,16 +68,20 @@
     {# Pushes the button to the right-hand end of the row #}
     <span class="spacer"></span>
     {# Moves the note to the Bin. Any unsaved typing is still sent first:
-       leaving the page triggers note_editor.js's last-chance save. #}
+       leaving the page triggers note_editor.js's last-chance save.
+       Not inside the Learning ground (use "Open full page" there). #}
+    {% if not embedded %}
     <form method="post" action="{{ url_for('delete_note', subject_id=subject['id'], note_id=note['id']) }}">
         <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
     </form>
+    {% endif %}
 </div>
 
-{# --- The formatting toolbar. Each button has a data-action saying what it
+{# --- The formatting toolbar (not in Read view: the "hidden" setting hides
+     it, but note_editor.js still finds its buttons, so nothing breaks). Each button has a data-action saying what it
      does; note_editor.js reads it when the button is clicked. title="..." is
      the tooltip you see when you hover over a button. --- #}
-<div id="toolbar" class="toolbar" role="toolbar" aria-label="Formatting">
+<div id="toolbar" class="toolbar" role="toolbar" aria-label="Formatting" {{ "hidden" if read_only }}>
     <select data-action="block" class="compact-select" aria-label="Text style">
         <option value="paragraph">Normal text</option>
         <option value="1">Heading 1</option>
@@ -185,9 +196,20 @@
 {{ {
     "content": note["content"],
     "save_url": url_for("save_note", subject_id=subject["id"], note_id=note["id"]),
-    "image_upload_url": url_for("upload_note_image", subject_id=subject["id"], note_id=note["id"])
+    "image_upload_url": url_for("upload_note_image", subject_id=subject["id"], note_id=note["id"]),
+    "read_only": read_only
 } | tojson }}
 </script>
+
+{# Inside the Learning ground: what this frame is showing, for learn.js
+   (so it knows which note is open, even if you moved to it inside here) #}
+{% if embedded %}
+<script type="application/json" id="embed-info">
+{{ {"type": "note", "id": note["id"], "kind": "text", "mode": "read" if read_only else "write",
+    "subtopic_id": note["subtopic_id"],
+    "full_url": url_for("note_page", subject_id=subject["id"], note_id=note["id"])} | tojson }}
+</script>
+{% endif %}
 
 {# Load the editor library first, then our columns block and shared editor
    settings, then the script that runs this page. katex.min.css styles

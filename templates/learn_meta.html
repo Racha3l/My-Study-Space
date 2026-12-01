@@ -1,0 +1,58 @@
+{# ------------------------------------------------------------------
+   learn_meta.html: "❓ Meta-questions only" on the Learning ground's notes
+   side (always shown inside its frame, with ?embed=1). One subtopic's
+   meta-questions, NEWEST first, with "+ Add meta-question" at the TOP, so
+   you can start writing straight away. New ones belong to the subtopic
+   (not to a note). Each box is the same as everywhere else (meta_box.html)
+   and autosaves (meta_questions.js).
+   app.py sends this template (see learn_meta() in app.py):
+     subject    = the subject you're in
+     subtopic   = the subtopic (plus topic_name)
+     tree       = topics with their subtopics (for "Copy into")
+     meta_items = its meta-questions, newest first
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+{% from "meta_box.html" import meta_box %}
+
+{% block content %}
+<section class="meta-area learn-meta" id="meta-questions">
+    <div class="page-header card-header">
+        <h2>❓ Meta-questions {% include "meta_info.html" %}</h2>
+        <span class="muted small">{{ subtopic["topic_name"] }} › {{ subtopic["name"] }}</span>
+    </div>
+
+    {# "+ Add" at the top. data-subtopic-id = where new ones go;
+       data-prepend = put the new box at the top of the list. #}
+    <div class="meta-add-row">
+        <button type="button" class="button" data-meta-add data-subtopic-id="{{ subtopic['id'] }}" data-prepend="1">+ Add meta-question</button>
+        <span id="meta-add-status" class="save-error small" aria-live="polite"></span>
+    </div>
+
+    {# The boxes, newest first #}
+    <div id="meta-list">
+        {% for item in meta_items %}
+        {{ meta_box(item, false) }}
+        {% endfor %}
+    </div>
+    <p class="empty" id="meta-empty" {{ "hidden" if meta_items }}>No meta-questions in this subtopic yet.</p>
+</section>
+
+{# The same files as a note's meta-questions area (editor, maths, images) #}
+{% include "math_dialog.html" %}
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">
+<script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_tools.js') }}"></script>
+{# meta_note_id = none: new ones belong to the subtopic, not a note #}
+{% set meta_note_id = none %}
+{% set meta_show_where = false %}
+{% include "meta_setup.html" %}
+
+{# What this frame is showing, for learn.js #}
+<script type="application/json" id="embed-info">
+{{ {"type": "meta", "id": subtopic["id"], "subtopic_id": subtopic["id"],
+    "full_url": url_for("meta_questions", subject_id=subject["id"], folder="subtopic-" ~ subtopic["id"])} | tojson }}
+</script>
+{% endblock %}

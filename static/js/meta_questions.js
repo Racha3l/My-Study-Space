@@ -271,6 +271,19 @@
     });
   });
 
+  // The Learning ground asks the page to finish saving before it shows
+  // another page in its frame (see learn.js and note_editor.js): keep
+  // saving every box with changes until they're all saved (up to 5 seconds).
+  window.beforeLeaving = window.beforeLeaving || [];
+  window.beforeLeaving.push(async function () {
+    const giveUp = Date.now() + 5000;
+    const unsaved = () => allBoxes.filter((state) => state.changeCount !== state.savedCount);
+    while (unsaved().length && Date.now() < giveUp) {
+      await Promise.all(unsaved().filter((state) => !state.saving).map((state) => saveNow(state)));
+      if (unsaved().length) await new Promise((done) => setTimeout(done, 150));
+    }
+  });
+
   // Ctrl+S saves every box with unsaved changes, straight away.
   document.addEventListener("keydown", function (event) {
     if ((event.ctrlKey || event.metaKey) && event.key === "s") {
@@ -351,7 +364,10 @@
         if (!response.ok || !reply.saved) throw new Error(reply.error || "Couldn't add it");
         if (message) message.textContent = "";
         const box = makeBox(reply.item);
-        targetList.append(box);
+        // data-prepend on the button (the Learning ground's "Meta-questions
+        // only" list, newest first) puts the new box at the TOP instead
+        if (button.dataset.prepend) targetList.prepend(box);
+        else targetList.append(box);
         if (targetEmpty) targetEmpty.hidden = true;
         const state = setUpBox(box, reply.item);
         // Scroll to the new box and put the cursor in its question.

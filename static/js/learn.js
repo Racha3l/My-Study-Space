@@ -17,6 +17,13 @@ const errorLine = document.getElementById("open-error");
 // Which resource is showing (its id as a number, or null for none)
 let active = Number(layout.dataset.active) || null;
 
+// What's on the notes side: {type: "note"|"subtopic"|"meta", id, mode:
+// "write"|"read"}, or null. Set when the frame finishes loading a page.
+let right = null;
+
+// How much of the width the LEFT side takes, in % (50 = half each)
+let split = Number(layout.dataset.split) || 50;
+
 // --- Sending things to app.py -----------------------------------------
 
 // Send JSON to an address and give back the JSON reply. If app.py says
@@ -44,6 +51,8 @@ function saveState(opened) {
     tabs: openIds(),
     active: active,
     swapped: layout.classList.contains("swapped"),
+    right: right,
+    split: split,
     opened: Boolean(opened),
   }).catch(() => {});   // not being saved isn't worth bothering you about
 }
@@ -63,6 +72,9 @@ function show(id) {
   panels.querySelectorAll(".learn-panel").forEach((panel) => {
     panel.hidden = Number(panel.dataset.panel) !== id;
   });
+  // Start a new note in this resource's subtopic (unless you've already
+  // picked one). presetSubtopic is further down, with the notes side.
+  presetSubtopic(false);
 }
 
 // Show or hide the "Open a resource" box
@@ -247,8 +259,11 @@ function addSavedOption(item) {
 
 // "⇄ Swap sides": the class moves the resources side over (CSS "order"),
 // without moving anything in the page, so nothing reloads
+// Each side keeps its size as it moves, so the left side's share swaps too
+// (split and setSplit are further down, with the divider).
 document.getElementById("swap-sides").addEventListener("click", () => {
   layout.classList.toggle("swapped");
+  setSplit(100 - split);
   saveState(false);
 });
 
@@ -277,6 +292,229 @@ document.querySelectorAll("[data-remember]").forEach((button) => {
 // The switch at the top
 rememberBox.addEventListener("change", () => setRemember(rememberBox.checked));
 
+// =========================================================================
+// The notes side (LG2)
+// =========================================================================
+// The note (or meta-questions) is shown in a frame: the real note page,
+// with ?embed=1. When the frame finishes loading, the page inside tells us
+// what it is (its "embed-info"), and the bar above it is set to match.
+
+const frame = document.getElementById("right-frame");
+const chooseBox = document.getElementById("right-choose");
+const notesBar = document.getElementById("notes-bar");
+const modeSwitch = document.getElementById("mode-switch");
+const readAllButton = document.getElementById("read-all");
+const backButton = document.getElementById("back-to-note");
+const switchButton = document.getElementById("switch-right");
+const rightError = document.getElementById("right-error");
+
+// The last NOTE shown ({id, mode}), for "← Back to the note"
+let lastNote = null;
+
+// Build a page's address: app.py gave us each address with a pretend id
+// (data-any-id), which is swapped for the real one here.
+function pageAddress(pattern, id) {
+  return layout.dataset[pattern].replace(layout.dataset.anyId, id);
+}
+
+// The address for what should be on the notes side
+function rightAddress(choice) {
+  if (choice.type === "note") {
+    return pageAddress("notePage", choice.id) + (choice.mode === "read" ? "&mode=read" : "");
+  }
+  return pageAddress(choice.type === "subtopic" ? "subtopicPage" : "metaPage", choice.id);
+}
+
+// Show the choices (New note / Open a note / Meta-questions only) or hide them
+function showChoices(open) {
+  chooseBox.hidden = !open;
+  switchButton.setAttribute("aria-expanded", open);
+  if (open) {
+    rightError.hidden = true;
+    presetSubtopic(true);
+  }
+}
+
+// A new note starts in the subtopic of the resource you're looking at (if
+// it's filed in a subtopic), so it's filed in the right place. always =
+// false only fills it in if you haven't chosen one yourself yet.
+function presetSubtopic(always) {
+  const panel = active && panels.querySelector(`.learn-panel[data-panel="${active}"]`);
+  const subtopic = document.getElementById("new-note-subtopic");
+  if (panel && panel.dataset.subtopic && (always || !subtopic.value)) {
+    subtopic.value = panel.dataset.subtopic;
+  }
+}
+
+// Show something on the notes side. First the page in the frame finishes
+// saving (window.beforeLeaving, see note_editor.js), so nothing is lost and
+// the next page shows your latest words.
+async function showRight(choice) {
+  try {
+    const waiting = (frame.contentWindow && frame.contentWindow.beforeLeaving) || [];
+    await Promise.all(waiting.map((finish) => finish()));
+  } catch (problem) {
+    // The page in the frame couldn't be asked: its own last-chance save still runs
+  }
+  showChoices(false);
+  frame.hidden = false;
+  frame.src = rightAddress(choice);
+}
+
+// Each time the frame loads a page, read what it is and set the bar to match
+frame.addEventListener("load", () => {
+  let info = null;
+  try {
+    const block = frame.contentDocument.getElementById("embed-info");
+    if (block) info = JSON.parse(block.textContent);
+  } catch (problem) {
+    info = null;   // not one of our pages (e.g. the empty start page)
+  }
+  if (!info) return;
+  right = { type: info.type, id: info.id, mode: info.mode || "write" };
+  if (info.type === "note") lastNote = { id: info.id, mode: info.mode };
+
+  notesBar.hidden = false;
+  // ✏️ Write / 📖 Read: only for a WRITTEN note (an uploaded file can only be read)
+  modeSwitch.hidden = !(info.type === "note" && info.kind === "text");
+  modeSwitch.querySelectorAll("button").forEach((button) => {
+    button.classList.toggle("active", button.dataset.mode === right.mode);
+    button.setAttribute("aria-pressed", button.dataset.mode === right.mode);
+  });
+  // 📚 Read all: for a note (its subtopic); ← Back: when reading them all
+  readAllButton.hidden = info.type !== "note";
+  readAllButton.dataset.subtopic = info.subtopic_id;
+  backButton.hidden = !(info.type === "subtopic" && lastNote);
+  document.getElementById("full-page").href = info.full_url;
+  saveState(false);
+});
+
+// ✏️ Write / 📖 Read
+modeSwitch.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-mode]");
+  if (!button || !right || right.type !== "note" || button.dataset.mode === right.mode) return;
+  showRight({ type: "note", id: right.id, mode: button.dataset.mode });
+});
+
+// 📚 Read all in this subtopic / ← Back to the note
+readAllButton.addEventListener("click", () => {
+  showRight({ type: "subtopic", id: Number(readAllButton.dataset.subtopic) });
+});
+backButton.addEventListener("click", () => {
+  if (lastNote) showRight({ type: "note", id: lastNote.id, mode: lastNote.mode });
+});
+
+// Switch ▾ shows / hides the choices (what's open stays open underneath)
+switchButton.addEventListener("click", () => showChoices(chooseBox.hidden));
+
+// Show a message under the choices ("" hides it)
+function showRightError(message) {
+  rightError.textContent = message;
+  rightError.hidden = !message;
+}
+
+// 📝 New note: made by app.py, then opened ready to write
+document.getElementById("new-note-button").addEventListener("click", async () => {
+  const subtopic = Number(document.getElementById("new-note-subtopic").value);
+  if (!subtopic) return showRightError("Choose a subtopic for the note first.");
+  const titleBox = document.getElementById("new-note-title");
+  try {
+    const answer = await postJson(layout.dataset.newNoteUrl, { title: titleBox.value, subtopic_id: subtopic });
+    titleBox.value = "";
+    showRightError("");
+    // Add it to "Open a note" too (in its subtopic's group, made if needed)
+    const list = document.getElementById("open-note");
+    let group = [...list.querySelectorAll("optgroup")].find((g) => g.label === answer.where);
+    if (!group) {
+      group = document.createElement("optgroup");
+      group.label = answer.where;
+      list.append(group);
+    }
+    group.append(new Option(`📝 ${answer.title}`, answer.id));
+    showRight({ type: "note", id: answer.id, mode: "write" });
+  } catch (problem) {
+    showRightError(problem.message);
+  }
+});
+
+// Pressing Enter in the title box does the same as Create
+document.getElementById("new-note-title").addEventListener("keydown", (event) => {
+  if (event.key === "Enter") document.getElementById("new-note-button").click();
+});
+
+// 📂 Open a note (it opens in Write view; uploaded files show as they are)
+document.getElementById("open-note-button").addEventListener("click", () => {
+  const id = Number(document.getElementById("open-note").value);
+  if (!id) return showRightError("Choose a note first.");
+  showRight({ type: "note", id: id, mode: "write" });
+});
+
+// ❓ Meta-questions only
+document.getElementById("meta-button").addEventListener("click", () => {
+  const id = Number(document.getElementById("meta-subtopic").value);
+  if (!id) return showRightError("Choose a subtopic first.");
+  showRight({ type: "meta", id: id });
+});
+
+// =========================================================================
+// The divider: resizing the two sides
+// =========================================================================
+const divider = document.getElementById("learn-divider");
+const resourcesSide = layout.querySelector(".learn-resources-side");
+const notesSide = layout.querySelector(".learn-notes-side");
+
+// Give each side its share of the width. "split" is the share of whichever
+// side is on the LEFT at the moment (it depends on ⇄ Swap).
+function applySplit() {
+  const swapped = layout.classList.contains("swapped");
+  const left = swapped ? notesSide : resourcesSide;
+  const rightSide = swapped ? resourcesSide : notesSide;
+  // flex: <share> 1 0 means "grow to your share of the room"
+  left.style.flex = `${split} 1 0`;
+  rightSide.style.flex = `${100 - split} 1 0`;
+  divider.setAttribute("aria-valuenow", Math.round(split));
+}
+
+// Keep it between 20% and 80%, so neither side can disappear
+function setSplit(value) {
+  split = Math.min(80, Math.max(20, value));
+  applySplit();
+}
+
+// Dragging with a mouse, finger or pen ("pointer" events cover all three).
+// setPointerCapture keeps the drag going even if the pointer moves fast.
+divider.addEventListener("pointerdown", (event) => {
+  divider.setPointerCapture(event.pointerId);
+  layout.classList.add("resizing");   // see style.css: frames ignore the mouse
+});
+divider.addEventListener("pointermove", (event) => {
+  if (!layout.classList.contains("resizing")) return;
+  const box = layout.getBoundingClientRect();
+  setSplit(((event.clientX - box.left) / box.width) * 100);
+});
+function endDrag() {
+  if (!layout.classList.contains("resizing")) return;
+  layout.classList.remove("resizing");
+  saveState(false);   // remember it (if "reopen" is on)
+}
+divider.addEventListener("pointerup", endDrag);
+divider.addEventListener("pointercancel", endDrag);
+
+// Double-click: back to half and half
+divider.addEventListener("dblclick", () => {
+  setSplit(50);
+  saveState(false);
+});
+
+// The keyboard: focus the divider (Tab) and press ← or → (5% each time)
+divider.addEventListener("keydown", (event) => {
+  if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+  event.preventDefault();
+  setSplit(split + (event.key === "ArrowLeft" ? -5 : 5));
+  saveState(false);
+});
+
 // --- Starting up ---------------------------------------------------------
 // Show the tab that was open last time (if any were reopened)
 if (active) show(active);
+applySplit();

@@ -786,6 +786,9 @@ def note_page(subject_id, note_id):
         tree=get_folder_tree(subject_id),
         previously_opened=previously_opened,
         file_text=file_text,
+        # ?mode=read (from the Learning ground's 📖 Read switch): the note is
+        # shown without the toolbar and can't be typed in
+        read_only=request.args.get("mode") == "read",
         # The meta-questions written on this note (for its meta-questions area)
         meta_items=[meta_item(subject_id, m) for m in meta_rows(subject_id, note_id=note_id)],
     )
@@ -1087,6 +1090,15 @@ def bin_status(subject_id):
 @app.context_processor
 def add_bin_total():
     return {"bin_total": lambda subject_id: bin_status(subject_id)["count"]}
+
+
+# Pages shown INSIDE the Learning ground (in a frame on its notes side) have
+# ?embed=1 at the end of their address. "embedded" tells every template, so
+# base.html can leave out the header and menu (the Learning ground already
+# has them) and pages can hide things that would leave the frame.
+@app.context_processor
+def add_embedded():
+    return {"embedded": request.args.get("embed") == "1"}
 
 
 def back_to_bin(subject_id, default):
@@ -4452,7 +4464,9 @@ def resource_file(subject_id, resource_id):
 # the database (app_settings "learn_remember" = "yes" / "no"), so it's the
 # same on every device. With "yes", what's open is saved per subject in
 # app_settings "learn_state:<subject id>" as JSON, e.g.
-#   {"tabs": [4, 9], "active": 9, "swapped": false}
+#   {"tabs": [4, 9], "active": 9, "swapped": false,
+#    "right": {"type": "note", "id": 12, "mode": "write"}, "split": 50}
+# ("right" = the notes side; "split" = how wide the LEFT side is, in %)
 
 LEARN_REMEMBER = "learn_remember"
 
@@ -4478,7 +4492,7 @@ def learn_state(subject_id):
     {"tabs": [...], "active": id or None, "swapped": True/False}. Empty
     unless "remember" is switched on. Resources that have since gone to
     the Bin (or don't exist) are left out."""
-    empty = {"tabs": [], "active": None, "swapped": False}
+    empty = {"tabs": [], "active": None, "swapped": False, "right": None, "split": 50}
     if app_setting(LEARN_REMEMBER) != "yes":
         return empty
     try:
@@ -4488,7 +4502,18 @@ def learn_state(subject_id):
     live = {r["id"] for r in resource_rows(subject_id)}
     tabs = [i for i in saved.get("tabs", []) if i in live]
     active = saved.get("active") if saved.get("active") in tabs else (tabs[0] if tabs else None)
-    return {"tabs": tabs, "active": active, "swapped": bool(saved.get("swapped"))}
+    return {"tabs": tabs, "active": active, "swapped": bool(saved.get("swapped")),
+            # The notes side (None if nothing, or if it's gone since)
+            "right": learn_right_ok(subject_id, saved.get("right")),
+            "split": learn_split(saved.get("split"))}
+
+
+def learn_split(value):
+    """How much of the width the LEFT side takes, as a percentage: kept
+    between 20 and 80 so neither side can vanish. 50 = half each."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return 50
+    return round(min(80, max(20, value)), 1)
 
 
 def mark_opened(resource_id):
@@ -4519,6 +4544,11 @@ def learn(subject_id):
         mark_opened(state["active"])   # reopening it counts as opening it
     return render_template(
         "learn.html",
+        # The notes side: what to show first (if remembered), and the lists
+        right_src=learn_right_url(subject_id, state["right"]) if state["right"] else "",
+        note_groups=note_groups(subject_id),
+        # A pretend id, swapped for the real one by learn.js to build addresses
+        any_id=999999999,
         subject=subject,
         tree=get_folder_tree(subject_id),
         all_resources=list(rows.values()),
@@ -4530,6 +4560,111 @@ def learn(subject_id):
         state=state,
         remember=app_setting(LEARN_REMEMBER),   # None = not asked yet
         max_file_mb=MAX_NOTE_FILE_MB,
+    )
+
+
+def learn_right_ok(subject_id, right):
+    """Check what was saved for the notes side still exists, and give it
+    back tidied up, or None. right is {"type": "note"|"subtopic"|"meta",
+    "id": number, "mode": "write"|"read"}:
+      note     = one note (mode write or read)
+      subtopic = "Read all notes in this subtopic"
+      meta     = "Meta-questions only" for a subtopic"""
+    if not isinstance(right, dict) or not isinstance(right.get("id"), int):
+        return None
+    kind, item_id = right.get("type"), right["id"]
+    connection = get_connection()
+    if kind == "note":
+        # The note must be in this subject and not in the Bin
+        found = connection.execute(
+            "SELECT 1 FROM notes JOIN subtopics ON notes.subtopic_id = subtopics.id "
+            "JOIN topics ON subtopics.topic_id = topics.id "
+            "WHERE notes.id = ? AND topics.subject_id = ? AND notes.deleted_at IS NULL",
+            (item_id, subject_id)).fetchone()
+    elif kind in ("subtopic", "meta"):
+        found = connection.execute(
+            "SELECT 1 FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
+            "WHERE subtopics.id = ? AND topics.subject_id = ?", (item_id, subject_id)).fetchone()
+    else:
+        found = None
+    connection.close()
+    if not found:
+        return None
+    return {"type": kind, "id": item_id, "mode": "read" if right.get("mode") == "read" else "write"}
+
+
+def learn_right_url(subject_id, right):
+    """The address of the page shown on the notes side (always with
+    ?embed=1, so it's shown without the header and menu)."""
+    if right["type"] == "note":
+        return url_for("note_page", subject_id=subject_id, note_id=right["id"], embed=1,
+                       mode="read" if right["mode"] == "read" else None)
+    if right["type"] == "subtopic":
+        return url_for("notes_combined", subject_id=subject_id, subtopic_id=right["id"], embed=1)
+    return url_for("learn_meta", subject_id=subject_id, subtopic_id=right["id"], embed=1)
+
+
+def note_groups(subject_id):
+    """Every note in the subject (not in the Bin), for "Open a note":
+    grouped as ("Topic › Subtopic", [notes A-Z]), groups A-Z."""
+    connection = get_connection()
+    rows = connection.execute(
+        "SELECT notes.id, notes.title, notes.kind, notes.file_name, "
+        "       subtopics.name AS subtopic_name, topics.name AS topic_name "
+        "FROM notes JOIN subtopics ON notes.subtopic_id = subtopics.id "
+        "JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ? AND notes.deleted_at IS NULL "
+        "ORDER BY topics.name, subtopics.name, notes.title COLLATE NOCASE",
+        (subject_id,)).fetchall()
+    connection.close()
+    groups = {}
+    for note in rows:
+        # The ORDER BY above means each group is filled in A-Z order
+        groups.setdefault(f"{note['topic_name']} › {note['subtopic_name']}", []).append(note)
+    return list(groups.items())
+
+
+# "📝 New note" on the notes side (JSON: {"title": ..., "subtopic_id": ...}).
+@app.route("/subjects/<int:subject_id>/learn/note", methods=["POST"])
+def learn_new_note(subject_id):
+    """Make a new written note (a normal note: it's in the Notes tab too) and
+    give back its id and the address to show it on the notes side."""
+    get_subject(subject_id)
+    data = request.get_json(silent=True) or {}
+    subtopic_id = data.get("subtopic_id")
+    if not isinstance(subtopic_id, int):
+        return jsonify(error="Choose a subtopic for the note first."), 400
+    get_subtopic(subject_id, subtopic_id)   # 404 if it's not in this subject
+    title = str(data.get("title", "")).strip()[:200] or "Untitled note"
+    now = now_for_saving()
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO notes (subtopic_id, title, created_at, last_edited_at) VALUES (?, ?, ?, ?)",
+        (subtopic_id, title, now, now))
+    connection.commit()
+    note_id = cursor.lastrowid
+    connection.close()
+    note = get_note(subject_id, note_id)
+    return jsonify(id=note_id, title=title, where=f"{note['topic_name']} › {note['subtopic_name']}",
+                   url=learn_right_url(subject_id, {"type": "note", "id": note_id, "mode": "write"}))
+
+
+# "❓ Meta-questions only": one subtopic's meta-questions, shown on the
+# notes side (always embedded). "+ Add" is at the TOP and new ones appear
+# at the top, so you can start writing straight away.
+@app.route("/subjects/<int:subject_id>/learn/meta/<int:subtopic_id>")
+def learn_meta(subject_id, subtopic_id):
+    """A subtopic's meta-questions, newest first, with "+ Add" at the top."""
+    subject = get_subject(subject_id)
+    subtopic = get_subtopic(subject_id, subtopic_id)
+    rows = [m for m in meta_rows(subject_id) if m["subtopic_id"] == subtopic_id]
+    rows.reverse()   # meta_rows gives oldest first: newest first is handier here
+    return render_template(
+        "learn_meta.html",
+        subject=subject,
+        subtopic=subtopic,
+        tree=get_folder_tree(subject_id),   # for the "Copy into" chooser
+        meta_items=[meta_item(subject_id, m) for m in rows],
     )
 
 
@@ -4623,7 +4758,9 @@ def learn_save_state(subject_id):
     remembered = app_setting(LEARN_REMEMBER) == "yes"
     if remembered:
         save_app_setting(f"learn_state:{subject_id}", json.dumps(
-            {"tabs": tabs, "active": active, "swapped": bool(data.get("swapped"))}))
+            {"tabs": tabs, "active": active, "swapped": bool(data.get("swapped")),
+             "right": learn_right_ok(subject_id, data.get("right")),
+             "split": learn_split(data.get("split"))}))
     return jsonify(saved=remembered)
 
 

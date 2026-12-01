@@ -3024,33 +3024,87 @@ mark {
     flex: 1 1 260px;      /* takes the room left, but wraps on a phone */
 }
 
-/* The two sides, side by side (each half the width). Uses the same idea as
-   the Training ground: "order" swaps them without moving anything in the
-   page, so videos and PDFs keep playing / keep their place. */
+/* The two sides, side by side, with the divider between them. "flex"
+   shares the width: learn.js gives each side a share (e.g. 50 and 50, or
+   30 and 70) when you drag the divider. "order" decides which side is on
+   the left, so ⇄ Swap moves them without moving anything in the page
+   (videos and PDFs keep playing / keep their place). */
 .learn-layout {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 12px;
-    align-items: start;
+    display: flex;
+    align-items: stretch;
 }
 
-.learn-layout.swapped .learn-notes-side {
-    order: -1;
-}
+.learn-resources-side { order: 1; }
+.learn-divider        { order: 2; }
+.learn-notes-side     { order: 3; }
 
-/* On a phone: one under the other, resources first */
-@media (max-width: 800px) {
-    .learn-layout {
-        grid-template-columns: 1fr;
-    }
-    .learn-layout.swapped .learn-notes-side {
-        order: 0;
-    }
-}
+.learn-layout.swapped .learn-resources-side { order: 3; }
+.learn-layout.swapped .learn-notes-side     { order: 1; }
 
 .learn-side {
+    flex: 1 1 0;           /* half each, until learn.js says otherwise */
     padding: 12px;
+    margin-bottom: 0;
     min-width: 0;          /* lets the side shrink instead of spilling out */
+}
+
+/* The divider: a thin bar with a grip line in the middle. cursor:
+   col-resize shows the "drag sideways" arrows when you hover over it. */
+.learn-divider {
+    flex: 0 0 14px;
+    cursor: col-resize;
+    position: relative;
+    touch-action: none;    /* a finger drag moves the divider, not the page */
+}
+
+.learn-divider::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 6px;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--border);
+}
+
+/* Hovering, dragging or focusing (keyboard) makes the line blue */
+.learn-divider:hover::after,
+.learn-divider:focus-visible::after,
+.learn-layout.resizing .learn-divider::after {
+    background: var(--accent);
+}
+
+.learn-divider:focus-visible {
+    outline: none;
+}
+
+/* While dragging, the frames (PDF, video, note) mustn't catch the mouse,
+   or the drag would stop as soon as the pointer goes over one. Text isn't
+   selected by accident either. */
+.learn-layout.resizing iframe {
+    pointer-events: none;
+}
+
+.learn-layout.resizing {
+    user-select: none;
+}
+
+/* On a phone: one under the other, resources first, and no divider.
+   !important wins over the shares learn.js sets on each side. */
+@media (max-width: 800px) {
+    .learn-layout {
+        flex-direction: column;
+        gap: 12px;
+    }
+    .learn-side {
+        flex: none !important;
+    }
+    .learn-layout.swapped .learn-resources-side { order: 1; }
+    .learn-layout.swapped .learn-notes-side     { order: 3; }
+    .learn-divider {
+        display: none;
+    }
 }
 
 /* The row of resource tabs: scrolls sideways if there are many */
@@ -3173,4 +3227,82 @@ mark {
 .learn-empty {
     text-align: center;
     padding: 32px 12px;
+}
+
+/* --- LG2: the notes side --- */
+
+/* The bar at the top: Write / Read, Read all, Open full page, Switch */
+.learn-notes-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 8px;
+}
+
+/* ✏️ Write / 📖 Read: two joined buttons, the chosen one blue */
+.learn-mode {
+    display: inline-flex;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    overflow: hidden;
+}
+
+.learn-mode button {
+    border: 0;
+    background: var(--surface);
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 5px 12px;
+    cursor: pointer;
+    color: inherit;
+}
+
+.learn-mode button.active {
+    background: var(--accent);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* The choices (New note / Open a note / Meta-questions only) use the
+   same layout as the resources side's "Open" box */
+.learn-choose h3 {
+    font-size: 0.95rem;
+    margin: 12px 0 6px;
+}
+
+.learn-choose h3:first-child {
+    margin-top: 0;
+}
+
+.learn-choose + .learn-frame:not([hidden]) {
+    margin-top: 12px;
+}
+
+/* The frame showing the note: tall, so you can write comfortably */
+.learn-frame {
+    display: block;
+    width: 100%;
+    height: 78vh;
+    min-height: 420px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+}
+
+/* --- Pages shown INSIDE that frame (base.html adds "embedded") --- */
+/* No big margins: the frame is already a box of its own */
+body.embedded .container {
+    max-width: none;
+    padding: 12px;
+}
+
+/* Things that only make sense on the full page */
+body.embedded .hidden-embedded {
+    display: none;
+}
+
+/* "Meta-questions only": bigger Q and A boxes, as there's half a page */
+.learn-meta .ProseMirror {
+    min-height: 4.5em;
 }
