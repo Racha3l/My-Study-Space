@@ -178,6 +178,16 @@
         {% endif %}
         <p class="work-message muted" data-message hidden></p>
     </div>
+    {# The frame's bottom edge: drag it up to make the PDF area shorter (so
+       you can focus on one question) or down to make it taller. Both sides
+       change together. Double-click = normal height; or focus it (Tab) and
+       use the up / down arrow keys. role="separator" tells screen readers
+       what it is. training_work.js does the resizing. #}
+    <div class="frame-resize" data-frame-resize role="separator" aria-orientation="horizontal" tabindex="0"
+         aria-label="Resize the PDF area: drag, or use the up and down arrow keys"
+         title="Drag to make the PDF area shorter or taller · double-click for the normal height">
+        <span aria-hidden="true">⇕</span>
+    </div>
     {% if which == "question" %}{{ extras("question") }}{% endif %}
     {% if which == "answer" %}
     {# --- TG3: marking. Shown once the answer is revealed. training_work.js

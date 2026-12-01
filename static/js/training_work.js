@@ -271,6 +271,68 @@ document.getElementById("swap-sides").addEventListener("click", function () {
   saveChoice("training-answers-first", answersFirst ? "yes" : "no");
 });
 
+// The PDF area's height: drag the handle under either frame (both sides
+// change together, so the question and answer stay level). It's kept as a
+// share of the screen's height ("vh"), so it suits the screen, and
+// remembered on this computer like Swap sides. The pages are drawn to fit
+// the frame's WIDTH, so nothing needs redrawing.
+const MIN_HEIGHT_VH = 20;   // never smaller than a fifth of the screen
+const MAX_HEIGHT_VH = 90;
+function setFrameHeight(vh) {
+  const height = Math.min(MAX_HEIGHT_VH, Math.max(MIN_HEIGHT_VH, vh));
+  layout.style.setProperty("--frame-height", height + "vh");
+  return height;
+}
+// The height you chose last time (if any)
+const savedHeight = Number(readSaved("training-frame-height"));
+if (savedHeight) setFrameHeight(savedHeight);
+
+document.querySelectorAll("[data-frame-resize]").forEach(function (handle) {
+  // The frame just above this handle (they're the same height on both sides)
+  const frame = handle.previousElementSibling;
+  let startY = 0;
+  let startVh = 0;
+  let height = 0;
+
+  // Dragging with a mouse, finger or pen. setPointerCapture keeps the drag
+  // going even when the pointer moves faster than the handle.
+  handle.addEventListener("pointerdown", function (event) {
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add("dragging");
+    startY = event.clientY;
+    startVh = (frame.getBoundingClientRect().height / window.innerHeight) * 100;
+    height = startVh;
+  });
+  handle.addEventListener("pointermove", function (event) {
+    if (!handle.classList.contains("dragging")) return;
+    // How far the pointer has moved, as a share of the screen's height
+    height = setFrameHeight(startVh + ((event.clientY - startY) / window.innerHeight) * 100);
+  });
+  function endDrag() {
+    if (!handle.classList.contains("dragging")) return;
+    handle.classList.remove("dragging");
+    saveChoice("training-frame-height", Math.round(height));
+  }
+  handle.addEventListener("pointerup", endDrag);
+  handle.addEventListener("pointercancel", endDrag);
+
+  // Double-click: back to the normal height
+  handle.addEventListener("dblclick", function () {
+    layout.style.removeProperty("--frame-height");
+    saveChoice("training-frame-height", "");
+  });
+
+  // The keyboard: ↑ makes it shorter, ↓ taller (5% of the screen each press).
+  // stopPropagation: these keys mustn't also move the cover box or the page.
+  handle.addEventListener("keydown", function (event) {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    event.stopPropagation();
+    const now = (frame.getBoundingClientRect().height / window.innerHeight) * 100;
+    saveChoice("training-frame-height", Math.round(setFrameHeight(now + (event.key === "ArrowUp" ? -5 : 5))));
+  });
+});
+
 // If the window changes size, redraw so the pages fit again. (It waits until
 // you've stopped resizing for a moment, so it doesn't redraw constantly.)
 let resizeTimer = null;

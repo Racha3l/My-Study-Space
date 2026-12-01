@@ -2576,7 +2576,9 @@ mark {
    Reveal panel sit on top of it */
 .work-frame {
     position: relative;
-    height: 75vh;
+    /* --frame-height is set by dragging the handle under the frame
+       (training_work.js); 75vh (75% of the screen's height) until then */
+    height: var(--frame-height, 75vh);
     border: 1px solid var(--border);
     border-radius: var(--radius);
     background: var(--bg);
@@ -3490,4 +3492,31 @@ body.embedded .hidden-embedded {
     border-radius: var(--radius);
     padding: 8px 12px;
     margin-bottom: 12px;
+}
+
+/* The handle under each PDF frame on the working screen: drag it up or down
+   to resize the PDF area. row-resize shows the "drag up/down" cursor;
+   touch-action none lets a finger drag it instead of scrolling the page. */
+.frame-resize {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 14px;
+    margin: 2px 0 8px;
+    border-radius: 999px;
+    background: var(--border);
+    color: var(--muted);
+    font-size: 0.75rem;
+    line-height: 1;
+    cursor: row-resize;
+    touch-action: none;
+    user-select: none;
+}
+
+.frame-resize:hover,
+.frame-resize:focus-visible,
+.frame-resize.dragging {
+    background: var(--accent-soft);
+    color: var(--accent);
+    outline: none;
 }
