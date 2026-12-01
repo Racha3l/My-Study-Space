@@ -12,6 +12,8 @@
      items         = its flow, in order (see session_item() in app.py)
      tree          = topics with their subtopics (for the "where" choices)
      question_sets = this subject's question sets (for Training ground tasks)
+     upcoming      = the upcoming tasks list (see upcoming_card.html)
+     today         = today's date, "YYYY-MM-DD"
      session_destinations = where a task can happen (a template global)
    ------------------------------------------------------------------ #}
 
@@ -58,6 +60,9 @@
         </div>
     </div>
 </div>
+
+{# --- S2: what's due, to add to this session --- #}
+{% include "upcoming_card.html" %}
 
 {# --- The flow: tasks and breaks, in order --- #}
 <div class="card">

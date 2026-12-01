@@ -151,3 +151,11 @@ MASTERY_PRIOR_MARKS = 10
 # (a ROLLING window ending today, so it never resets to empty on a Monday)
 # with the same number of days just before that.
 MASTERY_CHANGE_DAYS = 7
+
+# --- Sessions: suggested minutes for tasks added from the upcoming tasks list ---
+# (You can change the minutes of any task after adding it.)
+REVIEW_TASK_MINUTES = 20          # a subtopic review
+ERROR_MINUTES_EACH = 3            # per Error log question to retest
+CARD_SECONDS_EACH = 15            # per flashcard / blurting card...
+CARD_MINUTES_AT_LEAST = 5         # ...but never less than this
+OWN_TASK_MINUTES = 25             # one of your own tasks

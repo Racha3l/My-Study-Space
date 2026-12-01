@@ -4,6 +4,7 @@
    app.py sends this template:
      subject = the subject you're in
      items   = the sessions in the Bin, most recently deleted first
+     own_tasks = your own tasks (from the upcoming tasks list) in the Bin
      bin     = what's in the Bin: notes, errors, ..., sessions, count...
    ------------------------------------------------------------------ #}
 
@@ -16,14 +17,14 @@
     <div>
         <h1>🗑 Sessions Bin</h1>
         <p class="muted small">
-            {{ bin.sessions }} session{{ "" if bin.sessions == 1 else "s" }}
+            {{ bin.sessions }} session{{ "" if bin.sessions == 1 else "s" }} and own task{{ "" if bin.sessions == 1 else "s" }}
             · They stay here until you restore them or empty the Bin.
             <a href="{{ url_for('bin_all', subject_id=subject['id']) }}">See everything in the Bin</a>
         </p>
     </div>
-    {% if items %}
+    {% if items or own_tasks %}
     <form method="post" action="{{ url_for('empty_sessions_bin', subject_id=subject['id']) }}"
-          data-confirm="Delete all {{ bin.sessions }} sessions in the Bin for good? This can't be undone.">
+          data-confirm="Delete everything in the Sessions Bin ({{ bin.sessions }}) for good? This can't be undone.">
         <input type="hidden" name="back" value="sessions">
         <button type="submit" class="button button-danger">Empty Sessions Bin</button>
     </form>
@@ -54,7 +55,36 @@
     </li>
     {% endfor %}
 </ul>
-{% else %}
+{% endif %}
+
+{# --- Your own tasks (from the upcoming tasks list) --- #}
+{% if own_tasks %}
+<h2>Your own tasks</h2>
+<ul class="card item-list note-list">
+    {% for t in own_tasks %}
+    <li>
+        <span>
+            <span aria-hidden="true">📋</span>
+            <strong>{{ t["name"] }}</strong>
+            <span class="muted small note-path">Due {{ t["due_date"] | uk_date }} · Deleted {{ t["deleted_at"] | uk_datetime }}</span>
+        </span>
+        <span class="header-actions">
+            <form method="post" action="{{ url_for('restore_own_task', subject_id=subject['id'], task_id=t['id']) }}">
+                <input type="hidden" name="back" value="sessions">
+                <button type="submit" class="button button-secondary button-small">Restore</button>
+            </form>
+            <form method="post" action="{{ url_for('delete_own_task_for_good', subject_id=subject['id'], task_id=t['id']) }}"
+                  data-confirm="Delete &quot;{{ t['name'] | truncate(60, end='…') }}&quot; for good? This can't be undone.">
+                <input type="hidden" name="back" value="sessions">
+                <button type="submit" class="button button-danger button-small">Delete forever</button>
+            </form>
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% endif %}
+
+{% if not items and not own_tasks %}
 <p class="empty">The Sessions Bin is empty.</p>
 {% endif %}
 {% endblock %}

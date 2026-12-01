@@ -8,7 +8,7 @@
 
 # timedelta = an amount of time, e.g. "1 day", which we can add to a date.
 # datetime and timezone are used to work out "7 days from now".
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 # html turns codes like &amp; back into normal characters.
 # os.path helps build file paths; re finds patterns in text (used to find
@@ -51,7 +51,9 @@ import scheduling
 from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_DAYS,
                       FIRST_REVIEW_GAP, MAX_NOTE_FILE_MB, MAX_REQUEST_MB, MAX_UPLOAD_MB,
                       MASTERY_CHANGE_DAYS, MASTERY_MIN_QUESTIONS, MASTERY_PRIOR_MARKS, MASTERY_PRIOR_PERCENT, NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION,
-                      RESOURCE_CATEGORIES, REVIEW_GAPS, UPLOAD_FOLDER)
+                      RESOURCE_CATEGORIES, REVIEW_GAPS, UPLOAD_FOLDER,
+                      CARD_MINUTES_AT_LEAST, CARD_SECONDS_EACH, ERROR_MINUTES_EACH, OWN_TASK_MINUTES,
+                      REVIEW_TASK_MINUTES)
 
 
 # --- Set up the app -------------------------------------------------
@@ -1139,9 +1141,11 @@ def bin_status(subject_id):
         "SELECT COUNT(*) FROM question_sets WHERE subject_id = ? AND deleted_at IS NOT NULL",
         (subject_id,),
     ).fetchone()[0]
+    # Sessions AND your own tasks (both live in the Sessions area)
     sessions_count = connection.execute(
-        "SELECT COUNT(*) FROM study_sessions WHERE subject_id = ? AND deleted_at IS NOT NULL",
-        (subject_id,),
+        "SELECT (SELECT COUNT(*) FROM study_sessions WHERE subject_id = ? AND deleted_at IS NOT NULL) "
+        "     + (SELECT COUNT(*) FROM own_tasks WHERE subject_id = ? AND deleted_at IS NOT NULL)",
+        (subject_id, subject_id),
     ).fetchone()[0]
     meta_count = connection.execute(
         "SELECT COUNT(*) FROM meta_questions "
@@ -1520,6 +1524,17 @@ def bin_all(subject_id):
                 "restore_url": url_for("restore_session", subject_id=subject_id, session_id=session["id"]),
                 "delete_url": url_for("delete_session_for_good", subject_id=subject_id, session_id=session["id"]),
             })
+        for task in binned_own_tasks(subject_id):
+            items.append({
+                "section": "sessions",
+                "title": task["name"],
+                "icon": "📋",
+                "where": f"{own_task_where(task)} · due {uk_date(task['due_date'])}",
+                "deleted_at": task["deleted_at"],
+                "size": None,
+                "restore_url": url_for("restore_own_task", subject_id=subject_id, task_id=task["id"]),
+                "delete_url": url_for("delete_own_task_for_good", subject_id=subject_id, task_id=task["id"]),
+            })
     # Newest deletions first, across all sections. key= says what to sort
     # by; reverse=True means biggest (latest) first.
     items.sort(key=lambda item: item["deleted_at"], reverse=True)
@@ -1545,8 +1560,9 @@ def empty_all_bins(subject_id):
         delete_resource_forever(connection, resource)
     for qset in binned_sets(subject_id):
         delete_set_forever(connection, qset)
-    # Sessions (their tasks go with them)
+    # Sessions (their tasks go with them), and your own tasks
     connection.execute("DELETE FROM study_sessions WHERE subject_id = ? AND deleted_at IS NOT NULL", (subject_id,))
+    connection.execute("DELETE FROM own_tasks WHERE subject_id = ? AND deleted_at IS NOT NULL", (subject_id,))
     connection.commit()
     connection.close()
     return redirect(url_for("bin_all", subject_id=subject_id))
@@ -3945,6 +3961,21 @@ def to_finish(subject_id, topic_id=None, subtopic_id=None):
         say(sum(1 for c in in_area if statuses[c["id"]] == "due"),
             f"{area_name} card due today", f"{area_name} cards due today", "🔁",
             url_for("quiz", subject_id=subject_id, area=area, folder=folder, status="due"))
+
+    # Your own tasks (Sessions) due today or overdue, in this place: a topic's
+    # include those for its subtopics.
+    connection = get_connection()
+    for task in connection.execute(OWN_TASK_SELECT + "WHERE own_tasks.subject_id = ? AND own_tasks.done_at IS NULL "
+                                   "AND own_tasks.deleted_at IS NULL AND own_tasks.due_date <= ? ORDER BY own_tasks.due_date",
+                                   (subject_id, today_uk().isoformat())).fetchall():
+        here = (task["subtopic_id"] == subtopic_id if subtopic_id is not None
+                else task["topic_id"] == topic_id or task["sub_topic_id"] == topic_id)
+        if here:
+            late = (today_uk() - date.fromisoformat(task["due_date"])).days
+            found.append({"icon": "📋",
+                          "text": f"{task['name']} ({f'{late} day' + ('' if late == 1 else 's') + ' overdue' if late else 'due today'})",
+                          "url": url_for("sessions", subject_id=subject_id)})
+    connection.close()
 
     # Meta-questions with no answer yet.
     metas = work_in_place(subject_id, topic_id, subtopic_id, "meta_questions.*", "meta_questions",
@@ -6842,6 +6873,9 @@ def session_page(subject_id, session_id):
         items=[session_item(subject_id, item) for item in session_items_of(session_id)],
         tree=get_folder_tree(subject_id),
         question_sets=question_sets,
+        # S2: the upcoming tasks list
+        upcoming=upcoming_tasks(subject_id),
+        today=today_uk().isoformat(),
     )
 
 
@@ -6984,6 +7018,288 @@ def order_session_items(subject_id, session_id):
     return jsonify(saved=True)
 
 
+# --- Phase 5, S2: the upcoming tasks list ----------------------------------------
+# On a session's plan page: what's due, from things the app already knows
+# (subtopic reviews, Error log retests, flashcard / blurting reviews) plus
+# your own tasks. Three groups: ⚠ Overdue (red, most overdue first), Due
+# today, and Later (own tasks and subtopic reviews only). "+ Add" puts one
+# into the session. While that session is still to come, the task is off
+# the list; if the session passes and it wasn't done, it comes back (S3/S4
+# will mark tasks done).
+
+def uk_day_of(saved_time):
+    """The UK date of a saved UTC time."""
+    return datetime.fromisoformat(saved_time).astimezone(UK).date()
+
+
+def scheduled_sources(subject_id):
+    """The list items already put into a session that's still to come (today
+    or later, not finished, not in the Bin): they're off the list."""
+    connection = get_connection()
+    rows = connection.execute(
+        "SELECT session_items.source FROM session_items "
+        "JOIN study_sessions ON session_items.session_id = study_sessions.id "
+        "WHERE study_sessions.subject_id = ? AND study_sessions.deleted_at IS NULL "
+        "  AND study_sessions.status != 'finished' AND study_sessions.planned_start >= ? "
+        "  AND session_items.source IS NOT NULL",
+        (subject_id, uk_to_utc(today_uk().isoformat(), "00:00"))).fetchall()
+    connection.close()
+    return {row["source"] for row in rows}
+
+
+OWN_TASK_SELECT = (
+    "SELECT own_tasks.*, topics.name AS topic_name, subtopics.name AS subtopic_name, "
+    "       sub_topic.name AS sub_topic_name, sub_topic.id AS sub_topic_id "
+    "FROM own_tasks "
+    "LEFT JOIN topics ON own_tasks.topic_id = topics.id "
+    "LEFT JOIN subtopics ON own_tasks.subtopic_id = subtopics.id "
+    "LEFT JOIN topics AS sub_topic ON subtopics.topic_id = sub_topic.id "
+)
+
+
+def own_task_where(task):
+    """Where an own task belongs, in words: "Cells › Mitosis" or "Cells"."""
+    if task["subtopic_id"]:
+        return f"{task['sub_topic_name']} › {task['subtopic_name']}"
+    return task["topic_name"] or ""
+
+
+def upcoming_tasks(subject_id):
+    """The upcoming tasks list: {"overdue": [...], "today": [...], "later": [...]}.
+    Each task is a dictionary: source, name, where, due (a date), due_text,
+    days_late, minutes, destination, topic_id, subtopic_id, can_reschedule,
+    and own_id (for your own tasks)."""
+    today = today_uk()
+    hidden = scheduled_sources(subject_id)
+    found = []
+
+    def add(source, name, due, destination, minutes, where="", topic_id=None, subtopic_id=None,
+            can_reschedule=False, own_id=None):
+        """Add one task to the list (unless it's in a session still to come)."""
+        if source in hidden:
+            return
+        found.append({"source": source, "name": name, "where": where, "due": due,
+                      "due_text": due.strftime("%d/%m/%Y"), "days_late": (today - due).days,
+                      "minutes": minutes, "destination": destination, "topic_id": topic_id,
+                      "subtopic_id": subtopic_id, "can_reschedule": can_reschedule, "own_id": own_id})
+
+    connection = get_connection()
+    # Subtopic reviews: one per subtopic with a review date
+    for sub in connection.execute(
+            "SELECT subtopics.id, subtopics.name, subtopics.next_review, topics.name AS topic_name "
+            "FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
+            "WHERE topics.subject_id = ? AND subtopics.next_review IS NOT NULL", (subject_id,)):
+        try:
+            due = date.fromisoformat(sub["next_review"][:10])
+        except ValueError:
+            continue   # an unreadable date: leave it out
+        add(f"review-{sub['id']}", f"Subtopic review: {sub['name']}", due, "review", REVIEW_TASK_MINUTES,
+            where=f"{sub['topic_name']} › {sub['name']}", subtopic_id=sub["id"], can_reschedule=True)
+    # Your own tasks (not done, not in the Bin)
+    for task in connection.execute(OWN_TASK_SELECT + "WHERE own_tasks.subject_id = ? AND own_tasks.done_at IS NULL "
+                                   "AND own_tasks.deleted_at IS NULL", (subject_id,)).fetchall():
+        add(f"own-{task['id']}", task["name"], date.fromisoformat(task["due_date"]), "", OWN_TASK_MINUTES,
+            where=own_task_where(task), topic_id=task["topic_id"], subtopic_id=task["subtopic_id"],
+            can_reschedule=True, own_id=task["id"])
+    connection.close()
+
+    # The Error log: every question due today or earlier, as ONE task
+    due_now = due_entries(subject_id)
+    if due_now:
+        count = len(due_now)
+        add("errors", f"Error log: {count} question{'' if count == 1 else 's'}",
+            min(uk_day_of(e["due_at"]) for e in due_now), "errors", count * ERROR_MINUTES_EACH)
+    # Flashcards and Blurting: one task each (due reviews + today's new cards)
+    for area, area_name in QUIZ_AREAS.items():
+        due_items, new_items = quiz_queue(subject_id, area)
+        count = len(due_items) + len(new_items)
+        if count:
+            add(f"quiz-{area}", f"{area_name}: {count} card{'' if count == 1 else 's'}",
+                min(uk_day_of(i["due_at"]) for i in due_items) if due_items else today, area,
+                max(CARD_MINUTES_AT_LEAST, -(-count * CARD_SECONDS_EACH // 60)))   # -(-a // b) rounds up
+
+    # Into the three groups. sorted(...) by due date: the most overdue first.
+    found.sort(key=lambda task: task["due"])
+    return {"overdue": [t for t in found if t["due"] < today],
+            "today": [t for t in found if t["due"] == today],
+            # Later: only things with a real date of their own
+            "later": [t for t in found if t["due"] > today and t["can_reschedule"]]}
+
+
+def find_upcoming(subject_id, source):
+    """One task from the list by its source (None if it isn't on it)."""
+    lists = upcoming_tasks(subject_id)
+    return next((t for group in lists.values() for t in group if t["source"] == source), None)
+
+
+# The list, as HTML for the plan page (session_plan.js asks for it again
+# after anything changes, so it's always up to date).
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/upcoming")
+def session_upcoming(subject_id, session_id):
+    subject = get_subject(subject_id)
+    session = get_session(subject_id, session_id)
+    return render_template("upcoming_card.html", subject=subject, session=session,
+                           upcoming=upcoming_tasks(subject_id), tree=get_folder_tree(subject_id),
+                           today=today_uk().isoformat())
+
+
+# "+ Add": put a task from the list into the session (at the end of the
+# flow). JSON {"source": "errors"}. The task is looked up again here (not
+# taken from the page), so it's always what the app really has due.
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/upcoming/add", methods=["POST"])
+def add_upcoming_to_session(subject_id, session_id):
+    get_subject(subject_id)
+    get_session(subject_id, session_id)
+    task = find_upcoming(subject_id, (request.get_json(silent=True) or {}).get("source"))
+    if task is None:
+        return jsonify(saved=False, error="That task isn't on the list any more."), 400
+    items = session_items_of(session_id)
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO session_items (session_id, position, kind, name, minutes, destination, topic_id, subtopic_id, "
+        "                           source, due_date, created_at) VALUES (?, ?, 'task', ?, ?, ?, ?, ?, ?, ?, ?)",
+        (session_id, (items[-1]["position"] + 1) if items else 1, task["name"][:200], min(600, task["minutes"]),
+         task["destination"], task["topic_id"], task["subtopic_id"], task["source"], task["due"].isoformat(),
+         now_for_saving()))
+    connection.execute("UPDATE study_sessions SET last_edited_at = ? WHERE id = ?", (now_for_saving(), session_id))
+    connection.commit()
+    item_id = cursor.lastrowid
+    connection.close()
+    return jsonify(saved=True, item=session_item(subject_id, get_session_item(subject_id, item_id)))
+
+
+def read_day(value):
+    """A date from a date box ("2026-12-03") as a date, or None."""
+    try:
+        return date.fromisoformat(str(value))
+    except ValueError:
+        return None
+
+
+# 🔁 Reschedule an overdue own task or subtopic review: JSON {"source", "day"}.
+# (Error log and flashcard reviews can't be moved: their dates come from
+# spaced repetition, which picks when you're about to forget.)
+@app.route("/subjects/<int:subject_id>/upcoming/reschedule", methods=["POST"])
+def reschedule_upcoming(subject_id):
+    get_subject(subject_id)
+    data = request.get_json(silent=True) or {}
+    day = read_day(data.get("day"))
+    if day is None or day < today_uk():
+        return jsonify(saved=False, error="Choose today or a later date."), 400
+    kind, _, number = str(data.get("source", "")).partition("-")
+    connection = get_connection()
+    if kind == "own" and number.isdigit():
+        get_own_task(subject_id, int(number))
+        connection.execute("UPDATE own_tasks SET due_date = ? WHERE id = ?", (day.isoformat(), int(number)))
+    elif kind == "review" and number.isdigit():
+        get_subtopic(subject_id, int(number))   # 404 if it isn't this subject's
+        # The subtopic's review date (the same one Subtopic review shows)
+        connection.execute("UPDATE subtopics SET next_review = ? WHERE id = ?", (day.isoformat(), int(number)))
+    else:
+        connection.close()
+        return jsonify(saved=False, error="That task can't be rescheduled."), 400
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+# --- Your own tasks ---
+
+def get_own_task(subject_id, task_id):
+    """Find one of your own tasks in this subject (in the Bin or not), or 404."""
+    connection = get_connection()
+    row = connection.execute(OWN_TASK_SELECT + "WHERE own_tasks.id = ? AND own_tasks.subject_id = ?",
+                             (task_id, subject_id)).fetchone()
+    connection.close()
+    if row is None:
+        abort(404)
+    return row
+
+
+# "+ Your own task": JSON {"name", "place" ("topic-3" / "subtopic-7"), "day"}.
+@app.route("/subjects/<int:subject_id>/own-tasks/new", methods=["POST"])
+def new_own_task(subject_id):
+    get_subject(subject_id)
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", "")).strip()[:200]
+    spot = read_place(subject_id, data.get("place", ""))
+    day = read_day(data.get("day"))
+    if not name:
+        return jsonify(saved=False, error="Type what the task is."), 400
+    if spot is None:
+        return jsonify(saved=False, error="Choose the topic or subtopic it's for."), 400
+    if day is None:
+        return jsonify(saved=False, error="Choose its due date."), 400
+    connection = get_connection()
+    connection.execute("INSERT INTO own_tasks (subject_id, name, topic_id, subtopic_id, due_date, created_at) "
+                       "VALUES (?, ?, ?, ?, ?, ?)", (subject_id, name, spot[0], spot[1], day.isoformat(), now_for_saving()))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+# ✓ Done (e.g. done outside a session): it leaves the list for good.
+@app.route("/subjects/<int:subject_id>/own-tasks/<int:task_id>/done", methods=["POST"])
+def own_task_done(subject_id, task_id):
+    get_subject(subject_id)
+    get_own_task(subject_id, task_id)
+    connection = get_connection()
+    connection.execute("UPDATE own_tasks SET done_at = ? WHERE id = ?", (now_for_saving(), task_id))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+# 🗑 Move to the Bin (with Undo on the plan page).
+@app.route("/subjects/<int:subject_id>/own-tasks/<int:task_id>/delete", methods=["POST"])
+def delete_own_task(subject_id, task_id):
+    get_subject(subject_id)
+    task = get_own_task(subject_id, task_id)
+    connection = get_connection()
+    connection.execute("UPDATE own_tasks SET deleted_at = ? WHERE id = ?", (now_for_saving(), task_id))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, name=task["name"],
+                   undo_url=url_for("restore_own_task", subject_id=subject_id, task_id=task_id))
+
+
+# Restore: from the plan page's Undo (JSON) or from a Bin page (a form,
+# which goes back to that Bin page).
+@app.route("/subjects/<int:subject_id>/own-tasks/<int:task_id>/restore", methods=["POST"])
+def restore_own_task(subject_id, task_id):
+    get_subject(subject_id)
+    get_own_task(subject_id, task_id)
+    connection = get_connection()
+    connection.execute("UPDATE own_tasks SET deleted_at = NULL WHERE id = ?", (task_id,))
+    connection.commit()
+    connection.close()
+    if request.is_json:
+        return jsonify(saved=True)
+    return back_to_bin(subject_id, "sessions")
+
+
+@app.route("/subjects/<int:subject_id>/own-tasks/<int:task_id>/delete-forever", methods=["POST"])
+def delete_own_task_for_good(subject_id, task_id):
+    get_subject(subject_id)
+    task = get_own_task(subject_id, task_id)
+    if not task["deleted_at"]:
+        abort(400)
+    connection = get_connection()
+    connection.execute("DELETE FROM own_tasks WHERE id = ?", (task_id,))
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "sessions")
+
+
+def binned_own_tasks(subject_id):
+    """Your own tasks in this subject's Bin, most recently deleted first."""
+    connection = get_connection()
+    rows = connection.execute(OWN_TASK_SELECT + "WHERE own_tasks.subject_id = ? AND own_tasks.deleted_at IS NOT NULL "
+                              "ORDER BY own_tasks.deleted_at DESC", (subject_id,)).fetchall()
+    connection.close()
+    return rows
+
+
 # --- Sessions and the Bin ---
 
 def binned_sessions(subject_id):
@@ -7039,15 +7355,16 @@ def sessions_bin(subject_id):
     """Show the sessions in this subject's Bin."""
     subject = get_subject(subject_id)
     return render_template("sessions_bin.html", subject=subject, items=binned_sessions(subject_id),
-                           bin=bin_status(subject_id))
+                           own_tasks=binned_own_tasks(subject_id), bin=bin_status(subject_id))
 
 
 @app.route("/subjects/<int:subject_id>/sessions/bin/empty", methods=["POST"])
 def empty_sessions_bin(subject_id):
-    """Delete every SESSION in this subject's Bin for good."""
+    """Delete every SESSION (and own task) in this subject's Bin for good."""
     get_subject(subject_id)
     connection = get_connection()
     connection.execute("DELETE FROM study_sessions WHERE subject_id = ? AND deleted_at IS NOT NULL", (subject_id,))
+    connection.execute("DELETE FROM own_tasks WHERE subject_id = ? AND deleted_at IS NOT NULL", (subject_id,))
     connection.commit()
     connection.close()
     return back_to_bin(subject_id, "sessions")

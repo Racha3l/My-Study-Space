@@ -273,6 +273,96 @@
   }
 
 
+  // --- 5. The upcoming tasks list (S2) ------------------------------------------------
+  // The card is drawn by app.py (upcoming_card.html). After anything
+  // changes, it's fetched again and swapped in, so it always shows what's
+  // really due. One click listener for the whole card (it gets replaced, so
+  // the listener is on the page and checks the click was inside the card).
+
+  const card = () => document.getElementById("upcoming-card");
+  const urls = () => document.getElementById("upcoming-urls").dataset;
+
+  // Show a message in the card (isError: red). extra = an element to add
+  // after the words (e.g. an Undo button).
+  function cardMessage(text, isError, extra) {
+    const line = document.getElementById("upcoming-message");
+    line.textContent = text;
+    line.classList.toggle("save-error", Boolean(isError));
+    if (extra) line.append(" ", extra);
+  }
+
+  // Fetch the card again and swap it in (the new one is made by app.py from
+  // our own template, where every piece of text has been made safe).
+  async function refreshCard() {
+    const response = await fetch(urls().refresh);
+    const holder = document.createElement("div");
+    holder.innerHTML = await response.text();
+    card().replaceWith(holder.querySelector("#upcoming-card"));
+  }
+
+  // An own task's address: the one in the page ends in /0/..., swapped for its id
+  const ownUrl = (name, id) => urls()[name].replace("/0/", `/${id}/`);
+
+  document.addEventListener("click", async function (event) {
+    const button = event.target.closest("#upcoming-card button");
+    if (!button) return;
+    try {
+      if (button.dataset.add) {
+        // + Add: into this session, at the end of the flow
+        button.disabled = true;
+        const reply = await postJson(urls().add, { source: button.dataset.add });
+        list.append(makeRow(reply.item));
+        numberRows();
+        updateTotals();
+        setStatus(statusText, "Saved");
+        await refreshCard();
+      } else if (button.dataset.reschedule) {
+        // 🔁 Reschedule: show (or hide) its date box
+        const box = card().querySelector(`[data-reschedule-box="${button.dataset.reschedule}"]`);
+        box.hidden = !box.hidden;
+      } else if (button.dataset.rescheduleSave) {
+        const box = button.closest("[data-reschedule-box]");
+        await postJson(urls().reschedule, { source: button.dataset.rescheduleSave, day: box.querySelector("input").value });
+        await refreshCard();
+        cardMessage("Rescheduled.");
+      } else if (button.dataset.done) {
+        await postJson(ownUrl("done", button.dataset.done), {});
+        await refreshCard();
+        cardMessage("Done ✓");
+      } else if (button.dataset.delete) {
+        // 🗑 Move to the Bin, with Undo
+        const reply = await postJson(ownUrl("delete", button.dataset.delete), {});
+        await refreshCard();
+        const undo = document.createElement("button");
+        undo.type = "button";
+        undo.className = "button button-secondary button-small";
+        undo.textContent = "Undo";
+        undo.addEventListener("click", async function () {
+          await postJson(reply.undo_url, {});
+          await refreshCard();
+        });
+        cardMessage(`"${reply.name}" was moved to the Bin.`, false, undo);
+      } else if (button.id === "own-task-open") {
+        // + Your own task: show (or hide) its form
+        const form = document.getElementById("own-task-form");
+        form.hidden = !form.hidden;
+        button.setAttribute("aria-expanded", !form.hidden);
+        if (!form.hidden) document.getElementById("own-task-name").focus();
+      } else if (button.id === "own-task-save") {
+        await postJson(urls().new, {
+          name: document.getElementById("own-task-name").value,
+          place: document.getElementById("own-task-place").value,
+          day: document.getElementById("own-task-day").value,
+        });
+        await refreshCard();
+        cardMessage("Added to the list.");
+      }
+    } catch (problem) {
+      button.disabled = false;
+      cardMessage(problem.message, true);
+    }
+  });
+
   // --- Leaving the page --------------------------------------------------------------
   // Anything still waiting is sent with sendBeacon, which the browser
   // finishes sending even after the page has closed.

@@ -660,6 +660,38 @@ def create_table():
         """
     )
 
+    # --- Phase 5, S2: the upcoming tasks list ---------------------------------
+    # A task in a session that was taken from the upcoming tasks list
+    # remembers where it came from, so it's off the list while its session
+    # is still to come, and back on it if the session passes without it
+    # being done:
+    #   source    e.g. "review-7" (subtopic 7's review), "errors",
+    #             "quiz-flashcards", "quiz-blurting", "own-12" (own task 12)
+    #   due_date  its due date when it was added ("YYYY-MM-DD", UK date)
+    add_column_if_missing(connection, "session_items", "source", "TEXT")
+    add_column_if_missing(connection, "session_items", "due_date", "TEXT")
+    # own_tasks: tasks you type in yourself. Each belongs to a topic OR a
+    # subtopic and has a due date, so it fits the learn -> review -> retain
+    # cycle (and shows in that place's "To finish" box).
+    #   due_date  "YYYY-MM-DD" (a UK date, no time)
+    #   done_at   when it was ticked done (NULL = not done)
+    #   deleted_at  NULL = not in the Bin
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS own_tasks (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject_id   INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+            name         TEXT NOT NULL,
+            topic_id     INTEGER REFERENCES topics(id) ON DELETE SET NULL,
+            subtopic_id  INTEGER REFERENCES subtopics(id) ON DELETE SET NULL,
+            due_date     TEXT NOT NULL,
+            done_at      TEXT,
+            created_at   TEXT NOT NULL,
+            deleted_at   TEXT
+        )
+        """
+    )
+
     # --- LG4: which resources a note was "taken from" ----------------------
     # One row per (note, resource) pair, so a note can have several sources
     # (e.g. a textbook chapter AND a video). PRIMARY KEY on the pair means

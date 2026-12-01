@@ -1,0 +1,100 @@
+{# ------------------------------------------------------------------
+   upcoming_card.html: the 📋 Upcoming tasks list on a session's plan page
+   (Phase 5, S2). Included in session_plan.html, and sent again on its own
+   by session_upcoming() in app.py whenever something changes, so
+   session_plan.js can swap it in without reloading the page.
+     subject  = the subject you're in
+     session  = the session being planned
+     upcoming = {"overdue": [...], "today": [...], "later": [...]} (see
+                upcoming_tasks() in app.py)
+     tree     = topics with their subtopics (for "+ Your own task")
+     today    = today's date as "YYYY-MM-DD" (the date boxes' starting value)
+   Buttons carry data-* (data-add, data-reschedule, data-done, data-delete):
+   session_plan.js does the rest.
+   ------------------------------------------------------------------ #}
+{% from "place_options.html" import place_options %}
+
+{# One task: its name, where, when it's due, and its buttons #}
+{% macro task_line(t, group) %}
+<li class="upcoming-task {{ 'is-overdue' if group == 'overdue' }}">
+    <span class="upcoming-words">
+        <strong>{{ t.name }}</strong>
+        <span class="muted small">
+            {% if t.where %}{{ t.where }} · {% endif %}
+            {% if group == "overdue" %}<span class="overdue-text">{{ t.days_late }} day{{ "" if t.days_late == 1 else "s" }} overdue (due {{ t.due_text }})</span>
+            {% elif group == "today" %}due today
+            {% else %}due {{ t.due_text }}{% endif %}
+            · about {{ minutes_text(t.minutes) }}
+        </span>
+    </span>
+    <span class="upcoming-buttons">
+        <button type="button" class="button button-small" data-add="{{ t.source }}">+ Add</button>
+        {# Only overdue own tasks and subtopic reviews can be moved #}
+        {% if group == "overdue" and t.can_reschedule %}
+        <button type="button" class="button button-secondary button-small" data-reschedule="{{ t.source }}">🔁 Reschedule</button>
+        {% endif %}
+        {% if t.own_id %}
+        <button type="button" class="button button-secondary button-small" data-done="{{ t.own_id }}" title="Done (e.g. outside a session)">✓ Done</button>
+        <button type="button" class="button button-secondary button-small" data-delete="{{ t.own_id }}" title="Move to the Bin" aria-label="Move to the Bin">🗑</button>
+        {% endif %}
+    </span>
+    {# 🔁 Reschedule: a date box, hidden until the button is pressed #}
+    {% if group == "overdue" and t.can_reschedule %}
+    <span class="upcoming-reschedule" data-reschedule-box="{{ t.source }}" hidden>
+        <label class="small">New date <input type="date" min="{{ today }}" value="{{ today }}"></label>
+        <button type="button" class="button button-small" data-reschedule-save="{{ t.source }}">Save</button>
+    </span>
+    {% endif %}
+</li>
+{% endmacro %}
+
+<div class="card upcoming-card" id="upcoming-card">
+    <div class="page-header card-header">
+        <h2>📋 Upcoming tasks</h2>
+        <button type="button" class="button button-secondary button-small" id="own-task-open" aria-expanded="false">+ Your own task</button>
+    </div>
+
+    {# + Your own task: what, where (a topic or subtopic) and when it's due #}
+    <div class="own-task-form" id="own-task-form" hidden>
+        <input type="text" id="own-task-name" maxlength="200" placeholder="e.g. Rewrite my mitosis notes" aria-label="Your task">
+        <select id="own-task-place" aria-label="Topic or subtopic">{{ place_options(tree, "") }}</select>
+        <label class="small">Due <input type="date" id="own-task-day" value="{{ today }}"></label>
+        <button type="button" class="button button-small" id="own-task-save">Add to the list</button>
+    </div>
+
+    {# Messages: an error, or "… was moved to the Bin. Undo" #}
+    <p class="small upcoming-message" id="upcoming-message" aria-live="polite"></p>
+
+    {# --- ⚠ Overdue: red, at the top, most overdue first --- #}
+    {% if upcoming.overdue %}
+    <p class="overdue-banner small">⚠ You have {{ upcoming.overdue | length }} overdue task{{ "" if upcoming.overdue | length == 1 else "s" }}:
+        add {{ "it" if upcoming.overdue | length == 1 else "them" }} to this session or reschedule {{ "it" if upcoming.overdue | length == 1 else "them" }}.</p>
+    <h3 class="upcoming-heading overdue-text">⚠ Overdue</h3>
+    <ul class="upcoming-list">{% for t in upcoming.overdue %}{{ task_line(t, "overdue") }}{% endfor %}</ul>
+    {% endif %}
+
+    {# --- Due today --- #}
+    <h3 class="upcoming-heading">Due today</h3>
+    {% if upcoming.today %}
+    <ul class="upcoming-list">{% for t in upcoming.today %}{{ task_line(t, "today") }}{% endfor %}</ul>
+    {% else %}
+    <p class="muted small">Nothing else due today.</p>
+    {% endif %}
+
+    {# --- Later: closed until you open it, so today stays in focus --- #}
+    {% if upcoming.later %}
+    <details class="upcoming-later">
+        <summary>Later ({{ upcoming.later | length }})</summary>
+        <ul class="upcoming-list">{% for t in upcoming.later %}{{ task_line(t, "later") }}{% endfor %}</ul>
+    </details>
+    {% endif %}
+
+    {# Addresses for session_plan.js (the own-task ones end in 0, swapped for the real id) #}
+    <span hidden id="upcoming-urls"
+          data-refresh="{{ url_for('session_upcoming', subject_id=subject['id'], session_id=session['id']) }}"
+          data-add="{{ url_for('add_upcoming_to_session', subject_id=subject['id'], session_id=session['id']) }}"
+          data-reschedule="{{ url_for('reschedule_upcoming', subject_id=subject['id']) }}"
+          data-new="{{ url_for('new_own_task', subject_id=subject['id']) }}"
+          data-done="{{ url_for('own_task_done', subject_id=subject['id'], task_id=0) }}"
+          data-delete="{{ url_for('delete_own_task', subject_id=subject['id'], task_id=0) }}"></span>
+</div>

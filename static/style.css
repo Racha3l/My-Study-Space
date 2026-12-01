@@ -3647,3 +3647,94 @@ body.embedded .hidden-embedded {
 .flow-status:empty {
     display: none;
 }
+
+/* --- S2: the upcoming tasks list on a session's plan page --- */
+.upcoming-heading {
+    font-size: 0.95rem;
+    margin: 12px 0 6px;
+}
+
+.upcoming-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+/* One task: its words on the left, its buttons on the right (wrapping on
+   small screens), with a thin line between tasks */
+.upcoming-task {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.upcoming-words {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.upcoming-buttons,
+.upcoming-reschedule {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.upcoming-reschedule {
+    flex-basis: 100%;   /* on its own line under the task */
+}
+
+/* Overdue (the spec says red): a red edge and red "3 days overdue" */
+.upcoming-task.is-overdue {
+    border-left: 3px solid var(--red);
+    padding-left: 8px;
+}
+
+.overdue-text {
+    color: var(--red);
+    font-weight: 600;
+}
+
+.overdue-banner {
+    background: #fdecec;
+    color: var(--red);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    margin: 0 0 8px;
+}
+
+.upcoming-later summary {
+    cursor: pointer;
+    margin-top: 12px;
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+/* "+ Your own task": what, where and when, wrapping on small screens */
+.own-task-form {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin-bottom: 10px;
+}
+
+.own-task-form #own-task-name {
+    flex: 1 1 220px;
+    max-width: none;
+}
+
+.own-task-form select {
+    max-width: 100%;
+}
+
+.upcoming-message:empty {
+    display: none;
+}
