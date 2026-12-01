@@ -1,0 +1,21 @@
+{# ------------------------------------------------------------------
+   learn_panel.html: ONE open resource in the Learning ground: a line
+   saying where it's filed (with a link to its own page), then the
+   resource itself (resource_view.html, the same viewer as its page).
+   Used by learn.html (for tabs reopened from last time) and by
+   learn_tab() in app.py (for a tab you've just opened; learn.js adds it).
+     subject    = the subject you're in
+     resource   = the resource
+     file_texts = resource id -> text of a .txt file (None for others)
+   data-panel = its resource id, so learn.js can find, show and hide it.
+   ------------------------------------------------------------------ #}
+<div class="learn-panel" data-panel="{{ resource['id'] }}">
+    <div class="learn-panel-head">
+        <span class="muted small">📁 {{ resource_where(resource) }}</span>
+        {# Opens in a new tab, so the Learning ground stays as it is #}
+        <a class="small" href="{{ url_for('resource_page', subject_id=subject['id'], resource_id=resource['id']) }}"
+           target="_blank" rel="noopener">Details ↗</a>
+    </div>
+    {% set file_text = file_texts.get(resource["id"]) %}
+    {% include "resource_view.html" %}
+</div>

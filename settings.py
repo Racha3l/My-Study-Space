@@ -146,3 +146,8 @@ MASTERY_MIN_QUESTIONS = 3
 # questions does it climb near your real percentage.
 MASTERY_PRIOR_PERCENT = 50
 MASTERY_PRIOR_MARKS = 10
+
+# The Change tile compares your mastery in the last MASTERY_CHANGE_DAYS days
+# (a ROLLING window ending today, so it never resets to empty on a Monday)
+# with the same number of days just before that.
+MASTERY_CHANGE_DAYS = 7

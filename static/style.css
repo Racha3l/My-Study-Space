@@ -70,6 +70,11 @@ body {
     padding: 24px 16px;      /* 24px top and bottom, 16px left and right */
 }
 
+/* A wider main area, for split screens (the Learning ground) */
+.container.container-wide {
+    max-width: 1400px;
+}
+
 h1 {
     font-size: 1.75rem;      /* rem = a multiple of the normal text size */
     margin: 0 0 8px;         /* top, left/right, bottom */
@@ -2997,4 +3002,175 @@ mark {
 
 .how-worked-out li {
     margin-bottom: 6px;
+}
+
+
+/* ====================================================================
+   LEARNING GROUND (Phase 4)
+   ==================================================================== */
+
+/* The one-time question "Reopen what you had open next time?" */
+.learn-ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    background: var(--accent-soft);
+    border-color: var(--accent);
+}
+
+.learn-ask p {
+    margin: 0;
+    flex: 1 1 260px;      /* takes the room left, but wraps on a phone */
+}
+
+/* The two sides, side by side (each half the width). Uses the same idea as
+   the Training ground: "order" swaps them without moving anything in the
+   page, so videos and PDFs keep playing / keep their place. */
+.learn-layout {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    align-items: start;
+}
+
+.learn-layout.swapped .learn-notes-side {
+    order: -1;
+}
+
+/* On a phone: one under the other, resources first */
+@media (max-width: 800px) {
+    .learn-layout {
+        grid-template-columns: 1fr;
+    }
+    .learn-layout.swapped .learn-notes-side {
+        order: 0;
+    }
+}
+
+.learn-side {
+    padding: 12px;
+    min-width: 0;          /* lets the side shrink instead of spilling out */
+}
+
+/* The row of resource tabs: scrolls sideways if there are many */
+.learn-tabs {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 2px 2px 6px;
+    margin-bottom: 8px;
+}
+
+/* One tab: its title button and its × close button, joined together */
+.learn-tab {
+    display: inline-flex;
+    flex-shrink: 0;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    overflow: hidden;
+}
+
+.learn-tab button {
+    border: 0;
+    background: transparent;
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 6px 10px;
+    cursor: pointer;
+    color: inherit;
+}
+
+/* Long titles are cut short with "…" (the full title shows on hover) */
+.learn-tab .learn-tab-title {
+    max-width: 200px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.learn-tab .learn-tab-close {
+    padding: 6px 10px 6px 4px;
+    color: var(--muted);
+}
+
+.learn-tab:hover {
+    border-color: var(--accent);
+}
+
+/* The tab you're looking at: blue, like the Training ground's tabs */
+.learn-tab.active {
+    background: var(--accent);
+    border-color: var(--accent);
+}
+
+.learn-tab.active button {
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* "+ Open": a dashed tab, so it looks like "add another" */
+.learn-tab-add {
+    flex-shrink: 0;
+    border: 1px dashed var(--accent);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--accent);
+    font: inherit;
+    font-size: 0.9rem;
+    padding: 6px 12px;
+    cursor: pointer;
+}
+
+/* The "Open a resource" box: three ways to open one, each a small form */
+.learn-open h3 {
+    font-size: 0.95rem;
+    margin: 12px 0 6px;
+}
+
+.learn-open h3:first-child {
+    margin-top: 0;
+}
+
+.learn-open-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* The dropdown / address box takes the room left; the button stays its size */
+.learn-open-row select,
+.learn-open-row input {
+    flex: 1 1 200px;
+    min-width: 0;
+    max-width: none;
+}
+
+.learn-error {
+    color: var(--red);
+}
+
+/* Each open resource. The viewers fill the side's width; the cards
+   inside lose their own border, as the side is already a card. */
+.learn-panel .card {
+    box-shadow: none;
+    border: 0;
+    padding: 0;
+    margin-bottom: 0;
+}
+
+/* The resource's title line: where it's filed + "Details ↗" */
+.learn-panel-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 4px 12px;
+    margin-bottom: 8px;
+}
+
+/* Nothing open yet */
+.learn-empty {
+    text-align: center;
+    padding: 32px 12px;
 }

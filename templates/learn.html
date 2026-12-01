@@ -1,0 +1,135 @@
+{# ------------------------------------------------------------------
+   learn.html: the 📖 Learning ground (Phase 4). A split screen:
+     - resources side: open resources in tabs (a PDF, a video, a link...)
+     - notes side: notes and meta-questions (built in the next step, LG2)
+   static/js/learn.js opens, switches, closes and saves the tabs WITHOUT
+   reloading the page, so a video keeps playing and a PDF keeps its place.
+   app.py sends this template (see learn() in app.py):
+     subject       = the subject you're in
+     tree          = topics with their subtopics (for "File it in")
+     all_resources = every resource
+     resource_groups = (where it's filed, its resources), for "Open a saved resource"
+     open_tabs     = resources to reopen from last time (only if remembered)
+     file_texts    = resource id -> text of a .txt file
+     state         = {"tabs", "active", "swapped"} saved last time
+     remember      = "yes" / "no" / None (None = not asked yet)
+     max_file_mb   = the biggest file allowed
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+{% from "place_options.html" import place_options %}
+
+{# A wider page than usual, so both sides have room #}
+{% block main_class %}container-wide{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>📖 Learning ground</h1>
+        <p class="muted small">Open a resource on one side and take notes from it on the other.</p>
+    </div>
+    <span class="header-actions">
+        {# The switch for "reopen next time" (shown once it's been answered) #}
+        <label class="whole-toggle" id="remember-switch" {{ "hidden" if remember is none }}>
+            <input type="checkbox" id="remember-box" {{ "checked" if remember == "yes" }}>
+            Reopen these next time
+        </label>
+        {# ⇄ moves the resources to the other side (and back) #}
+        <button type="button" class="button button-secondary" id="swap-sides">⇄ Swap sides</button>
+    </span>
+</div>
+
+{# --- The one-time question. Answered once for the whole app (saved in the
+     database, so every device knows), then it never shows again. --- #}
+{% if remember is none %}
+<div class="card learn-ask" id="remember-ask">
+    <p><strong>Reopen what you had open here next time you come back?</strong><br>
+        <span class="muted small">You're only asked once, and your answer works on all your devices.
+            You can change it any time with the switch at the top.</span></p>
+    <button type="button" class="button" data-remember="yes">Yes</button>
+    <button type="button" class="button button-secondary" data-remember="no">No</button>
+</div>
+{% endif %}
+
+{# data-* = addresses and saved state for learn.js #}
+<div class="learn-layout {{ 'swapped' if state.swapped }}" id="learn-layout"
+     data-tab-url="{{ url_for('learn_open', subject_id=subject['id'], resource_id=0) }}"
+     data-upload-url="{{ url_for('learn_upload', subject_id=subject['id']) }}"
+     data-link-url="{{ url_for('learn_link', subject_id=subject['id']) }}"
+     data-state-url="{{ url_for('learn_save_state', subject_id=subject['id']) }}"
+     data-remember-url="{{ url_for('learn_remember') }}"
+     data-active="{{ state.active or '' }}"
+     data-max-mb="{{ max_file_mb }}">
+
+    {# ================= Resources side ================= #}
+    <section class="card learn-side learn-resources-side" aria-label="Resources">
+        {# The tabs. Each one: its title (switches to it) and × (closes it). #}
+        <div class="learn-tabs" id="learn-tabs" role="tablist">
+            {% for r in open_tabs %}
+            <span class="learn-tab" data-tab="{{ r['id'] }}">
+                <button type="button" class="learn-tab-title" title="{{ r['title'] }}">{{ resource_icon(r) }} {{ r["title"] }}</button>
+                <button type="button" class="learn-tab-close" aria-label="Close {{ r['title'] }}">×</button>
+            </span>
+            {% endfor %}
+            <button type="button" class="learn-tab-add" id="open-toggle" aria-expanded="false">+ Open</button>
+        </div>
+
+        {# --- "Open a resource": three ways. Hidden until "+ Open" is pressed
+             (or shown straight away when nothing is open). --- #}
+        <div class="learn-open" id="learn-open" {{ "hidden" if open_tabs }}>
+            <h3>Open a saved resource</h3>
+            <div class="learn-open-row">
+                <select id="open-existing" aria-label="Choose a resource">
+                    <option value="">Choose a resource…</option>
+                    {# Grouped by where they're filed (made in learn() in app.py) #}
+                    {% for where, group in resource_groups %}
+                    <optgroup label="{{ where }}">
+                        {% for r in group %}<option value="{{ r['id'] }}">{{ resource_icon(r) }} {{ r["title"] }}</option>{% endfor %}
+                    </optgroup>
+                    {% endfor %}
+                </select>
+                <button type="button" class="button" id="open-existing-button">Open</button>
+            </div>
+            {% if not all_resources %}<p class="muted small">You haven't added any resources yet: upload one or paste a link below.</p>{% endif %}
+
+            <h3>Or add a new one</h3>
+            <p class="muted small">It's saved in the Resources tab too, in the topic or subtopic you choose.</p>
+            <div class="learn-open-row">
+                <select id="new-place" aria-label="File it in">{{ place_options(tree, "") }}</select>
+            </div>
+            <div class="learn-open-row" style="margin-top: 6px;">
+                {# The real file picker is hidden; the button opens it (learn.js) #}
+                <input type="file" id="upload-input" hidden
+                       accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.webp,.txt">
+                <button type="button" class="button button-secondary" id="upload-button">⬆ Upload a file</button>
+            </div>
+            <div class="learn-open-row" style="margin-top: 6px;">
+                {# type="text" + inputmode="url": a phone shows its web-address
+                   keyboard, but addresses without https:// are still accepted #}
+                <input type="text" inputmode="url" id="link-input" placeholder="Paste a link or YouTube address" aria-label="Web address">
+                <button type="button" class="button button-secondary" id="link-button">Add link</button>
+            </div>
+            <p class="small learn-error" id="open-error" aria-live="polite" hidden></p>
+        </div>
+
+        {# --- The open resources. Only the chosen one is shown. --- #}
+        <div id="learn-panels">
+            {% for r in open_tabs %}
+            {% set resource = r %}
+            {% include "learn_panel.html" %}
+            {% endfor %}
+        </div>
+    </section>
+
+    {# ================= Notes side (LG2 fills this in) ================= #}
+    <section class="card learn-side learn-notes-side" aria-label="Notes">
+        <div class="learn-empty">
+            <p class="file-placeholder-icon" aria-hidden="true">📝</p>
+            <p><strong>Notes and meta-questions</strong> will go here.</p>
+            <p class="muted small">Coming in the next step.</p>
+        </div>
+    </section>
+</div>
+
+<script src="{{ url_for('static', filename='js/learn.js') }}"></script>
+{% endblock %}

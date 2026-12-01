@@ -7,7 +7,7 @@
      subject   = the subject you're in
      range_key = "30", "90" or "all";  kind = "", "exam" or "practice"
      kinds     = the type filter's choices
-     data      = overall, change, readiness, coverage / covered / sub_total,
+     data      = overall, change (last 7 days vs the 7 before), readiness, coverage / covered / sub_total,
                  topics (each with its subtopics), never, not_enough,
                  weakest, chart, has_attempts, minimum, prior_marks, prior_percent
    Mastery here is CAUTIOUS (see mastery_of in app.py): a few questions
@@ -70,14 +70,17 @@
     <div class="card stat-tile">
         <p class="stat-label">Change</p>
         <p class="stat-value">{{ change(data.change) if data.change is not none else "–" }}</p>
-        {# Says exactly what it compares with, e.g. "Mastery compared with the
-           30 days before (01/10/2026 – 30/10/2026)" #}
+        {# ALWAYS the last 7 days (rolling) against the 7 days before, whatever
+           range is chosen above. Says it in words, e.g. "Increased mastery in
+           the last 7 days", with the two date ranges underneath. #}
+        {% set d = data.change_dates %}
         <p class="stat-note">
-            {% if range_key == "all" %}Not shown for All time (there's nothing before it to compare with)
-            {% elif data.change is none %}Mastery compared with the {{ "30 days" if range_key == "30" else "3 months" }} before
-                ({{ data.previous_first.strftime("%d/%m/%Y") }} – {{ data.previous_last.strftime("%d/%m/%Y") }}): not enough first attempts in one of them
-            {% else %}Mastery compared with the {{ "30 days" if range_key == "30" else "3 months" }} before
-                ({{ data.previous_first.strftime("%d/%m/%Y") }} – {{ data.previous_last.strftime("%d/%m/%Y") }}){% endif %}
+            {% if data.change is none %}Not enough first attempts in the last {{ data.change_days }} days to compare
+            {% elif data.change > 0 %}Increased mastery in the last {{ data.change_days }} days
+            {% elif data.change < 0 %}Decreased mastery in the last {{ data.change_days }} days
+            {% else %}No change in mastery in the last {{ data.change_days }} days{% endif %}
+            <br><span class="muted">{{ d.now_first.strftime("%d/%m") }} – {{ d.now_last.strftime("%d/%m/%Y") }}
+            vs {{ d.before_first.strftime("%d/%m") }} – {{ d.before_last.strftime("%d/%m/%Y") }}</span>
         </p>
     </div>
 </div>
@@ -164,7 +167,7 @@
 <section class="card table-card">
     <h2 class="table-title">By topic</h2>
     <table class="topic-table">
-        <thead><tr><th>Topic / subtopic</th><th>Questions</th><th>Marks</th><th>Mastery</th><th>Coverage</th><th>Change</th><th>Last practised</th></tr></thead>
+        <thead><tr><th>Topic / subtopic</th><th>Questions</th><th>Marks</th><th>Mastery</th><th>Coverage</th><th title="Compared with the same length of time just before">{{ "Change vs before" if range_key != "all" else "Change" }}</th><th>Last practised</th></tr></thead>
         {% for t in data.topics %}
         <tbody>
             <tr class="topic-row">

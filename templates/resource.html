@@ -39,38 +39,8 @@
     </form>
 </div>
 
-{# --- The resource itself --- #}
-{% if resource["kind"] == "file" %}
-{# The file viewer is shared with uploaded notes (file_viewer.html) #}
-{% set file_url = url_for('resource_file', subject_id=subject['id'], resource_id=resource['id']) %}
-{% set viewer_file_name = resource["file_name"] %}
-{% set viewer_file_size = resource["file_size"] %}
-{% set viewer_title = resource["title"] %}
-{% include "file_viewer.html" %}
-
-{% elif resource["kind"] == "video" %}
-{# A YouTube video, played right here. youtube-nocookie.com is YouTube's
-   privacy-enhanced player: it doesn't store cookies until you press play.
-   allowfullscreen lets the player's full-screen button work. #}
-<div class="card video-card">
-    <div class="video-frame">
-        <iframe src="https://www.youtube-nocookie.com/embed/{{ youtube_id(resource['url']) }}"
-                title="{{ resource['title'] }}" allowfullscreen
-                allow="accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture"></iframe>
-    </div>
-</div>
-
-{% else %}
-{# A website. Most websites don't allow being shown inside another app, so
-   it opens in a new tab. rel="noopener" stops that tab from being able to
-   control this one (a safety habit for links that open new tabs). #}
-<div class="card link-card">
-    <p class="link-card-icon" aria-hidden="true">🔗</p>
-    <p class="link-card-url">{{ resource["url"] }}</p>
-    <p><a class="button" href="{{ resource['url'] }}" target="_blank" rel="noopener noreferrer">Open website ↗</a></p>
-    <p class="muted small">It opens in a new tab, so this page stays open.</p>
-</div>
-{% endif %}
+{# --- The resource itself (shared with the Learning ground: resource_view.html) --- #}
+{% include "resource_view.html" %}
 
 {# --- The details. Each box has data-field="...": resource.js saves them. --- #}
 <div class="card">

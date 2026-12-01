@@ -15,6 +15,9 @@ from datetime import datetime, timedelta, timezone
 # image addresses inside a note); uuid makes long random names, which we
 # use to name uploaded files so two files can never have the same name.
 import html
+# json: turns Python lists/dictionaries into text and back (the Learning
+# ground saves what's open this way).
+import json
 # mimetypes: says what kind of file each file ending is (e.g. ".js" =
 # JavaScript), so the browser is told correctly when we send a file.
 import mimetypes
@@ -46,7 +49,7 @@ from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
 import scheduling
 from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_DAYS,
                       FIRST_REVIEW_GAP, MAX_NOTE_FILE_MB, MAX_REQUEST_MB, MAX_UPLOAD_MB,
-                      MASTERY_MIN_QUESTIONS, MASTERY_PRIOR_MARKS, MASTERY_PRIOR_PERCENT, NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION,
+                      MASTERY_CHANGE_DAYS, MASTERY_MIN_QUESTIONS, MASTERY_PRIOR_MARKS, MASTERY_PRIOR_PERCENT, NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION,
                       RESOURCE_CATEGORIES, REVIEW_GAPS, UPLOAD_FOLDER)
 
 
@@ -4311,23 +4314,29 @@ def add_resource_link(subject_id):
         # Not a usable web address: back to the tab with a message.
         return redirect(url_for("resources", subject_id=subject_id, error="link"))
 
-    # YouTube addresses become videos (played in the page); others are links.
-    # The title starts as the website's name, e.g. "bbc.co.uk"; you can
-    # change it on the resource's page.
+    connection = get_connection()
+    resource_id = store_resource_link(connection, subject_id, topic_id, subtopic_id, url)
+    connection.commit()
+    connection.close()
+    return redirect(url_for("resource_page", subject_id=subject_id, resource_id=resource_id))
+
+
+def store_resource_link(connection, subject_id, topic_id, subtopic_id, url):
+    """Save a CHECKED web address (see clean_url) as a resource and give its
+    new id. Used by the Resources tab AND the Learning ground.
+    YouTube addresses become videos (played in the page); others are links.
+    The title starts as the website's name, e.g. "bbc.co.uk"; you can
+    change it on the resource's page. The caller saves with commit()."""
     video = youtube_id(url)
     site = re.sub(r"^www\.", "", url.split("://", 1)[1].split("/", 1)[0])
     now = now_for_saving()
-    connection = get_connection()
     cursor = connection.execute(
         "INSERT INTO resources (subject_id, topic_id, subtopic_id, kind, category, title, url, "
         "                       created_at, last_edited_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (subject_id, topic_id, subtopic_id, "video" if video else "link",
          "video" if video else "website", "YouTube video" if video else site, url, now, now),
     )
-    connection.commit()
-    resource_id = cursor.lastrowid
-    connection.close()
-    return redirect(url_for("resource_page", subject_id=subject_id, resource_id=resource_id))
+    return cursor.lastrowid
 
 
 def text_of_file(stored_file):
@@ -4431,6 +4440,207 @@ def resource_file(subject_id, resource_id):
     return send_from_directory(UPLOAD_FOLDER, resource["stored_file"],
                                download_name=resource["file_name"],
                                as_attachment=request.args.get("download") == "1")
+
+
+# --- The Learning ground (Phase 4) -------------------------------------------------
+# A split screen: resources open in tabs on one side (LG1), notes and
+# meta-questions on the other (LG2). Everything you open is a resource from
+# the Resources tab; uploading or pasting a link here adds a new one there
+# (filed in a topic or subtopic, as usual), so nothing is stored twice.
+#
+# "Reopen what you had open next time?" is asked ONCE. The answer is kept in
+# the database (app_settings "learn_remember" = "yes" / "no"), so it's the
+# same on every device. With "yes", what's open is saved per subject in
+# app_settings "learn_state:<subject id>" as JSON, e.g.
+#   {"tabs": [4, 9], "active": 9, "swapped": false}
+
+LEARN_REMEMBER = "learn_remember"
+
+
+def app_setting(name):
+    """One saved setting from the app_settings table (None if not saved)."""
+    connection = get_connection()
+    row = connection.execute("SELECT value FROM app_settings WHERE name = ?", (name,)).fetchone()
+    connection.close()
+    return row["value"] if row else None
+
+
+def save_app_setting(name, value):
+    """Save (or overwrite) one setting in the app_settings table."""
+    connection = get_connection()
+    connection.execute("INSERT OR REPLACE INTO app_settings (name, value) VALUES (?, ?)", (name, value))
+    connection.commit()
+    connection.close()
+
+
+def learn_state(subject_id):
+    """What was open in this subject's Learning ground last time, as
+    {"tabs": [...], "active": id or None, "swapped": True/False}. Empty
+    unless "remember" is switched on. Resources that have since gone to
+    the Bin (or don't exist) are left out."""
+    empty = {"tabs": [], "active": None, "swapped": False}
+    if app_setting(LEARN_REMEMBER) != "yes":
+        return empty
+    try:
+        saved = json.loads(app_setting(f"learn_state:{subject_id}") or "{}")
+    except ValueError:
+        return empty   # something unreadable was saved: start fresh
+    live = {r["id"] for r in resource_rows(subject_id)}
+    tabs = [i for i in saved.get("tabs", []) if i in live]
+    active = saved.get("active") if saved.get("active") in tabs else (tabs[0] if tabs else None)
+    return {"tabs": tabs, "active": active, "swapped": bool(saved.get("swapped"))}
+
+
+def mark_opened(resource_id):
+    """Save "now" as when a resource was last opened (Past work shows it)."""
+    connection = get_connection()
+    connection.execute("UPDATE resources SET last_opened_at = ? WHERE id = ?",
+                       (now_for_saving(), resource_id))
+    connection.commit()
+    connection.close()
+
+
+def resource_file_text(resource):
+    """The text of a .txt file resource (None for anything else), for the viewer."""
+    if resource["kind"] == "file" and file_type(resource["file_name"])[0] == "Text":
+        return text_of_file(resource["stored_file"])
+    return None
+
+
+@app.route("/subjects/<int:subject_id>/learn")
+def learn(subject_id):
+    """The Learning ground: resources in tabs on one side, notes on the other."""
+    subject = get_subject(subject_id)
+    state = learn_state(subject_id)
+    rows = {r["id"]: r for r in resource_rows(subject_id)}
+    # The tabs to show straight away (only if "remember" is on)
+    open_tabs = [rows[i] for i in state["tabs"]]
+    if state["active"]:
+        mark_opened(state["active"])   # reopening it counts as opening it
+    return render_template(
+        "learn.html",
+        subject=subject,
+        tree=get_folder_tree(subject_id),
+        all_resources=list(rows.values()),
+        # For the "Open a saved resource" list: grouped by where they're
+        # filed ("Cells", "Cells › Mitosis"...), in A-Z order
+        resource_groups=resource_groups(rows.values()),
+        open_tabs=open_tabs,
+        file_texts={r["id"]: resource_file_text(r) for r in open_tabs},
+        state=state,
+        remember=app_setting(LEARN_REMEMBER),   # None = not asked yet
+        max_file_mb=MAX_NOTE_FILE_MB,
+    )
+
+
+def resource_groups(rows):
+    """Resources grouped by where they're filed, A-Z, as a list of
+    (place in words, [resources in it, A-Z by title])."""
+    groups = {}
+    for r in rows:
+        groups.setdefault(resource_where(r), []).append(r)
+    return [(where, sorted(items, key=lambda r: r["title"].lower()))
+            for where, items in sorted(groups.items(), key=lambda pair: pair[0].lower())]
+
+
+def learn_tab(subject_id, resource):
+    """What learn.js needs to add a tab: the resource's id, title, icon,
+    where it's filed, and its viewer as HTML (made by learn_panel.html)."""
+    subject = get_subject(subject_id)
+    return {
+        "id": resource["id"],
+        "title": resource["title"],
+        "icon": resource_icon(resource),
+        "where": resource_where(resource),
+        "html": render_template("learn_panel.html", subject=subject, resource=resource,
+                                file_texts={resource["id"]: resource_file_text(resource)}),
+    }
+
+
+# learn.js asks here for a resource's tab when you open it.
+@app.route("/subjects/<int:subject_id>/learn/tab/<int:resource_id>")
+def learn_open(subject_id, resource_id):
+    """One resource's tab, as JSON."""
+    resource = get_resource(subject_id, resource_id)
+    if resource["deleted_at"]:
+        return jsonify(error="That resource is in the Bin."), 404
+    return jsonify(learn_tab(subject_id, resource))
+
+
+# "Upload a file" in the Learning ground: ONE file, filed in "place".
+@app.route("/subjects/<int:subject_id>/learn/upload", methods=["POST"])
+def learn_upload(subject_id):
+    """Save an uploaded file as a resource and give back its tab."""
+    get_subject(subject_id)
+    spot = read_place(subject_id, request.form.get("place", ""))
+    if spot is None:
+        return jsonify(error="Choose a topic or subtopic to file it in first."), 400
+    uploaded = request.files.get("file")
+    if not uploaded or not uploaded.filename:
+        return jsonify(error="Choose a file first."), 400
+    connection = get_connection()
+    resource_id = store_resource_file(connection, subject_id, *spot, uploaded)
+    connection.commit()
+    connection.close()
+    if resource_id is None:
+        return jsonify(error=f"That file can't be added: it must be a PDF, Word, PowerPoint, "
+                             f"picture or text file, up to {MAX_NOTE_FILE_MB} MB."), 400
+    return jsonify(learn_tab(subject_id, get_resource(subject_id, resource_id)))
+
+
+# "Paste a link" in the Learning ground (JSON: {"url": ..., "place": ...}).
+@app.route("/subjects/<int:subject_id>/learn/link", methods=["POST"])
+def learn_link(subject_id):
+    """Save a web address (or YouTube video) as a resource and give back its tab."""
+    get_subject(subject_id)
+    data = request.get_json(silent=True) or {}
+    spot = read_place(subject_id, data.get("place", ""))
+    if spot is None:
+        return jsonify(error="Choose a topic or subtopic to file it in first."), 400
+    url = clean_url(data.get("url"))
+    if not url:
+        return jsonify(error="That isn't a web address (e.g. https://www.youtube.com/watch?v=...)."), 400
+    connection = get_connection()
+    resource_id = store_resource_link(connection, subject_id, *spot, url)
+    connection.commit()
+    connection.close()
+    return jsonify(learn_tab(subject_id, get_resource(subject_id, resource_id)))
+
+
+# learn.js sends what's open whenever it changes (JSON: tabs, active, swapped).
+@app.route("/subjects/<int:subject_id>/learn/state", methods=["POST"])
+def learn_save_state(subject_id):
+    """Count the chosen tab as opened, and (only if "remember" is on) save
+    what's open so it reopens next time."""
+    get_subject(subject_id)
+    data = request.get_json(silent=True) or {}
+    live = {r["id"] for r in resource_rows(subject_id)}
+    # Only keep numbers that are this subject's resources (nothing else is saved)
+    tabs = [i for i in data.get("tabs", []) if isinstance(i, int) and i in live][:30]
+    active = data.get("active") if data.get("active") in tabs else None
+    if active and data.get("opened"):
+        mark_opened(active)   # a tab was just opened or switched to
+    remembered = app_setting(LEARN_REMEMBER) == "yes"
+    if remembered:
+        save_app_setting(f"learn_state:{subject_id}", json.dumps(
+            {"tabs": tabs, "active": active, "swapped": bool(data.get("swapped"))}))
+    return jsonify(saved=remembered)
+
+
+# The one-time question (and the switch on the page): JSON {"remember": true/false}.
+@app.route("/learn/remember", methods=["POST"])
+def learn_remember():
+    """Save the answer to "Reopen what you had open next time?". It's one
+    answer for the whole app, kept in the database, so it's the same on
+    every device. "No" also forgets anything saved before."""
+    remember = bool((request.get_json(silent=True) or {}).get("remember"))
+    save_app_setting(LEARN_REMEMBER, "yes" if remember else "no")
+    if not remember:
+        connection = get_connection()
+        connection.execute("DELETE FROM app_settings WHERE name LIKE 'learn_state:%'")
+        connection.commit()
+        connection.close()
+    return jsonify(remember=remember)
 
 
 # --- Resources and the Bin ---
@@ -5706,7 +5916,16 @@ def mastery_data(subject_id, range_key, kind=""):
     before = [a for a in everything if previous_first and previous_first <= uk_day(a["attempted_at"]) <= previous_last]
 
     overall = mastery_of(in_range)
-    overall_before = mastery_of(before)
+
+    # --- The Change tile: the last MASTERY_CHANGE_DAYS days (rolling, ending
+    # today) against the same number of days just before. It doesn't depend
+    # on the range chosen at the top, so it always means "lately". ---
+    week_first = today - timedelta(days=MASTERY_CHANGE_DAYS - 1)
+    week_before_last = week_first - timedelta(days=1)
+    week_before_first = week_before_last - timedelta(days=MASTERY_CHANGE_DAYS - 1)
+    this_week = mastery_of([a for a in everything if week_first <= uk_day(a["attempted_at"]) <= today])
+    last_week = mastery_of([a for a in everything
+                            if week_before_first <= uk_day(a["attempted_at"]) <= week_before_last])
 
     # --- Each subtopic (and topic): this period, the one before, last practised ---
     # "Last practised" uses ANY attempt (not just first ones), any time.
@@ -5770,10 +5989,11 @@ def mastery_data(subject_id, range_key, kind=""):
 
     return {
         "overall": overall,
-        "change": change_between(overall, overall_before),
-        # The earlier period "change" compares with (None for All time)
-        "previous_first": previous_first,
-        "previous_last": previous_last,
+        # The Change tile (last 7 days vs the 7 before) and its dates
+        "change": change_between(this_week, last_week),
+        "change_days": MASTERY_CHANGE_DAYS,
+        "change_dates": {"now_first": week_first, "now_last": today,
+                         "before_first": week_before_first, "before_last": week_before_last},
         "never_count": len(never),
         "topics": topics,
         "weakest": weakest,

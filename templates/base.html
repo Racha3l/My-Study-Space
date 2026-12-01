@@ -78,6 +78,7 @@
             ("blurt", "Blurting"),
             ("notes", "Notes"),
             ("resources", "Resources"),
+            ("learn", "Learning ground"),
             ("meta_questions", "Meta-questions"),
             ("training", "Training ground"),
             ("error_log", "Error log"),
@@ -110,8 +111,10 @@
         {% endif %}
     </header>
 
-    {# --- The main area, where each page puts its own content --- #}
-    <main class="container">
+    {# --- The main area, where each page puts its own content. A page can add
+         a class with the main_class block, e.g. "container-wide" for the
+         Learning ground's split screen (it needs more room). --- #}
+    <main class="container {% block main_class %}{% endblock %}">
         {% block content %}{% endblock %}
     </main>
 
