@@ -3979,3 +3979,84 @@ body.embedded .hidden-embedded {
 .session-done h1 {
     margin-top: 0;
 }
+
+/* --- S4: the pop-ups --- */
+
+/* ⏰ "Upcoming:": slides in at the bottom right */
+.upcoming-toast {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 45;
+    width: min(300px, calc(100vw - 32px));
+    padding: 12px 36px 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.15);
+    animation: slide-in 0.3s ease-out;
+}
+
+.upcoming-toast p {
+    margin: 0;
+}
+
+/* Slides in from the right */
+@keyframes slide-in {
+    from { transform: translateX(120%); }
+    to { transform: translateX(0); }
+}
+
+/* The ✕ in a pop-up's top right corner */
+.toast-close {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+}
+
+.arrival {
+    position: relative;
+}
+
+/* "What would you like to do?": the three choices, one under another */
+.timeup-choices {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.timeup-extra {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+}
+
+.timeup-extra input {
+    width: 5.5em;
+}
+
+.skip-reason {
+    color: #8a5300;
+}
+
+/* 💾 "Save and leave in progress…": covers the whole screen for a moment */
+.leaving-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(246, 247, 251, 0.95);
+    font-size: 1.3rem;
+    font-weight: 600;
+}
+
+/* "↩ Go back to it" in the flow panel: lined up on the left with the text */
+.flow-panel-words .link-button {
+    align-self: flex-start;
+    padding-left: 0;
+}

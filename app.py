@@ -7302,6 +7302,24 @@ def destination_url(subject_id, session_id, item):
     return url_for("session_now", subject_id=subject_id, session_id=session_id)
 
 
+def extra_minutes_of(item, seconds=None):
+    """A task's extra time (ET) in minutes: time added when its time was up,
+    plus, for a DONE task you went back to, the time spent since then."""
+    extra = item["extra_minutes"] or 0
+    if item["revisit_from"] is not None:
+        spent = item_seconds(item) if seconds is None else seconds
+        extra += max(0, round((spent - item["revisit_from"]) / 60))
+    return extra
+
+
+def duration_text(item):
+    """A task's duration, with any extra time: "25 min" or "25 min + 6 min (ET)"."""
+    planned = minutes_text(item["minutes"] or 0)
+    extra = extra_minutes_of(item)
+    return f"{planned} + {minutes_text(extra)} (ET)" if extra else planned
+app.add_template_global(duration_text)
+
+
 def run_state(session):
     """Everything the page needs about a running session (session_runner.js):
     the session, every task and break (with its time so far and where it
@@ -7320,17 +7338,31 @@ def run_state(session):
             "destination": item["destination"] if item["kind"] == "task" else "",
             "where": SESSION_DESTINATIONS.get(item["destination"], "") if item["kind"] == "task" else "☕ Break",
             "todos": todos, "notice_seen": bool(item["notice_seen"]),
+            # S4: extra time, skipping and going back
+            "extra_minutes": item["extra_minutes"] or 0,
+            "duration": duration_text(item),
+            "skip_reason": item["skip_reason"] or "",
+            "revisit_from": item["revisit_from"],
+            # The timer's target in seconds: the planned minutes plus any
+            # extra time. None for a DONE task you went back to: its timer
+            # just counts the extra time up, with no "time's up" pop-up.
+            "target": None if item["revisit_from"] is not None
+                      else ((item["minutes"] or 0) + (item["extra_minutes"] or 0)) * 60,
+            "revisit_url": url_for("session_revisit", subject_id=subject_id, session_id=session["id"], item_id=item["id"]),
             "url": destination_url(subject_id, session["id"], item),
             "todo_url": url_for("session_todo", subject_id=subject_id, item_id=item["id"]),
         })
     current = next((i for i in items if i["id"] == session["current_item_id"]), None)
+    # The task that comes next (for "Upcoming:" and "Ready to move on to…?")
+    following = next((i for i in items if i["status"] == "pending"), None)
     subject = get_subject(subject_id)
     return {
         "id": session["id"], "subject_id": subject_id, "subject_name": subject["name"],
         "title": session["title"], "status": session["status"], "items": items,
         "current": current, "number": items.index(current) + 1 if current else 0,
+        "next": following,
         "urls": {name: url_for(f"session_{name}", subject_id=subject_id, session_id=session["id"])
-                 for name in ("pause", "resume", "next", "end", "notice", "now")},
+                 for name in ("pause", "resume", "next", "end", "notice", "now", "extra", "skip")},
     }
 
 
@@ -7479,14 +7511,8 @@ def session_next(subject_id, session_id):
     current = connection.execute("SELECT * FROM session_items WHERE id = ?", (session["current_item_id"],)).fetchone()
     if current:
         finish_item(connection, current, "done")
-    following = connection.execute("SELECT * FROM session_items WHERE session_id = ? AND status = 'pending' "
-                                   "ORDER BY position, id LIMIT 1", (session_id,)).fetchone()
-    if following:
-        begin_item(connection, following, session["status"] == "running")
-        url = destination_url(subject_id, session_id, following)
-    else:
-        end_session(connection, session)
-        url = url_for("session_page", subject_id=subject_id, session_id=session_id)   # 🎉 Session complete
+    # The next task, or 🎉 Session complete
+    url = move_to_next(connection, subject_id, session)
     connection.commit()
     connection.close()
     return jsonify(saved=True, url=url)
@@ -7533,6 +7559,95 @@ def session_todo(subject_id, item_id):
     connection.commit()
     connection.close()
     return jsonify(saved=True)
+
+
+# --- S4: extra time, skipping and going back --------------------------------------
+
+def current_item(session):
+    """The task you're on in a session (or None)."""
+    connection = get_connection()
+    row = connection.execute("SELECT * FROM session_items WHERE id = ?", (session["current_item_id"],)).fetchone()
+    connection.close()
+    return row
+
+
+# "Extra time" when time's up: JSON {"minutes": 5} (1 to 120). The task's
+# time then shows as "25 min + 5 min (ET)".
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/extra", methods=["POST"])
+def session_extra(subject_id, session_id):
+    session = get_session(subject_id, session_id)
+    item = current_item(session)
+    try:
+        minutes = int((request.get_json(silent=True) or {}).get("minutes"))
+    except (TypeError, ValueError):
+        minutes = 0
+    if item is None or not 1 <= minutes <= 120:
+        return jsonify(saved=False, error="Choose between 1 and 120 extra minutes."), 400
+    connection = get_connection()
+    connection.execute("UPDATE session_items SET extra_minutes = extra_minutes + ? WHERE id = ?", (minutes, item["id"]))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+# ⏭ Skip: JSON {"reason": "..."} (a reason is required). The task's timer
+# stops (its time is kept) and the next task starts.
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/skip", methods=["POST"])
+def session_skip(subject_id, session_id):
+    session = get_session(subject_id, session_id)
+    if session["status"] not in ("running", "paused"):
+        return jsonify(saved=False, error="This session isn't running."), 400
+    reason = str((request.get_json(silent=True) or {}).get("reason", "")).strip()[:500]
+    if not reason:
+        return jsonify(saved=False, error="Write why you're skipping it."), 400
+    item = current_item(session)
+    connection = get_connection()
+    if item:
+        connection.execute("UPDATE session_items SET status = 'skipped', skip_reason = ?, elapsed_seconds = ?, "
+                           "running_since = NULL WHERE id = ?", (reason, item_seconds(item), item["id"]))
+    url = move_to_next(connection, subject_id, session)
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, url=url)
+
+
+def move_to_next(connection, subject_id, session):
+    """Start the next task still to come, or finish the session if there
+    isn't one. Gives the page to go to."""
+    following = connection.execute("SELECT * FROM session_items WHERE session_id = ? AND status = 'pending' "
+                                   "ORDER BY position, id LIMIT 1", (session["id"],)).fetchone()
+    if following:
+        begin_item(connection, following, session["status"] == "running")
+        return destination_url(subject_id, session["id"], following)
+    end_session(connection, session)
+    return url_for("session_page", subject_id=subject_id, session_id=session["id"])
+
+
+# ↩ Go back to a skipped or done task (from the flow panel). The task you
+# were on goes back in the queue, so you return to it after. A skipped
+# task's timer carries on; a done task counts its extra time (ET).
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/revisit/<int:item_id>", methods=["POST"])
+def session_revisit(subject_id, session_id, item_id):
+    session = get_session(subject_id, session_id)
+    if session["status"] not in ("running", "paused"):
+        return jsonify(saved=False, error="This session isn't running."), 400
+    target = get_session_item(subject_id, item_id)
+    if target["session_id"] != session_id or target["status"] not in ("skipped", "done"):
+        return jsonify(saved=False, error="Only a skipped or done task can be gone back to."), 400
+    now_item = current_item(session)
+    connection = get_connection()
+    if now_item and now_item["id"] != item_id:
+        # Back in the queue, with its time so far kept
+        connection.execute("UPDATE session_items SET status = 'pending', elapsed_seconds = ?, running_since = NULL "
+                           "WHERE id = ?", (item_seconds(now_item), now_item["id"]))
+    if target["status"] == "done":
+        # Count the extra time from now (revisit_from = its time spent so far)
+        connection.execute("UPDATE session_items SET revisit_from = elapsed_seconds, notice_seen = 1 WHERE id = ?",
+                           (item_id,))
+    begin_item(connection, target, session["status"] == "running")
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, url=destination_url(subject_id, session_id, target))
 
 
 # The Now screen: a big timer and the to-dos, for breaks and tasks that

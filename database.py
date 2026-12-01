@@ -692,6 +692,17 @@ def create_table():
     add_column_if_missing(connection, "session_items", "finished_at", "TEXT")
     add_column_if_missing(connection, "session_items", "notice_seen", "INTEGER NOT NULL DEFAULT 0")
 
+    # --- Phase 5, S4: the pop-ups ------------------------------------------------
+    #   session_items.status  can now also be "skipped"
+    #   extra_minutes  extra time added when time was up ("+5 min" etc.)
+    #   skip_reason    why it was skipped (a reason is required)
+    #   revisit_from   for a DONE task you went back to: its time spent when
+    #                  you went back, so the extra time since then can be
+    #                  shown as "25 mins + 6 mins (ET)" (NULL = not revisited)
+    add_column_if_missing(connection, "session_items", "extra_minutes", "INTEGER NOT NULL DEFAULT 0")
+    add_column_if_missing(connection, "session_items", "skip_reason", "TEXT")
+    add_column_if_missing(connection, "session_items", "revisit_from", "INTEGER")
+
     # own_tasks: tasks you type in yourself. Each belongs to a topic OR a
     # subtopic and has a due date, so it fits the learn -> review -> retain
     # cycle (and shows in that place's "To finish" box).

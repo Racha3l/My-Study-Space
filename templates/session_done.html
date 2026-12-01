@@ -34,10 +34,13 @@
                 <tr>
                     <td>{{ "☕ Break" if item["kind"] == "break" else item["name"] or "Untitled task" }}
                         {% if item["kind"] == "task" %}<span class="muted small">· {{ session_destinations.get(item["destination"], "") }}</span>{% endif %}</td>
-                    <td>{{ minutes_text(item["minutes"]) }}</td>
+                    {# e.g. "25 min + 5 min (ET)" with any extra time #}
+                    <td>{{ duration_text(item) }}</td>
                     <td>{{ minutes_text((item_seconds(item) / 60) | round | int) if item["status"] != "pending" else "–" }}</td>
                     <td>{% if item["status"] == "done" %}<span class="status status-secured">✓ Done</span>
                         {% elif item["status"] == "stopped" %}<span class="incomplete">Stopped</span>
+                        {% elif item["status"] == "skipped" %}<span class="incomplete">⏭ Skipped</span>
+                            <span class="muted small">{{ item["skip_reason"] }}</span>
                         {% else %}<span class="muted small">Not reached</span>{% endif %}</td>
                 </tr>
                 {% endfor %}

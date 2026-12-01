@@ -67,12 +67,15 @@
         <span class="session-bar-middle small">
             {% if run.current %}
             <strong>{{ run.number }} of {{ run["items"] | length }}:</strong> {{ run.current.name }}
+            <span class="muted">· {{ run.current.duration }}</span>
             {% if run.status == "paused" %}<span class="session-paused-chip">Paused</span>{% endif %}
             {% endif %}
         </span>
         {# The time left (or over), and moving on #}
         <span class="session-bar-right">
             <span class="session-clock" data-time>–</span>
+            {# ⏭ Skip: asks why first (S4) #}
+            <button type="button" class="button button-secondary button-small" data-skip-open>⏭ Skip</button>
             <button type="button" class="button button-small" data-action="next">
                 {{ "✓ Finish session" if run.number == run["items"] | length else "✓ Done, next task" }}</button>
         </span>
@@ -94,11 +97,17 @@
     <ol class="flow-panel-list">
         {% for item in run["items"] %}
         <li class="flow-panel-item is-{{ item.status }}">
-            <span class="flow-panel-icon" aria-hidden="true">{{ {"done": "✓", "current": "▶", "stopped": "■"}.get(item.status, "○") }}</span>
+            <span class="flow-panel-icon" aria-hidden="true">{{ {"done": "✓", "current": "▶", "stopped": "■", "skipped": "⏭"}.get(item.status, "○") }}</span>
             <span class="flow-panel-words">
                 <strong>{{ item.name }}</strong>
-                <span class="muted small">{{ item.where }} · {{ minutes_text(item.minutes) }}
-                    {%- if item.status == "done" %} · took {{ minutes_text((item.seconds / 60) | round | int) }}{% endif %}</span>
+                {# e.g. "🃏 Flashcards review · 25 min + 5 min (ET)" #}
+                <span class="muted small">{{ item.where }} · {{ item.duration }}
+                    {%- if item.status in ("done", "skipped") %} · took {{ minutes_text((item.seconds / 60) | round | int) }}{% endif %}</span>
+                {% if item.status == "skipped" %}<span class="small skip-reason">⏭ Skipped: {{ item.skip_reason }}</span>{% endif %}
+                {# ↩ Go back to a skipped or done task (S4) #}
+                {% if item.status in ("skipped", "done") %}
+                <button type="button" class="link-button small" data-revisit="{{ item.revisit_url }}">↩ Go back to it</button>
+                {% endif %}
                 {# The current task's to-dos, to tick off #}
                 {% if item.status == "current" and item.todos %}
                 <ul class="session-todos">
@@ -131,6 +140,66 @@
     </div>
 </div>
 {% endif %}
+
+{# ===== S4: the pop-ups. session_runner.js shows them at the right time. ===== #}
+
+{# ⏰ "Upcoming:" 5 minutes before the task ends (slides in on the right) #}
+{% if run.next %}
+<div class="upcoming-toast" id="upcoming-toast" role="status" hidden>
+    <button type="button" class="link-button toast-close" data-close-toast aria-label="Close">✕</button>
+    <p class="small"><strong>Upcoming:</strong> {{ run.next.name }}</p>
+    <p class="muted small">{{ run.next.where }} · {{ minutes_text(run.next.minutes) }} · in 5 minutes</p>
+</div>
+{% endif %}
+
+{# ⏱ Time's up: "Ready to move on?" Yes / No; No shows three choices.
+   × also means "Save and leave". #}
+<div class="arrival-backdrop" id="timeup" role="dialog" aria-modal="true" aria-labelledby="timeup-title" hidden>
+    <div class="arrival card">
+        <button type="button" class="link-button toast-close" data-action="leave" aria-label="Save and leave">✕</button>
+        <div data-timeup-ask>
+            <h2 id="timeup-title">Time's up for {{ run.current.name if run.current else "this task" }}</h2>
+            <p>{% if run.next %}Ready to move on to <strong>{{ run.next.name }}</strong>?{% else %}Ready to finish the session?{% endif %}</p>
+            <div class="meta-add-row">
+                <button type="button" class="button" data-action="next">Yes</button>
+                <button type="button" class="button button-secondary" data-timeup-no>No</button>
+            </div>
+        </div>
+        <div data-timeup-options hidden>
+            <h2>What would you like to do?</h2>
+            <div class="timeup-choices">
+                <button type="button" class="button button-secondary" data-action="leave">💾 Save and leave</button>
+                <span class="timeup-extra">
+                    <span class="small"><strong>Extra time:</strong></span>
+                    <button type="button" class="button button-small" data-extra="5">+5 min</button>
+                    <button type="button" class="button button-small" data-extra="10">+10 min</button>
+                    <input type="number" id="extra-custom" min="1" max="120" placeholder="mins" aria-label="Extra minutes">
+                    <button type="button" class="button button-small button-secondary" data-extra-custom>Add</button>
+                </span>
+                <button type="button" class="button button-secondary" data-action="pause">⏸ Pause session</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# ⏭ Skip: why? (a reason is required) #}
+<div class="arrival-backdrop" id="skip-dialog" role="dialog" aria-modal="true" aria-labelledby="skip-title" hidden>
+    <div class="arrival card">
+        <h2 id="skip-title">Skip {{ run.current.name if run.current else "this task" }}?</h2>
+        <label for="skip-reason">Why are you skipping it? You can come back to it from ☰ Flow.</label>
+        <textarea id="skip-reason" rows="3" maxlength="500" placeholder="e.g. I need my textbook for this"></textarea>
+        <p class="save-error small" id="skip-error" aria-live="polite"></p>
+        <div class="meta-add-row">
+            <button type="button" class="button" data-skip-confirm>⏭ Skip</button>
+            <button type="button" class="button button-secondary" data-skip-cancel>Cancel</button>
+        </div>
+    </div>
+</div>
+
+{# 💾 "Save and leave in progress": shown for a moment so you know it's happening #}
+<div class="leaving-screen" id="leaving-screen" hidden>
+    <p>💾 Save and leave in progress…</p>
+</div>
 
 {# The running session for session_runner.js (tojson makes it safe) #}
 <script type="application/json" id="session-state">{{ run | tojson }}</script>
