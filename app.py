@@ -5407,16 +5407,24 @@ def add_found_questions(subject_id, set_id):
             continue
         taken.add(same(label))
         position += 1
-        stem = item.get("stem") if isinstance(item.get("stem"), dict) else {}
+        # 📌 Context strips: each {page, top, bottom}, checked; at most 8
+        strips = []
+        for strip in (item.get("strips") if isinstance(item.get("strips"), list) else [])[:8]:
+            if isinstance(strip, dict) and whole(strip.get("page")) and fraction(strip.get("top")) is not None \
+                    and fraction(strip.get("bottom")) is not None and strip["bottom"] > strip["top"]:
+                strips.append({"page": strip["page"], "top": float(strip["top"]), "bottom": float(strip["bottom"])})
+        stem = strips[0] if strips else {}
         connection.execute(
             "INSERT INTO set_questions (set_id, position, label, marks, q_from, q_to, a_from, a_to, subtopic_id, "
-            "                           created_at, group_label, stem_page, stem_top, stem_bottom, answer_text) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "                           created_at, group_label, stem_page, stem_top, stem_bottom, answer_text, "
+            "                           context_strips) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (set_id, position, label, whole(item.get("marks")), whole(item.get("q_from")), whole(item.get("q_to")),
              whole(item.get("a_from")), whole(item.get("a_to")), qset["subtopic_id"], now_for_saving(),
              str(item.get("group_label", ""))[:40] or None,
              whole(stem.get("page")), fraction(stem.get("top")), fraction(stem.get("bottom")),
-             str(item.get("answer_text", ""))[:5000] or None),
+             str(item.get("answer_text", ""))[:5000] or None,
+             json.dumps(strips) if strips else None),
         )
         added += 1
     connection.execute("UPDATE question_sets SET last_edited_at = ? WHERE id = ?", (now_for_saving(), set_id))
@@ -5631,8 +5639,7 @@ def question_set_page(subject_id, set_id):
                     "image_url": url_for("upload_question_snapshot", subject_id=subject_id, question_id=q["id"]),
                     # TG6b: where its question's opening information is, so
                     # a picture of it can be cut out for the 📌 Context box
-                    "stem": ({"page": q["stem_page"], "top": q["stem_top"], "bottom": q["stem_bottom"]}
-                             if q["stem_page"] and q["stem_top"] is not None and q["stem_bottom"] else None),
+                    "strips": context_strips_of(q),
                     # TG4b: its cues, and where to add one
                     "subtopic_id": q["subtopic_id"],
                     "cues": question_cues(subject_id, q["id"]),
@@ -5754,6 +5761,19 @@ def snapshot_html(caption, addresses):
 MARKER_ONLY = re.compile(r"^(\d+\s+marks?\b|marks?\s+for\b|award\b|max(imum)?\b|ignore\b|do not (accept|allow)\b|reject\b)", re.I)
 
 
+def context_strips_of(question):
+    """Where a question's 📌 Context is on the paper, as a list of strips
+    {page, top, bottom} (empty if it has none). Questions found before
+    context_strips existed have just the one stem strip."""
+    try:
+        strips = json.loads(question["context_strips"] or "[]")
+    except ValueError:
+        strips = []
+    if not strips and question["stem_page"] and question["stem_top"] is not None and question["stem_bottom"]:
+        strips = [{"page": question["stem_page"], "top": question["stem_top"], "bottom": question["stem_bottom"]}]
+    return strips
+
+
 def context_html(connection, question, stem_image):
     """The 📌 Context for a part of a question (TG6b), as editor HTML, or ""
     if it doesn't need one. It's READ-ONLY (the user's choice: "the answers
@@ -5774,15 +5794,21 @@ def context_html(connection, question, stem_image):
     if isinstance(stem_image, str) and SNAPSHOT_ADDRESS.fullmatch(stem_image):
         html_parts.append(f"<p>Question {escape(question['group_label'])}: the information you need</p>"
                           f'<img src="{escape(stem_image)}" data-size="full">')
-    if earlier:
+    # Each earlier part's answer lines, made safe (leaving out the lines that
+    # are only for the marker). A mark scheme whose tables are PICTURES has
+    # no text to read, so some (or all) can be empty.
+    answers = []
+    for part in earlier:
+        lines = [escape(line) for line in (part["answer_text"] or "").splitlines()
+                 if line.strip() and not MARKER_ONLY.match(line.strip())]
+        if lines:
+            answers.append(f"<p><strong>{escape(part['label'])}:</strong> {Markup('<br>').join(lines)}</p>")
+    if answers:
         html_parts.append("<p><strong>The earlier parts' answers (from the mark scheme):</strong></p>")
-        for part in earlier:
-            # Each line of the answer on its own line (<br>), all made safe
-            # (leaving out the lines that are only for the marker)
-            lines = [escape(line) for line in (part["answer_text"] or "").splitlines()
-                     if line.strip() and not MARKER_ONLY.match(line.strip())]
-            answer = Markup("<br>").join(lines) if lines else "(not found in the mark scheme)"
-            html_parts.append(f"<p><strong>{escape(part['label'])}:</strong> {answer}</p>")
+        html_parts.extend(answers)
+    elif earlier:
+        html_parts.append("<p><em>The earlier parts' answers couldn't be read: this mark scheme's answers "
+                          "are pictures, not text.</em></p>")
     return "".join(html_parts)
 
 

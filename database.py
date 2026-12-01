@@ -579,6 +579,12 @@ def create_table():
     add_column_if_missing(connection, "set_questions", "stem_top", "REAL")
     add_column_if_missing(connection, "set_questions", "stem_bottom", "REAL")
     add_column_if_missing(connection, "set_questions", "answer_text", "TEXT")
+    #   context_strips  (later fix) EVERY strip of the page printed before
+    #                   this part that it needs, as JSON, e.g.
+    #                   [{"page": 2, "top": 0.1, "bottom": 0.5}, ...]: the
+    #                   opening information AND anything between earlier
+    #                   parts (like "Given that..." or a figure)
+    add_column_if_missing(connection, "set_questions", "context_strips", "TEXT")
 
     # --- TG6b: the 📌 Context box on an Error log entry -------------------
     #   error_entries.context  READ-ONLY editor HTML, made when you lose marks

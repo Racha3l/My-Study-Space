@@ -471,29 +471,45 @@ async function snapshots(which, from, to, uploadUrl) {
   return addresses;
 }
 
-// The 📌 Context picture (TG6b): just the question's opening information
-// (its "stem", found by 🔍 Find questions), cut out of its page. stem =
-// {page, top, bottom}, with top / bottom as fractions of the page's height.
-// Gives the picture's address, or null if it couldn't be made.
-async function stemSnapshot(stem, uploadUrl) {
+// The 📌 Context picture (TG6b): everything printed before a part that it
+// needs (found by 🔍 Find questions), cut out of the paper. strips = a list
+// of {page, top, bottom} (top / bottom as fractions of the page's height),
+// stacked one under another in ONE picture. Gives the picture's address,
+// or null if it couldn't be made.
+async function stemSnapshot(strips, uploadUrl) {
   try {
     const pdf = await pdfs.question;
-    const page = await pdf.getPage(stem.page);
-    const plain = page.getViewport({ scale: 1 });
-    const viewport = page.getViewport({ scale: 1100 / plain.width });   // 1100 pixels wide
-    // Draw the whole page first...
-    const whole = document.createElement("canvas");
-    whole.width = Math.floor(viewport.width);
-    whole.height = Math.floor(viewport.height);
-    await page.render({ canvas: whole, canvasContext: whole.getContext("2d"), viewport: viewport }).promise;
-    // ...then copy just the stem's strip into a smaller picture
-    const top = Math.floor(stem.top * whole.height);
-    const height = Math.max(20, Math.floor((stem.bottom - stem.top) * whole.height));
-    const strip = document.createElement("canvas");
-    strip.width = whole.width;
-    strip.height = height;
-    strip.getContext("2d").drawImage(whole, 0, top, whole.width, height, 0, 0, whole.width, height);
-    const blob = await new Promise((done) => strip.toBlob(done, "image/jpeg", 0.85));
+    const pieces = [];
+    const drawn = {};   // each page is drawn once, even if it has several strips
+    for (const strip of strips) {
+      if (!drawn[strip.page]) {
+        const page = await pdf.getPage(strip.page);
+        const plain = page.getViewport({ scale: 1 });
+        const viewport = page.getViewport({ scale: 1100 / plain.width });   // 1100 pixels wide
+        const whole = document.createElement("canvas");
+        whole.width = Math.floor(viewport.width);
+        whole.height = Math.floor(viewport.height);
+        await page.render({ canvas: whole, canvasContext: whole.getContext("2d"), viewport: viewport }).promise;
+        drawn[strip.page] = whole;
+      }
+      const whole = drawn[strip.page];
+      pieces.push({ whole: whole, top: Math.floor(strip.top * whole.height),
+                    height: Math.max(20, Math.floor((strip.bottom - strip.top) * whole.height)) });
+    }
+    // One picture with every strip, a small white gap between them
+    const gap = 16;
+    const picture = document.createElement("canvas");
+    picture.width = 1100;
+    picture.height = pieces.reduce((sum, p) => sum + p.height, 0) + gap * (pieces.length - 1);
+    const pen = picture.getContext("2d");
+    pen.fillStyle = "#ffffff";
+    pen.fillRect(0, 0, picture.width, picture.height);
+    let y = 0;
+    pieces.forEach(function (p) {
+      pen.drawImage(p.whole, 0, p.top, p.whole.width, p.height, 0, y, picture.width, p.height);
+      y += p.height + gap;
+    });
+    const blob = await new Promise((done) => picture.toBlob(done, "image/jpeg", 0.85));
     const form = new FormData();
     form.append("image", blob, "context.jpg");
     const response = await fetch(uploadUrl, { method: "POST", body: form });
@@ -524,7 +540,7 @@ async function saveMark(mark) {
       body.answer_images = pdfs.answer ? await snapshots("answer", question.a_from, question.a_to, question.image_url) : [];
       // A part of a question (found by 🔍 Find questions): a picture of its
       // opening information, for the entry's 📌 Context box
-      if (question.stem) body.stem_image = await stemSnapshot(question.stem, question.image_url);
+      if (question.strips && question.strips.length) body.stem_image = await stemSnapshot(question.strips, question.image_url);
     } else {
       setMarkStatus("Saving…");
     }

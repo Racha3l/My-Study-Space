@@ -124,8 +124,14 @@ const ROMANS = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
 //   AQA      "0 1 . 1" / "01.1" -> num 1, part 1     "0 1" -> num 1
 //   dotted   "1.1"              -> num 1, part 1
 //   lettered "1 (a) (i)", "1(a)", "(b)", "(ii)", "2"
+//   Q        "Q1.", "Q12", "Q3(a)" (Physics & Maths Tutor and other
+//            collections of questions) -> q: true
 function readLabel(text) {
   let m;
+  // "Q1." / "Q 1" / "Q3(a)": a question number with a Q in front
+  if ((m = text.match(/^Q\s?(\d{1,2})\.?(?:\s?\(([a-z])\))?(?:\s?\(([ivx]{1,4})\))?(?=\s|$)/))) {
+    return { num: Number(m[1]), letter: m[2], roman: m[3], style: "lettered", q: true, length: m[0].length };
+  }
   // AQA: two digits (in boxes, so maybe with spaces), then maybe . and a part
   if ((m = text.match(/^(\d)\s?(\d)\s?\.\s?(\d{1,2})(?![\d.])/))) {
     return { num: Number(m[1] + m[2]), part: Number(m[3]), style: "dotted", length: m[0].length };
@@ -168,7 +174,9 @@ function fullLabel(found, current, strict) {
     if (!cur.num) return null;
     const asRoman = ROMANS.includes(found.inner);
     const letterFits = found.inner.length === 1 && found.inner === nextLetter(cur.letter);
-    const romanFits = asRoman && cur.letter && found.inner === nextRoman(cur.roman);
+    // (A numeral can also come straight under a number, with no letter,
+    // e.g. Q10 (i) and (ii).)
+    const romanFits = asRoman && found.inner === nextRoman(cur.roman);
     // "(i)" could be the letter i or the numeral i: prefer whichever comes next
     if (romanFits && !(letterFits && !cur.roman && cur.letter === "h")) {
       return { num: cur.num, letter: cur.letter, roman: found.inner, style: "lettered" };
@@ -212,7 +220,9 @@ function labelKey(l) {
 // Is label b INSIDE label a? (e.g. 1(a) is inside 1; 1(a)(ii) inside 1(a))
 function isInside(b, a) {
   if (!b || b.num !== a.num) return false;
-  if (a.part === undefined && a.letter === undefined) return b.part !== undefined || b.letter !== undefined;
+  if (a.part === undefined && a.letter === undefined && a.roman === undefined) {
+    return b.part !== undefined || b.letter !== undefined || b.roman !== undefined;
+  }
   if (a.letter && !a.roman) return b.letter === a.letter && b.roman !== undefined;
   return false;
 }
@@ -227,23 +237,28 @@ function readMarks(line) {
   return m ? Number(m[1]) : null;
 }
 
-// "(Total for Question 3 = 8 marks)" / "Total for question 3 is 8 marks"
+// "(Total for Question 3 = 8 marks)" / "Total for question 3 is 8 marks", or
+// with no number, "(Total for question = 8 marks)": then num is null and it
+// belongs to the question it comes after.
 function readTotal(line) {
-  const m = line.text.match(/total for question\s*(\d{1,2})\s*(?:=|is|:)?\s*(\d{1,3})\s*marks?/i);
-  return m ? { num: Number(m[1]), marks: Number(m[2]) } : null;
+  const m = line.text.match(/total for question\s*(\d{1,2})?\s*(?:=|is|:)\s*(\d{1,3})\s*marks?/i);
+  return m ? { num: m[1] ? Number(m[1]) : null, marks: Number(m[2]) } : null;
 }
 
 // --- 1. The question paper -------------------------------------------------------
 
-// Find every question on the paper. lines = from readLines(). lastPage =
-// the last page to look at (for a PDF with the answers at the end: up to
-// where they start; otherwise all of it).
+// Find every question on the paper. lines = from readLines(). Gives
+//   {questions: [...], endAt: the line the questions end at (or null)}
 function findQuestions(lines) {
   const starts = [];      // every label accepted, in order (questions AND stems)
   const totals = {};      // question number -> its "Total for Question" marks
   let current = null;
-  let endAt = null;       // where "END OF QUESTIONS" is, if anywhere
+  let endAt = null;       // where "END OF QUESTIONS" / "Mark Scheme" is, if anywhere
   const coverPages = new Set(lines.filter((l) => isCoverPage(lines, l.page)).map((l) => l.page));
+  // Does this paper number its questions "Q1.", "Q2."...? Then ONLY those
+  // count as question numbers, so a small raised number at the margin (the
+  // "2" of x², which PDFs often store as its own line) can't be taken for one.
+  const qStyle = lines.some((l) => !coverPages.has(l.page) && l.x < 0.22 && /^Q\s?\d{1,2}\.?(\s|$)/.test(l.text));
 
   for (const line of lines) {
     if (coverPages.has(line.page) || isFurniture(line)) continue;
@@ -253,71 +268,135 @@ function findQuestions(lines) {
     }
     const total = readTotal(line);
     if (total) {
-      totals[total.num] = total.marks;
+      const num = total.num || (current && current.num);
+      if (num) totals[num] = total.marks;
       continue;
     }
     // A label must be at the left margin (within the left 22% of the page)
-    const found = line.x < 0.22 ? readLabel(line.text) : null;
+    let found = line.x < 0.22 ? readLabel(line.text) : null;
+    if (found && qStyle && found.num !== undefined && !found.q) found = null;
     const label = found && fullLabel(found, current, true);
     if (label) {
       current = label;
-      starts.push({ label: label, line: line, marks: 0 });
+      starts.push({ label: label, line: line, marks: 0, marksLine: null });
     }
     const marks = readMarks(line);
-    if (marks !== null && starts.length) starts[starts.length - 1].marks += marks;
+    if (marks !== null && starts.length) {
+      const last = starts[starts.length - 1];
+      last.marks += marks;
+      last.marksLine = line;   // where its marks are: the END of its question
+    }
   }
 
   // Content lines (not furniture), for working out where each question ends
   const content = lines.filter((l) => !coverPages.has(l.page) && !isFurniture(l) && !(endAt && !isBefore(l, endAt)));
 
-  // The QUESTIONS are the labels with nothing inside them (e.g. 1.1, 1.2:
-  // not "0 1", which is just the opening information for them).
-  const questions = [];
+  // --- The questions: labels with nothing inside them (e.g. 1.1, 1.2: not
+  // "0 1", which is just the opening information for them) ---
+  const leaves = [];
   starts.forEach(function (start, index) {
     const next = starts[index + 1];
-    if (isInside(next && next.label, start.label)) return;   // a stem, not a question
-    // Its last page: the page of the last line before the next label starts
-    const before = content.filter((l) => isBefore(l, next ? next.line : null) && !isBefore(l, start.line));
-    const lastLine = before[before.length - 1] || start.line;
-    // Its first page: if it's the FIRST part of a question, start from the
-    // question's opening information (so you can read it in the Training
-    // ground); otherwise from where the part itself starts.
-    const parent = starts.slice(0, index).reverse().find((s) => isInside(start.label, s.label));
-    const firstPart = parent && starts[starts.indexOf(parent) + 1] === start;
-    // The question's opening information, for the 📌 Context box (TG6b):
-    // from its number to its first part, on the number's page.
-    const group = starts.slice(0, index + 1).reverse().find((s) => s.label.num === start.label.num && s !== start && isInside(start.label, s.label) && s.label.part === undefined && s.label.letter === undefined);
-    let stem = null;
-    if (group) {
-      const firstChild = starts[starts.indexOf(group) + 1];
-      stem = {
-        page: group.line.page,
-        top: Math.max(0, group.line.top - 0.015),
-        bottom: firstChild.line.page === group.line.page ? firstChild.line.top - 0.01 : 0.95,
-      };
+    if (!isInside(next && next.label, start.label)) leaves.push({ start: start, index: index });
+  });
+
+  // --- Numerals that share their marks become ONE question. E.g. "(c) (i)
+  // … (ii) … (2)": the 2 marks are for (c) as a whole, so it's question
+  // 2(c). (When (i) and (ii) each have their own marks, they stay separate.)
+  const items = [];
+  for (let i = 0; i < leaves.length; ) {
+    const first = leaves[i].start.label;
+    let j = i;
+    if (first.roman) {
+      while (j + 1 < leaves.length && leaves[j + 1].start.label.roman &&
+             leaves[j + 1].start.label.num === first.num && leaves[j + 1].start.label.letter === first.letter) j++;
     }
-    questions.push({
-      label: labelText(start.label),
-      key: labelKey(start.label),
-      labelObj: start.label,
-      group: String(start.label.num),
-      marks: start.marks || null,
-      q_from: firstPart ? parent.line.page : start.line.page,
+    const group = leaves.slice(i, j + 1);
+    if (group.length > 1 && group.some((g) => !g.start.marks)) {
+      // The letter (or number) they're inside, e.g. "(c)" or "Q10."
+      const parent = starts.slice(0, group[0].index).reverse().find((s) => s.label.num === first.num &&
+        s.label.letter === first.letter && !s.label.roman && s.label.part === undefined);
+      items.push({
+        label: { num: first.num, letter: first.letter, style: first.style },
+        line: parent ? parent.line : group[0].start.line,
+        index: parent ? starts.indexOf(parent) : group[0].index,
+        last: group[group.length - 1].index,
+        marks: group.reduce((sum, g) => sum + g.start.marks, 0),
+        marksLine: group[group.length - 1].start.marksLine,
+      });
+    } else {
+      group.forEach((g) => items.push({ label: g.start.label, line: g.start.line, index: g.index, last: g.index,
+                                        marks: g.start.marks, marksLine: g.start.marksLine }));
+    }
+    i = j + 1;
+  }
+
+  // The part of a page between two lines, as strips {page, top, bottom}
+  // (one per page it covers). includeFirst = start AT line a (for the
+  // question's opening information), otherwise just below it.
+  function between(a, b, includeFirst) {
+    const strips = [];
+    for (let page = a.page; page <= b.page; page++) {
+      const top = page === a.page ? (includeFirst ? a.top - 0.015 : a.top + 0.012) : 0.05;
+      const bottom = page === b.page ? b.top - 0.012 : 0.95;
+      if (bottom - top > 0.015) strips.push({ page: page, top: Math.max(0, top), bottom: Math.min(1, bottom) });
+    }
+    return strips;
+  }
+  // Is there anything in a strip? (some text, or room for a figure)
+  const hasSomething = (strip) => strip.bottom - strip.top >= 0.08 ||
+    content.some((l) => l.page === strip.page && l.top > strip.top && l.top < strip.bottom);
+
+  const questions = items.map(function (item, n) {
+    const next = starts[item.last + 1];
+    // Its last page: the page of the last line before the next label starts
+    const before = content.filter((l) => isBefore(l, next ? next.line : null) && !isBefore(l, item.line));
+    const lastLine = before[before.length - 1] || item.line;
+    // The question NUMBER it's a part of, if its number has its own opening
+    // information (e.g. "Q2." then the story, then "(a)")
+    const numberStart = starts.find((s) => s.label.num === item.label.num && s.label.part === undefined &&
+                                           s.label.letter === undefined && s.label.roman === undefined);
+    const isPart = numberStart && starts.indexOf(numberStart) < item.index;
+    const sameNumber = items.filter((other) => other.label.num === item.label.num);
+    const firstPart = isPart && sameNumber[0] === item;
+
+    // 📌 Context (TG6b): everything printed BEFORE this part that it needs,
+    // but not the earlier parts' questions themselves:
+    //   - the question's opening information (number -> its first part),
+    //   - anything printed between an earlier part's marks and the next
+    //     part (e.g. "Given that the profit was more than £80 000", or a
+    //     figure), up to and including just before THIS part.
+    let strips = [];
+    if (isPart) {
+      strips = between(numberStart.line, sameNumber[0].line, true);
+      sameNumber.slice(1, sameNumber.indexOf(item) + 1).forEach(function (part) {
+        const previous = sameNumber[sameNumber.indexOf(part) - 1];
+        if (previous.marksLine) strips.push(...between(previous.marksLine, part.line, false).filter(hasSomething));
+      });
+    }
+    return {
+      label: labelText(item.label),
+      key: labelKey(item.label),
+      labelObj: item.label,
+      group: isPart ? String(item.label.num) : "",
+      marks: item.marks || null,
+      // The first part starts from its question's opening information, so
+      // you can read it in the Training ground
+      q_from: firstPart ? numberStart.line.page : item.line.page,
       q_to: lastLine.page,
-      stem: stem,
-      flags: start.marks ? [] : ["no marks found"],
-    });
+      strips: strips.slice(0, 8),
+      flags: item.marks ? [] : ["no marks found"],
+      notes: [],
+    };
   });
 
   // Check each question number's parts add up to its "Total for Question"
   Object.entries(totals).forEach(function ([num, total]) {
-    const parts = questions.filter((q) => q.group === num);
+    const parts = questions.filter((q) => String(q.labelObj.num) === num);
     const sum = parts.reduce((s, q) => s + (q.marks || 0), 0);
     if (parts.length && sum !== total) {
-      parts.forEach((q) => q.flags.push(`the parts' marks (${sum}) don't add up to the total (${total})`));
+      parts.forEach((q) => q.flags.push(`the marks (${sum}) don't add up to the question's total (${total})`));
     }
   });
-  // endAt: where the questions end (null = at the end of the PDF)
   return { questions: questions, endAt: endAt };
 }
 
@@ -339,6 +418,8 @@ function findAnswers(lines, questions, after) {
   let current = null;
   const coverPages = new Set(lines.filter((l) => isCoverPage(lines, l.page)).map((l) => l.page));
   const usable = lines.filter((l) => (!after || isAfter(l, after)) && !coverPages.has(l.page) && !isFurniture(l));
+  // The PDF's last page (for the last question's answer)
+  const lastPage = Math.max(...lines.map((l) => l.page));
   // Only labels the PAPER has count (its questions, and the numbers / parts
   // they're inside), so a line like "1 mark for…" isn't taken for question 1.
   const wanted = new Set();
@@ -363,16 +444,33 @@ function findAnswers(lines, questions, after) {
   }
 
   questions.forEach(function (question) {
-    const index = starts.findIndex((s) => s.label.num === question.labelObj.num && labelKey(s.label) === question.key);
+    const wholeKey = labelKey({ num: question.labelObj.num });
+    let index = starts.findIndex((s) => s.label.num === question.labelObj.num && labelKey(s.label) === question.key);
+    let next = starts[index + 1];
+    if (index === -1 && question.key !== wholeKey) {
+      // The mark scheme may only label whole questions ("Q3." then a table
+      // whose rows are pictures): then this part's answers are among its
+      // whole question's answers, so use those pages.
+      index = starts.findIndex((s) => labelKey(s.label) === wholeKey);
+      if (index !== -1) {
+        question.notes.push("answer pages are for the whole question (the mark scheme doesn't label its parts)");
+        next = starts.slice(index + 1).find((s) => s.label.num !== question.labelObj.num);
+      }
+    }
     if (index === -1) {
       question.flags.push("answer not found in the mark scheme");
       return;
     }
     const start = starts[index];
-    const next = starts[index + 1];
     const rows = usable.filter((l) => !isBefore(l, start.line) && isBefore(l, next ? next.line : null));
     question.a_from = start.line.page;
-    question.a_to = (rows[rows.length - 1] || start.line).page;
+    // Its last page. Pages that are only pictures (common in mark schemes)
+    // have no text, so don't stop at the last TEXT: the answer carries on
+    // until the next question's answer starts (the page before, if that
+    // starts at the top of a page), or to the end of the PDF.
+    const lastText = (rows[rows.length - 1] || start.line).page;
+    const untilNext = next ? (next.line.top < 0.15 ? next.line.page - 1 : next.line.page) : lastPage;
+    question.a_to = Math.max(question.a_from, lastText, untilNext);
     // Its row's text (for the 📌 Context box): the answer column only (left
     // of the "Mark" / "AO" columns), without the label itself.
     question.answer_text = rows
@@ -448,7 +546,10 @@ function showPreview(questions) {
     if (already) row.className = "finder-skip";
     else if (q.flags.length) row.className = "finder-check";
     const pages = (from, to) => (from ? (to && to !== from ? `${from}–${to}` : `${from}`) : "–");
-    const note = already ? "already in the table (skipped)" : q.flags.length ? "⚠ " + q.flags.join("; ") : "✓";
+    // ⚠ = needs checking (amber); a plain note is just for your information
+    const note = already ? "already in the table (skipped)"
+      : q.flags.length ? "⚠ " + q.flags.join("; ")
+      : "✓" + (q.notes.length ? " " + q.notes.join("; ") : "");
     [q.label, q.marks || "–", pages(q.q_from, q.q_to), pages(q.a_from, q.a_to), note].forEach(function (value) {
       const cell = document.createElement("td");
       cell.textContent = value;
@@ -512,7 +613,8 @@ document.getElementById("finder-use").addEventListener("click", async function (
           a_from: q.a_from || null,
           a_to: q.a_to || null,
           group_label: q.group,
-          stem: q.stem,
+          // 📌 Context: where everything printed before this part is
+          strips: q.strips,
           answer_text: q.answer_text || "",
         })),
       }),
