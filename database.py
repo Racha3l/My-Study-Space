@@ -590,6 +590,10 @@ def create_table():
     # ["2(b)", "5"]. The working screen says "⚠ 2 questions need checking"
     # until they're in the set (added on the Set up page).
     add_column_if_missing(connection, "question_sets", "checking_labels", "TEXT")
+    # 🤖 Set up with a chatbot: the "information needed" for a part, as TEXT
+    # (a chatbot can't cut pictures out of the paper). Used in the 📌 Context
+    # box when there's no picture of it.
+    add_column_if_missing(connection, "set_questions", "context_text", "TEXT")
 
     # --- TG6b: the 📌 Context box on an Error log entry -------------------
     #   error_entries.context  READ-ONLY editor HTML, made when you lose marks

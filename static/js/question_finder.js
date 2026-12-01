@@ -491,11 +491,11 @@ function findAnswers(lines, questions, after) {
 async function findAll(onProgress) {
   const paper = await readLines(data.questions_url, (n, total) => onProgress(`Reading the question paper: page ${n} of ${total}…`));
   if (paper.characters < 40 * paper.pages) {
-    return { error: "This PDF looks scanned (its pages are pictures, with no text to read), so its questions can't be found automatically. Set them up by hand below." };
+    return { error: "This PDF looks scanned (its pages are pictures, with no text to read), so its questions can't be found automatically. Try 🤖 Set up with a chatbot, or set them up by hand below." };
   }
   const found = findQuestions(paper.lines);
   if (!found.questions.length) {
-    return { error: "No questions were found in this PDF. Its layout may be one the finder doesn't know yet: set them up by hand below." };
+    return { error: "No questions were found in this PDF. Its layout may be one the finder doesn't know yet: try 🤖 Set up with a chatbot, or set them up by hand below." };
   }
   if (data.answers_url) {
     // A separate mark scheme
@@ -534,7 +534,12 @@ function existingLabels() {
 // Show the preview: one row per question. Rows that need checking are
 // amber, with the reason; rows already in the table are greyed out.
 // Built with textContent (never as HTML), so nothing in a PDF can break the page.
-function showPreview(questions) {
+// fromChatbot = true when the rows came from 🤖 Set up with a chatbot: then
+// a reminder says the app can't tell if the chatbot's pages are wrong.
+let previewFromChatbot = false;
+function showPreview(questions, fromChatbot) {
+  previewFromChatbot = Boolean(fromChatbot);
+  document.getElementById("finder-chatbot-note").hidden = !previewFromChatbot;
   const existing = existingLabels();
   const body = preview.querySelector("tbody");
   body.textContent = "";
@@ -607,6 +612,8 @@ function forSaving(q) {
     // 📌 Context: where everything printed before this part is
     strips: q.strips,
     answer_text: q.answer_text || "",
+    // 🤖 from a chatbot: the information needed, as text
+    context_text: q.context_text || "",
   };
 }
 
@@ -626,6 +633,8 @@ document.getElementById("finder-use").addEventListener("click", async function (
     });
     const reply = await response.json();
     if (!response.ok) throw new Error(reply.error || "They couldn't be added.");
+    // The chatbot's reply has been used: it doesn't need keeping any more
+    if (previewFromChatbot) forgetReply();
     window.location.reload();
   } catch (problem) {
     statusLine.textContent = problem.message;
@@ -678,6 +687,183 @@ async function autoStart() {
   }
 }
 if (data.auto) autoStart();
+
+// --- 6. 🤖 Set up with a chatbot -----------------------------------------------------
+// For papers the finder can't read (scans, unusual layouts): copy a prompt,
+// give it to ANY chatbot with the PDF(s), paste its reply back. No API key
+// and nothing to pay: you use the chatbot yourself. Its reply goes into the
+// SAME preview as the finder's, so nothing is saved until "✓ Use these".
+
+const chatbotPanel = document.getElementById("chatbot-panel");
+const chatbotOpen = document.getElementById("chatbot-open");
+const replyBox = document.getElementById("chatbot-reply");
+
+// The prompt, written for THIS set (same PDF or a separate mark scheme)
+function chatbotPrompt() {
+  const answersWhere = data.answers_same
+    ? "the same PDF (the mark scheme is in it, after the questions)"
+    : "the mark scheme PDF";
+  return [
+    "I'm setting up a set of exam questions in my study app. I've attached " +
+      (data.answers_same ? "the question paper (its mark scheme is at the end of the same PDF)."
+                         : "the question paper and its mark scheme (two PDFs)."),
+    "Please read them and reply with ONLY a JSON object in exactly this format, with nothing before or after it:",
+    "",
+    '{"questions": [',
+    '  {"label": "1", "marks": 4, "question_pages": "1", "answer_pages": "12", "answer": "k = 0 or 0 < k < 3/4", "info": ""},',
+    '  {"label": "2(a)", "marks": 2, "question_pages": "2", "answer_pages": "12-13", "answer": "...", "info": "..."}',
+    "]}",
+    "",
+    "Rules:",
+    "- One entry for every question PART that has its own marks, in the order they appear. Write labels like 1, 2(a), 2(b)(i), or 1.1 for papers numbered 01.1.",
+    "- If parts such as (c)(i) and (c)(ii) share one mark total, make them ONE entry, e.g. \"2(c)\".",
+    "- \"marks\": the marks for that part, as a number.",
+    "- PAGE NUMBERS: count the pages of the PDF FILE itself, the first page of the file being 1. Do NOT use the page numbers printed on the paper. Write one page as \"3\" and several as \"3-4\".",
+    "- \"question_pages\": the pages the part's question is on.",
+    "- \"answer_pages\": the pages of " + answersWhere + " that have this part's answer.",
+    "- \"answer\": only the final answer(s) from the mark scheme for that part, as plain text. Leave out marking notes such as M1, A1, \"1 mark for\" or \"award\". Write maths as plain text, e.g. x = 2 ± √6.",
+    "- \"info\": for each part of a question with several parts, the information printed BEFORE that part that is needed to answer it: the question's opening text, and anything printed between earlier parts (e.g. \"Given that…\"), but NOT the earlier parts' questions themselves. Describe any figure in one short sentence. Use \"\" for a question without parts.",
+  ].join("\n");
+}
+document.getElementById("chatbot-prompt").textContent = chatbotPrompt();
+
+// Open / close the panel
+chatbotOpen.addEventListener("click", function () {
+  chatbotPanel.hidden = !chatbotPanel.hidden;
+  chatbotOpen.setAttribute("aria-expanded", !chatbotPanel.hidden);
+  if (!chatbotPanel.hidden) chatbotPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+// 📋 Copy the prompt. If the browser won't copy for us, the prompt is
+// shown and selected, ready for Ctrl+C.
+document.getElementById("chatbot-copy").addEventListener("click", async function () {
+  const said = document.getElementById("chatbot-copied");
+  try {
+    await navigator.clipboard.writeText(chatbotPrompt());
+    said.textContent = "Copied ✓ Now paste it into the chatbot.";
+  } catch (problem) {
+    const shown = document.getElementById("chatbot-prompt");
+    shown.closest("details").open = true;
+    window.getSelection().selectAllChildren(shown);
+    said.textContent = "Press Ctrl+C (or ⌘+C) to copy the selected prompt.";
+  }
+});
+
+// The pasted reply is kept on this computer while you work (so a long paste
+// isn't lost if you click away), and forgotten once it's been used.
+// (try/catch: some browsers switch this storage off; that's fine.)
+const REPLY_KEY = "chatbot-reply:" + data.set_id;
+try { replyBox.value = window.localStorage.getItem(REPLY_KEY) || ""; } catch (problem) { /* nothing kept */ }
+replyBox.addEventListener("input", function () {
+  try { window.localStorage.setItem(REPLY_KEY, replyBox.value); } catch (problem) { /* not kept: fine */ }
+});
+function forgetReply() {
+  try { window.localStorage.removeItem(REPLY_KEY); } catch (problem) { /* fine */ }
+}
+
+// Read the chatbot's reply: its list of questions. Chatbots often wrap the
+// JSON in ``` code boxes or add a sentence before/after it, so only the
+// part from the first { or [ to the last } or ] is read.
+function readReply(text) {
+  const cleaned = text.replace(/```(?:json)?/gi, "");
+  const start = cleaned.search(/[[{]/);
+  const end = Math.max(cleaned.lastIndexOf("}"), cleaned.lastIndexOf("]"));
+  if (start === -1 || end < start) throw new Error("There's no list of questions in that reply. Paste the chatbot's whole reply.");
+  let parsed;
+  try {
+    parsed = JSON.parse(cleaned.slice(start, end + 1));
+  } catch (problem) {
+    throw new Error("That reply couldn't be read (it isn't in the format the prompt asked for). Ask the chatbot to reply with ONLY the JSON, then paste it again.");
+  }
+  const list = Array.isArray(parsed) ? parsed : parsed && parsed.questions;
+  if (!Array.isArray(list) || !list.length) throw new Error("The reply has no questions in it.");
+  return list;
+}
+
+// Pages written as 3, "3", "3-4", "3–4", "3 to 4" or [3, 4] -> {from, to}
+// (null if there aren't any)
+function pageRange(value) {
+  if (Array.isArray(value)) value = value.join("-");
+  const m = String(value === undefined || value === null ? "" : value).match(/(\d{1,4})(?:\s*(?:-|–|—|to)\s*(\d{1,4}))?/);
+  if (!m) return null;
+  return { from: Number(m[1]), to: Number(m[2] || m[1]) };
+}
+
+// How many pages a PDF has (to catch pages past its end)
+async function pageCount(url) {
+  const pdfjs = await loadPdfJs();
+  const pdf = await pdfjs.getDocument({ url: url }).promise;
+  return pdf.numPages;
+}
+
+// Turn the chatbot's entries into the preview's rows, checking each one
+async function checkReply(list) {
+  const questionPages = await pageCount(data.questions_url);
+  const answerPages = data.answers_url ? await pageCount(data.answers_url) : questionPages;
+  const seen = new Set();
+  return list.map(function (item) {
+    item = item && typeof item === "object" ? item : {};
+    const flags = [];
+    // The label as the app writes it: no "Q", no full stop, no spaces
+    let label = String(item.label === undefined ? "" : item.label).trim().replace(/^Q\s*/i, "").replace(/\.$/, "").replace(/\s+/g, "");
+    if (!label) {
+      label = "?";
+      flags.push("no label");
+    }
+    if (seen.has(sameLabel(label))) flags.push("this label is in the reply twice");
+    seen.add(sameLabel(label));
+    const marks = parseInt(item.marks, 10);
+    if (!(marks >= 1)) flags.push("no marks");
+    // Pages: there, the right way round, and not past the end of the PDF
+    function pages(value, total, which) {
+      const range = pageRange(value);
+      if (!range) {
+        flags.push(`${which} pages missing`);
+        return { from: null, to: null };
+      }
+      if (range.to < range.from) flags.push(`${which} pages are back to front`);
+      if (Math.max(range.from, range.to) > total) {
+        flags.push(`${which} page ${Math.max(range.from, range.to)} is past the end of the PDF (${total} pages)`);
+        // An impossible page isn't saved: the table will say it's needed
+        return { from: null, to: null };
+      }
+      return range;
+    }
+    const q = pages(item.question_pages, questionPages, "question");
+    const a = pages(item.answer_pages, answerPages, "answer");
+    // A PART of a question (e.g. 2(a) or 1.2) belongs to its number, for the
+    // 📌 Context box; a whole question (e.g. 3) doesn't
+    const number = label.match(/^0?(\d{1,2})/);
+    const isPart = /^\d{1,2}[.(]/.test(label);
+    const asText = (value) => (Array.isArray(value) ? value.join("\n") : String(value === undefined || value === null ? "" : value)).trim();
+    return {
+      label: label,
+      marks: marks >= 1 ? marks : null,
+      q_from: q.from, q_to: q.to,
+      a_from: a.from, a_to: a.to,
+      group: isPart && number ? String(Number(number[1])) : "",
+      strips: [],
+      answer_text: asText(item.answer).slice(0, 3000),
+      context_text: isPart ? asText(item.info).slice(0, 3000) : "",
+      flags: flags,
+      notes: [],
+    };
+  });
+}
+
+// Check: read the reply, check it, and show the preview
+document.getElementById("chatbot-check").addEventListener("click", async function () {
+  statusLine.classList.remove("save-error");
+  statusLine.textContent = "";
+  try {
+    lastResult = await checkReply(readReply(replyBox.value));
+    showPreview(lastResult, true);
+  } catch (problem) {
+    statusLine.textContent = problem.message;
+    statusLine.classList.add("save-error");
+    preview.hidden = true;
+  }
+});
 
 // Cancel: close the preview, nothing is changed
 document.getElementById("finder-cancel").addEventListener("click", function () {

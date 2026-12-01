@@ -180,6 +180,9 @@
                    when the questions PDF is there. #}
                 {% if questions_url %}
                 <button type="button" class="button" id="find-questions">🔍 Find questions</button>
+                {# 🤖 For papers the finder can't read: a prompt for any chatbot,
+                   then paste its reply back (question_finder.js) #}
+                <button type="button" class="button button-secondary" id="chatbot-open" aria-expanded="false">🤖 Set up with a chatbot</button>
                 {% endif %}
                 <button type="button" class="button {{ 'button-secondary' if questions_url }}" id="add-question">+ Add question</button>
                 <span id="add-status" class="save-error small" aria-live="polite"></span>
@@ -187,12 +190,45 @@
             {# The finder's messages: "Reading page 3 of 20…", or why it couldn't #}
             <p class="small finder-status" id="finder-status" aria-live="polite"></p>
 
+            {# --- 🤖 Set up with a chatbot: three steps. Nothing is saved
+                 until "✓ Use these" in the preview below. --- #}
+            <div class="chatbot-panel" id="chatbot-panel" hidden>
+                <h3>🤖 Set up with a chatbot</h3>
+                <ol class="chatbot-steps">
+                    <li>
+                        <strong>Copy the prompt.</strong>
+                        <button type="button" class="button button-small" id="chatbot-copy">📋 Copy the prompt</button>
+                        <span class="small muted" id="chatbot-copied" aria-live="polite"></span>
+                        {# The prompt itself, so it can be read (or copied by hand) #}
+                        <details class="small">
+                            <summary>Show the prompt</summary>
+                            <pre class="chatbot-prompt" id="chatbot-prompt"></pre>
+                        </details>
+                    </li>
+                    <li><strong>Give it to any chatbot</strong> (ChatGPT, Gemini, Claude…): paste the prompt and attach
+                        {{ "the PDF" if qset["answers_same"] else "both PDFs (the questions and the mark scheme)" }}.</li>
+                    <li>
+                        <strong>Paste its reply here</strong>, then press Check.
+                        {# Kept on this computer while you're working (question_finder.js),
+                           so a long paste isn't lost if you click away #}
+                        <textarea id="chatbot-reply" rows="6" placeholder='The chatbot&apos;s reply, starting {"questions": ['></textarea>
+                        <div class="meta-add-row">
+                            <button type="button" class="button" id="chatbot-check">Check</button>
+                        </div>
+                    </li>
+                </ol>
+            </div>
+
             {# --- The finder's preview. Nothing is saved until "✓ Use these".
                  question_finder.js fills in the rows. --- #}
             <div class="finder-preview" id="finder-preview" hidden>
                 <h3 id="finder-summary"></h3>
                 <p class="muted small">Check the amber rows. "Use these" adds them to the table above, where you can
                     change anything (each starts in the set's main subtopic). Labels already in the table are skipped.</p>
+                {# From a chatbot: the app can spot IMPOSSIBLE pages, but not wrong ones #}
+                <p class="checking-banner small" id="finder-chatbot-note" hidden>🤖 These came from a chatbot. The app can only
+                    catch impossible pages (like one past the end of the PDF), not wrong ones, so glance at the PDF on the
+                    left before pressing Use these.</p>
                 <div class="table-scroll">
                     <table class="topic-table finder-table">
                         <thead><tr><th>Question</th><th>Marks</th><th>Question pages</th><th>Answer pages</th><th>Check</th></tr></thead>
@@ -221,6 +257,8 @@
     "found_url": url_for("add_found_questions", subject_id=subject["id"], set_id=qset["id"]),
     "work_url": url_for("question_set_page", subject_id=subject["id"], set_id=qset["id"]),
     "auto": request.args.get("auto") == "1" and not questions,
+    "set_id": qset["id"],
+    "answers_same": qset["answers_same"] == 1,
     "pdfjs": url_for("static", filename="vendor/pdfjs/pdf.min.mjs"),
     "pdfjs_worker": url_for("static", filename="vendor/pdfjs/pdf.worker.min.mjs"),
     "pdfjs_folder": url_for("static", filename="vendor/pdfjs/")

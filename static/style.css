@@ -3520,3 +3520,44 @@ body.embedded .hidden-embedded {
     color: var(--accent);
     outline: none;
 }
+
+/* --- 🤖 Set up with a chatbot (the panel on the Set up page) --- */
+.chatbot-panel {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+}
+
+.chatbot-panel h3 {
+    margin: 0 0 6px;
+    font-size: 1rem;
+}
+
+.chatbot-steps {
+    margin: 0;
+    padding-left: 20px;
+}
+
+.chatbot-steps li {
+    margin-bottom: 10px;
+}
+
+.chatbot-steps textarea {
+    width: 100%;
+    max-width: none;
+    margin-top: 6px;
+    font-family: monospace;
+    font-size: 0.85rem;
+}
+
+/* The prompt shown in full: keeps its lines, wraps long ones */
+.chatbot-prompt {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px;
+    max-height: 260px;
+    overflow: auto;
+}

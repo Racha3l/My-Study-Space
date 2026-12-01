@@ -5424,14 +5424,16 @@ def add_found_questions(subject_id, set_id):
         connection.execute(
             "INSERT INTO set_questions (set_id, position, label, marks, q_from, q_to, a_from, a_to, subtopic_id, "
             "                           created_at, group_label, stem_page, stem_top, stem_bottom, answer_text, "
-            "                           context_strips) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "                           context_strips, context_text) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (set_id, position, label, whole(item.get("marks")), whole(item.get("q_from")), whole(item.get("q_to")),
              whole(item.get("a_from")), whole(item.get("a_to")), qset["subtopic_id"], now_for_saving(),
              str(item.get("group_label", ""))[:40] or None,
              whole(stem.get("page")), fraction(stem.get("top")), fraction(stem.get("bottom")),
              str(item.get("answer_text", ""))[:5000] or None,
-             json.dumps(strips) if strips else None),
+             json.dumps(strips) if strips else None,
+             # 🤖 from a chatbot: the information needed, as text
+             str(item.get("context_text", ""))[:5000].strip() or None),
         )
         added += 1
     # One-click start: the labels that were LEFT OUT because they need
@@ -5787,9 +5789,11 @@ def snapshot_html(caption, addresses):
 
 # Lines in a mark scheme row that are instructions for the MARKER, not
 # answers, e.g. "1 mark for each correct point", "award 2 marks if...",
-# "max 3", "ignore units", "do not accept...", "reject...". The 📌 Context
+# "max 3", "ignore units", "do not accept...", "reject...", "M1 for...". The 📌 Context
 # box only shows the answers, so these are left out.
-MARKER_ONLY = re.compile(r"^(\d+\s+marks?\b|marks?\s+for\b|award\b|max(imum)?\b|ignore\b|do not (accept|allow)\b|reject\b)", re.I)
+# Also lines that start with a marking code: M1, A1, B1, dM1, A1ft, SC...
+MARKER_ONLY = re.compile(r"^(\d+\s+marks?\b|marks?\s+for\b|award\b|max(imum)?\b|ignore\b|do not (accept|allow)\b|reject\b"
+                         r"|d?[MAB]\d+(ft)?\b(?!\s*=)|SC\s?\d*\b)", re.I)
 
 
 def context_strips_of(question):
@@ -5825,6 +5829,12 @@ def context_html(connection, question, stem_image):
     if isinstance(stem_image, str) and SNAPSHOT_ADDRESS.fullmatch(stem_image):
         html_parts.append(f"<p>Question {escape(question['group_label'])}: the information you need</p>"
                           f'<img src="{escape(stem_image)}" data-size="full">')
+    elif question["context_text"]:
+        # No picture (set up with a chatbot): the chatbot's text instead,
+        # each line on its own line, all made safe
+        lines = [escape(line) for line in question["context_text"].splitlines() if line.strip()]
+        html_parts.append(f"<p>Question {escape(question['group_label'])}: the information you need</p>"
+                          f"<p>{Markup('<br>').join(lines)}</p>")
     # Each earlier part's answer lines, made safe (leaving out the lines that
     # are only for the marker). A mark scheme whose tables are PICTURES has
     # no text to read, so some (or all) can be empty.
