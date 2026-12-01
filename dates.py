@@ -76,3 +76,31 @@ def uk_time(value):
     if not value:
         return ""
     return datetime.fromisoformat(value).astimezone(UK).strftime("%H:%M")
+
+
+def uk_to_utc(day, time):
+    """Turn a UK date and time typed on a page ("2026-12-02" and "17:30")
+    into a UTC time for saving, e.g. "2026-12-02T17:30:00+00:00". (In
+    summer, UK time is an hour ahead of UTC, so 17:30 becomes 16:30 UTC.)
+    Gives None if either isn't a real date / time."""
+    try:
+        local = datetime.fromisoformat(f"{day}T{time}").replace(tzinfo=UK)
+    except (TypeError, ValueError):
+        return None
+    return local.astimezone(timezone.utc).isoformat(timespec="seconds")
+
+
+def uk_parts(value):
+    """The other way: a saved UTC time as the UK date and time a page's date
+    and time boxes need, e.g. ("2026-12-02", "17:30"). ("", "") if empty."""
+    if not value:
+        return "", ""
+    local = datetime.fromisoformat(value).astimezone(UK)
+    return local.strftime("%Y-%m-%d"), local.strftime("%H:%M")
+
+
+def uk_day_date(value):
+    """A saved time as its UK day and date, e.g. "Tue 02/12/2026"."""
+    if not value:
+        return ""
+    return datetime.fromisoformat(value).astimezone(UK).strftime("%a %d/%m/%Y")

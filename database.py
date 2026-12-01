@@ -602,6 +602,64 @@ def create_table():
     #        the mark scheme. Empty for anything else.
     add_column_if_missing(connection, "error_entries", "context", "TEXT")
 
+    # --- Phase 5, S1: planning study sessions --------------------------------
+    # study_sessions: one planned study session (a timebox) in a subject.
+    #   title            e.g. "Biology session"
+    #   planned_start    when it's meant to start (UTC, like every saved time)
+    #   focus_topic_id / focus_subtopic_id
+    #                    what it's mainly about (optional): the Start button
+    #                    will say e.g. "Start Biology: Mitosis session NOW"
+    #   status           "planned" for now; running / paused / finished come
+    #                    with S3 (running a session)
+    #   started_at / finished_at  the real start and end (S3 / S5)
+    #   deleted_at       NULL = not in the Bin
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS study_sessions (
+            id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject_id         INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+            title              TEXT NOT NULL DEFAULT '',
+            planned_start      TEXT,
+            focus_topic_id     INTEGER REFERENCES topics(id) ON DELETE SET NULL,
+            focus_subtopic_id  INTEGER REFERENCES subtopics(id) ON DELETE SET NULL,
+            status             TEXT NOT NULL DEFAULT 'planned',
+            started_at         TEXT,
+            finished_at        TEXT,
+            created_at         TEXT NOT NULL,
+            last_edited_at     TEXT NOT NULL,
+            deleted_at         TEXT
+        )
+        """
+    )
+    # session_items: the session's FLOW, in order: tasks and breaks.
+    #   kind          "task" or "break"
+    #   name          what the task is, e.g. "Past paper questions on mitosis"
+    #   minutes       how long it's planned to take (every task and break has one)
+    #   destination   where in the app it happens (SESSION_DESTINATIONS in
+    #                 app.py), e.g. "training" or "flashcards"
+    #   set_id        for the Training ground: which question set (SET NULL:
+    #                 if the set is deleted for good, the task stays)
+    #   topic_id / subtopic_id   what it's about (optional)
+    #   todos         its to-dos, as JSON: [{"text": "...", "done": false}, ...]
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS session_items (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id   INTEGER NOT NULL REFERENCES study_sessions(id) ON DELETE CASCADE,
+            position     INTEGER NOT NULL,
+            kind         TEXT NOT NULL DEFAULT 'task',
+            name         TEXT NOT NULL DEFAULT '',
+            minutes      INTEGER,
+            destination  TEXT NOT NULL DEFAULT '',
+            set_id       INTEGER REFERENCES question_sets(id) ON DELETE SET NULL,
+            topic_id     INTEGER REFERENCES topics(id) ON DELETE SET NULL,
+            subtopic_id  INTEGER REFERENCES subtopics(id) ON DELETE SET NULL,
+            todos        TEXT NOT NULL DEFAULT '[]',
+            created_at   TEXT NOT NULL
+        )
+        """
+    )
+
     # --- LG4: which resources a note was "taken from" ----------------------
     # One row per (note, resource) pair, so a note can have several sources
     # (e.g. a textbook chapter AND a video). PRIMARY KEY on the pair means

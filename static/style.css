@@ -3561,3 +3561,89 @@ body.embedded .hidden-embedded {
     max-height: 260px;
     overflow: auto;
 }
+
+/* ====================================================================
+   SESSIONS (Phase 5)
+   ==================================================================== */
+
+/* The flow on a session's plan page: one box per task or break */
+.flow-list {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+}
+
+.flow-item {
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: var(--surface);
+}
+
+/* A break: paler, with an amber edge, so tasks and breaks look different */
+.flow-break {
+    border-left-color: var(--amber);
+    background: var(--bg);
+}
+
+/* A row of boxes inside a task: wraps onto more lines on small screens */
+.flow-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+}
+
+.flow-row + .flow-row,
+.flow-todos {
+    margin-top: 8px;
+}
+
+/* The task number ("1.", "2.") */
+.flow-number {
+    font-weight: 700;
+    color: var(--accent);
+    min-width: 1.5em;
+}
+
+/* The task's name takes the room left over */
+.flow-name {
+    flex: 1 1 220px;
+    min-width: 0;
+    max-width: none;
+}
+
+.flow-minutes input {
+    width: 5.5em;
+}
+
+/* ↑ ↓ ✕ at the end of the first row */
+.flow-buttons {
+    display: inline-flex;
+    gap: 4px;
+}
+
+/* The task's to-dos: a short list of text boxes */
+.flow-todo-list {
+    list-style: none;
+    margin: 4px 0;
+    padding: 0;
+}
+
+.flow-todo-list li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.flow-todo-list input {
+    flex: 1;
+    max-width: none;
+}
+
+.flow-status:empty {
+    display: none;
+}

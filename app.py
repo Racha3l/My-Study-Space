@@ -44,7 +44,8 @@ from markupsafe import Markup, escape
 
 # Our own functions and settings, from our other files.
 from database import create_table, get_connection
-from dates import now_for_saving, today_uk, uk_date, uk_datetime, uk_time
+from dates import (now_for_saving, today_uk, uk_date, uk_datetime, uk_day_date, uk_parts, uk_time,
+                   uk_to_utc, UK)
 # Our scheduling helpers (FSRS), from scheduling.py.
 import scheduling
 from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_DAYS,
@@ -66,6 +67,8 @@ app.add_template_filter(uk_date)
 app.add_template_filter(uk_datetime)
 # uk_time shows just the time, e.g. 14:05 (used by the Past work timeline)
 app.add_template_filter(uk_time)
+# e.g. {{ session["planned_start"] | uk_day_date }} -> "Tue 02/12/2026"
+app.add_template_filter(uk_day_date)
 
 # The biggest upload Flask will accept in one go, in bytes
 # (1 MB = 1024 * 1024 bytes). Anything bigger is refused before it's saved.
@@ -1091,7 +1094,7 @@ def note_file(subject_id, note_id):
 # The Bin pages, by the short name forms use for them (see back_to_bin).
 BIN_PAGES = {"notes": "notes_bin", "errors": "error_bin", "quiz": "quiz_bin",
              "meta": "meta_bin", "resources": "resources_bin", "training": "training_bin",
-             "all": "bin_all"}
+             "sessions": "sessions_bin", "all": "bin_all"}
 
 
 def bin_status(subject_id):
@@ -1136,6 +1139,10 @@ def bin_status(subject_id):
         "SELECT COUNT(*) FROM question_sets WHERE subject_id = ? AND deleted_at IS NOT NULL",
         (subject_id,),
     ).fetchone()[0]
+    sessions_count = connection.execute(
+        "SELECT COUNT(*) FROM study_sessions WHERE subject_id = ? AND deleted_at IS NOT NULL",
+        (subject_id,),
+    ).fetchone()[0]
     meta_count = connection.execute(
         "SELECT COUNT(*) FROM meta_questions "
         "JOIN subtopics ON meta_questions.subtopic_id = subtopics.id "
@@ -1152,7 +1159,7 @@ def bin_status(subject_id):
     connection.close()
 
     total = (notes_row["count"] + errors_count + quiz_count + meta_count + resources_row["count"]
-             + training_count)
+             + training_count + sessions_count)
     total_bytes = notes_row["bytes"] + resources_row["bytes"]
     is_full = (total >= BIN_REMINDER_NOTES
                or total_bytes >= BIN_REMINDER_MB * 1024 * 1024)
@@ -1166,6 +1173,7 @@ def bin_status(subject_id):
         "meta": meta_count,
         "resources": resources_row["count"],
         "training": training_count,
+        "sessions": sessions_count,
         "count": total,
         "bytes": total_bytes,
         "remind": is_full and not is_snoozed,
@@ -1422,7 +1430,7 @@ def empty_error_bin(subject_id):
 @app.route("/subjects/<int:subject_id>/bin")
 def bin_all(subject_id):
     """Show everything in this subject's Bin, newest first, labelled by section.
-    ?section=notes, errors, quiz, meta, resources or training shows just one section."""
+    ?section=notes, errors, quiz, meta, resources, training or sessions shows just one section."""
     subject = get_subject(subject_id)
     section = request.args.get("section", "")
 
@@ -1500,6 +1508,18 @@ def bin_all(subject_id):
                 "restore_url": url_for("restore_question_set", subject_id=subject_id, set_id=qset["id"]),
                 "delete_url": url_for("delete_question_set_for_good", subject_id=subject_id, set_id=qset["id"]),
             })
+    if section in ("", "sessions"):
+        for session in binned_sessions(subject_id):
+            items.append({
+                "section": "sessions",
+                "title": session["title"],
+                "icon": "⏱",
+                "where": f"Planned for {uk_datetime(session['planned_start'])}" if session["planned_start"] else "",
+                "deleted_at": session["deleted_at"],
+                "size": None,
+                "restore_url": url_for("restore_session", subject_id=subject_id, session_id=session["id"]),
+                "delete_url": url_for("delete_session_for_good", subject_id=subject_id, session_id=session["id"]),
+            })
     # Newest deletions first, across all sections. key= says what to sort
     # by; reverse=True means biggest (latest) first.
     items.sort(key=lambda item: item["deleted_at"], reverse=True)
@@ -1525,6 +1545,8 @@ def empty_all_bins(subject_id):
         delete_resource_forever(connection, resource)
     for qset in binned_sets(subject_id):
         delete_set_forever(connection, qset)
+    # Sessions (their tasks go with them)
+    connection.execute("DELETE FROM study_sessions WHERE subject_id = ? AND deleted_at IS NOT NULL", (subject_id,))
     connection.commit()
     connection.close()
     return redirect(url_for("bin_all", subject_id=subject_id))
@@ -6634,6 +6656,401 @@ def empty_training_bin(subject_id):
     connection.commit()
     connection.close()
     return back_to_bin(subject_id, "training")
+
+
+# --- Phase 5, S1: planning study sessions ---------------------------------------
+# A study session is a timebox: a date, a start time and a FLOW of tasks and
+# breaks, each with a number of minutes. Tasks say where in the app they
+# happen (so S3 can take you there) and have to-dos. Running a session
+# (timers, pop-ups) comes in S3 and S4.
+
+# Where a task can happen. The key is saved; the label is shown.
+SESSION_DESTINATIONS = {
+    "learning": "📖 Learning ground",
+    "training": "🎯 Training ground",
+    "flashcards": "🃏 Flashcards review",
+    "blurting": "🧠 Blurting review",
+    "errors": "❌ Error log retest",
+    "notes": "📝 Notes",
+    "meta": "❓ Meta-questions",
+    "review": "🔁 Subtopic review",
+    "off": "✏️ Off the app (e.g. on paper)",
+}
+app.add_template_global(SESSION_DESTINATIONS, "session_destinations")
+
+# The start of every question about sessions: each session with its focus's
+# names (LEFT JOIN: the focus is optional).
+SESSION_SELECT = (
+    "SELECT study_sessions.*, focus_topic.name AS focus_topic_name, "
+    "       focus_sub.name AS focus_subtopic_name, sub_topic.name AS focus_sub_topic_name "
+    "FROM study_sessions "
+    "LEFT JOIN topics AS focus_topic ON study_sessions.focus_topic_id = focus_topic.id "
+    "LEFT JOIN subtopics AS focus_sub ON study_sessions.focus_subtopic_id = focus_sub.id "
+    "LEFT JOIN topics AS sub_topic ON focus_sub.topic_id = sub_topic.id "
+)
+
+
+def session_focus(session):
+    """A session's focus in words: "Cells › Mitosis", "Cells" or ""."""
+    if session["focus_subtopic_id"]:
+        return f"{session['focus_sub_topic_name']} › {session['focus_subtopic_name']}"
+    if session["focus_topic_id"]:
+        return session["focus_topic_name"]
+    return ""
+app.add_template_global(session_focus)
+
+
+def get_session(subject_id, session_id):
+    """Find a session in this subject (in the Bin or not), or show 404."""
+    connection = get_connection()
+    row = connection.execute(SESSION_SELECT + "WHERE study_sessions.id = ? AND study_sessions.subject_id = ?",
+                             (session_id, subject_id)).fetchone()
+    connection.close()
+    if row is None:
+        abort(404)
+    return row
+
+
+def session_items_of(session_id):
+    """A session's flow (tasks and breaks), in order."""
+    connection = get_connection()
+    rows = connection.execute("SELECT * FROM session_items WHERE session_id = ? ORDER BY position, id",
+                              (session_id,)).fetchall()
+    connection.close()
+    return rows
+
+
+def item_place(item):
+    """Where a task is filed, as the dropdowns' value: "topic-3",
+    "subtopic-7" or "" (none chosen)."""
+    if item["subtopic_id"]:
+        return f"subtopic-{item['subtopic_id']}"
+    if item["topic_id"]:
+        return f"topic-{item['topic_id']}"
+    return ""
+
+
+def session_item(subject_id, item):
+    """One task or break as the plan page (session_plan.js) needs it."""
+    try:
+        todos = json.loads(item["todos"] or "[]")
+    except ValueError:
+        todos = []
+    return {
+        "id": item["id"], "kind": item["kind"], "name": item["name"], "minutes": item["minutes"],
+        "destination": item["destination"], "set_id": item["set_id"], "place": item_place(item),
+        "todos": todos,
+        "save_url": url_for("save_session_item", subject_id=subject_id, item_id=item["id"]),
+        "delete_url": url_for("delete_session_item", subject_id=subject_id, item_id=item["id"]),
+    }
+
+
+def session_minutes(items):
+    """How long a flow is altogether, in minutes (tasks AND breaks)."""
+    return sum(item["minutes"] or 0 for item in items)
+
+
+def minutes_text(minutes):
+    """A number of minutes in words: "45 min", "1 h", "1 h 35 min"."""
+    hours, mins = divmod(int(minutes or 0), 60)
+    if hours and mins:
+        return f"{hours} h {mins} min"
+    return f"{hours} h" if hours else f"{mins} min"
+app.add_template_global(minutes_text)
+
+
+def session_row(subject_id, session):
+    """One session for the Sessions tab's lists, with its times in words."""
+    items = session_items_of(session["id"])
+    total = session_minutes(items)
+    start = datetime.fromisoformat(session["planned_start"]) if session["planned_start"] else None
+    return {
+        "session": session,
+        "tasks": sum(1 for item in items if item["kind"] == "task"),
+        "total": total,
+        # e.g. "17:00–18:35" (UK time)
+        "times": (f"{uk_time(session['planned_start'])}–"
+                  f"{uk_time((start + timedelta(minutes=total)).isoformat())}") if start else "",
+    }
+
+
+# The Sessions tab: Coming up (today onwards, soonest first) and Past (most
+# recent first). ?binned=5 = a session just moved to the Bin ("Undo").
+@app.route("/subjects/<int:subject_id>/sessions")
+def sessions(subject_id):
+    """List this subject's sessions."""
+    subject = get_subject(subject_id)
+    connection = get_connection()
+    rows = connection.execute(SESSION_SELECT + "WHERE study_sessions.subject_id = ? "
+                              "AND study_sessions.deleted_at IS NULL ORDER BY study_sessions.planned_start",
+                              (subject_id,)).fetchall()
+    binned = None
+    binned_id = request.args.get("binned", type=int)
+    if binned_id:
+        binned = connection.execute("SELECT id, title FROM study_sessions WHERE id = ? AND subject_id = ? "
+                                    "AND deleted_at IS NOT NULL", (binned_id, subject_id)).fetchone()
+    connection.close()
+    # The start of today in the UK, as UTC text (saved times are UTC text,
+    # which sorts in time order, so comparing the text works)
+    today_start = uk_to_utc(today_uk().isoformat(), "00:00")
+    coming = [session_row(subject_id, r) for r in rows if (r["planned_start"] or "") >= today_start]
+    past = [session_row(subject_id, r) for r in reversed(rows) if (r["planned_start"] or "") < today_start]
+    return render_template("sessions.html", subject=subject, coming=coming, past=past,
+                           binned=binned, bin=bin_status(subject_id),
+                           today=today_uk().strftime("%d/%m/%Y"))
+
+
+# "+ Plan a session": a new session for the next whole hour today, then open it.
+@app.route("/subjects/<int:subject_id>/sessions/new", methods=["POST"])
+def new_session(subject_id):
+    """Make a new session and open its plan page."""
+    subject = get_subject(subject_id)
+    next_hour = (datetime.now(UK) + timedelta(hours=1)).replace(minute=0, second=0, microsecond=0)
+    now = now_for_saving()
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO study_sessions (subject_id, title, planned_start, created_at, last_edited_at) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (subject_id, f"{subject['name']} session",
+         next_hour.astimezone(timezone.utc).isoformat(timespec="seconds"), now, now))
+    connection.commit()
+    session_id = cursor.lastrowid
+    connection.close()
+    return redirect(url_for("session_page", subject_id=subject_id, session_id=session_id))
+
+
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>")
+def session_page(subject_id, session_id):
+    """A session's plan page: its details and its flow. Everything autosaves."""
+    subject = get_subject(subject_id)
+    session = get_session(subject_id, session_id)
+    if session["deleted_at"]:
+        return redirect(url_for("sessions_bin", subject_id=subject_id))
+    day, time = uk_parts(session["planned_start"])
+    focus = (f"subtopic-{session['focus_subtopic_id']}" if session["focus_subtopic_id"]
+             else f"topic-{session['focus_topic_id']}" if session["focus_topic_id"] else "")
+    connection = get_connection()
+    question_sets = connection.execute(
+        "SELECT id, title FROM question_sets WHERE subject_id = ? AND deleted_at IS NULL ORDER BY title",
+        (subject_id,)).fetchall()
+    connection.close()
+    return render_template(
+        "session_plan.html",
+        subject=subject,
+        session=session,
+        day=day, time=time, focus=focus,
+        items=[session_item(subject_id, item) for item in session_items_of(session_id)],
+        tree=get_folder_tree(subject_id),
+        question_sets=question_sets,
+    )
+
+
+# Autosave for a session's details. session_plan.js sends JSON:
+# {"title": "...", "day": "2026-12-02", "time": "17:30", "focus": "subtopic-7" or ""}
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/save", methods=["POST"])
+def save_session(subject_id, session_id):
+    """Save a session's title, date, start time and focus. Replies with JSON."""
+    get_subject(subject_id)
+    session = get_session(subject_id, session_id)
+    data = request.get_json(silent=True) or {}
+    title = str(data.get("title", session["title"])).strip()[:200] or "Study session"
+    old_day, old_time = uk_parts(session["planned_start"])
+    planned = uk_to_utc(data.get("day", old_day), data.get("time", old_time))
+    if planned is None:
+        return jsonify(saved=False, error="Choose a date and a start time."), 400
+    # The focus: a topic, a subtopic, or none ("")
+    spot = read_place(subject_id, data.get("focus", "")) or (None, None)
+    connection = get_connection()
+    connection.execute(
+        "UPDATE study_sessions SET title = ?, planned_start = ?, focus_topic_id = ?, focus_subtopic_id = ?, "
+        "last_edited_at = ? WHERE id = ?",
+        (title, planned, spot[0], spot[1], now_for_saving(), session_id))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, saved_at=uk_time(now_for_saving()))
+
+
+def get_session_item(subject_id, item_id):
+    """Find a task or break (of a session in this subject), or show 404."""
+    connection = get_connection()
+    row = connection.execute(
+        "SELECT session_items.* FROM session_items "
+        "JOIN study_sessions ON session_items.session_id = study_sessions.id "
+        "WHERE session_items.id = ? AND study_sessions.subject_id = ?", (item_id, subject_id)).fetchone()
+    connection.close()
+    if row is None:
+        abort(404)
+    return row
+
+
+# "+ Add task" / "+ Add break". JSON {"kind": "task" | "break"}.
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/items/new", methods=["POST"])
+def new_session_item(subject_id, session_id):
+    """Add a task (25 min, about the session's focus) or a break (5 min)
+    to the end of the flow. Replies with it as JSON."""
+    get_subject(subject_id)
+    session = get_session(subject_id, session_id)
+    kind = "break" if (request.get_json(silent=True) or {}).get("kind") == "break" else "task"
+    items = session_items_of(session_id)
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO session_items (session_id, position, kind, name, minutes, topic_id, subtopic_id, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (session_id, (items[-1]["position"] + 1) if items else 1, kind,
+         "Break" if kind == "break" else "", 5 if kind == "break" else 25,
+         None if kind == "break" else session["focus_topic_id"],
+         None if kind == "break" else session["focus_subtopic_id"], now_for_saving()))
+    connection.execute("UPDATE study_sessions SET last_edited_at = ? WHERE id = ?", (now_for_saving(), session_id))
+    connection.commit()
+    item_id = cursor.lastrowid
+    connection.close()
+    return jsonify(saved=True, item=session_item(subject_id, get_session_item(subject_id, item_id)))
+
+
+# Autosave for one task or break. JSON with any of: name, minutes,
+# destination, set_id, place, todos ([{"text", "done"}, ...]).
+@app.route("/subjects/<int:subject_id>/sessions/items/<int:item_id>/save", methods=["POST"])
+def save_session_item(subject_id, item_id):
+    """Save a task or break. Replies with JSON."""
+    get_subject(subject_id)
+    item = get_session_item(subject_id, item_id)
+    data = request.get_json(silent=True) or {}
+    name = str(data.get("name", item["name"])).strip()[:200]
+    # Minutes: a whole number from 1 to 600 (10 hours), or empty while typing
+    try:
+        minutes = int(data.get("minutes", item["minutes"]))
+        minutes = minutes if 1 <= minutes <= 600 else None
+    except (TypeError, ValueError):
+        minutes = None
+    destination = data.get("destination", item["destination"])
+    if destination not in SESSION_DESTINATIONS and destination != "":
+        return jsonify(saved=False, error="Unknown place in the app."), 400
+    # A question set only for the Training ground, and only one of this subject's
+    set_id = data.get("set_id", item["set_id"]) if destination == "training" else None
+    if set_id is not None:
+        if not isinstance(set_id, int) or isinstance(set_id, bool):
+            set_id = None
+        else:
+            get_set(subject_id, set_id)   # 404 if it isn't this subject's
+    spot = read_place(subject_id, data.get("place", item_place(item))) or (None, None)
+    # To-dos: a list of {"text", "done"}, each text cut to 300 characters
+    todos = data.get("todos")
+    if isinstance(todos, list):
+        todos = [{"text": str(t.get("text", ""))[:300], "done": bool(t.get("done"))}
+                 for t in todos[:50] if isinstance(t, dict)]
+        todos_json = json.dumps(todos)
+    else:
+        todos_json = item["todos"]
+    connection = get_connection()
+    connection.execute(
+        "UPDATE session_items SET name = ?, minutes = ?, destination = ?, set_id = ?, topic_id = ?, "
+        "subtopic_id = ?, todos = ? WHERE id = ?",
+        (name, minutes, destination, set_id, spot[0], spot[1], todos_json, item_id))
+    connection.execute("UPDATE study_sessions SET last_edited_at = ? WHERE id = ?",
+                       (now_for_saving(), item["session_id"]))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, saved_at=uk_time(now_for_saving()))
+
+
+# ✕ Remove a task or break (the page asks first if it has anything in it).
+@app.route("/subjects/<int:subject_id>/sessions/items/<int:item_id>/delete", methods=["POST"])
+def delete_session_item(subject_id, item_id):
+    get_subject(subject_id)
+    item = get_session_item(subject_id, item_id)
+    connection = get_connection()
+    connection.execute("DELETE FROM session_items WHERE id = ?", (item_id,))
+    connection.execute("UPDATE study_sessions SET last_edited_at = ? WHERE id = ?",
+                       (now_for_saving(), item["session_id"]))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+# ↑ ↓: the new order. JSON {"ids": [12, 9, 14]} (every item, in order).
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/order", methods=["POST"])
+def order_session_items(subject_id, session_id):
+    get_subject(subject_id)
+    get_session(subject_id, session_id)
+    ids = (request.get_json(silent=True) or {}).get("ids")
+    own = {item["id"] for item in session_items_of(session_id)}
+    if not isinstance(ids, list) or set(ids) != own:
+        return jsonify(saved=False, error="The list has changed: reload the page."), 400
+    connection = get_connection()
+    for position, item_id in enumerate(ids, start=1):
+        connection.execute("UPDATE session_items SET position = ? WHERE id = ?", (position, item_id))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True)
+
+
+# --- Sessions and the Bin ---
+
+def binned_sessions(subject_id):
+    """The sessions in this subject's Bin, most recently deleted first."""
+    connection = get_connection()
+    rows = connection.execute(SESSION_SELECT + "WHERE study_sessions.subject_id = ? "
+                              "AND study_sessions.deleted_at IS NOT NULL ORDER BY study_sessions.deleted_at DESC",
+                              (subject_id,)).fetchall()
+    connection.close()
+    return rows
+
+
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/delete", methods=["POST"])
+def delete_session(subject_id, session_id):
+    """Move a session to the Bin."""
+    get_subject(subject_id)
+    get_session(subject_id, session_id)
+    connection = get_connection()
+    connection.execute("UPDATE study_sessions SET deleted_at = ? WHERE id = ?", (now_for_saving(), session_id))
+    connection.commit()
+    connection.close()
+    return redirect(url_for("sessions", subject_id=subject_id, binned=session_id))
+
+
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/restore", methods=["POST"])
+def restore_session(subject_id, session_id):
+    """Take a session out of the Bin, then open it."""
+    get_subject(subject_id)
+    get_session(subject_id, session_id)
+    connection = get_connection()
+    connection.execute("UPDATE study_sessions SET deleted_at = NULL WHERE id = ?", (session_id,))
+    connection.commit()
+    connection.close()
+    return redirect(url_for("session_page", subject_id=subject_id, session_id=session_id))
+
+
+@app.route("/subjects/<int:subject_id>/sessions/<int:session_id>/delete-forever", methods=["POST"])
+def delete_session_for_good(subject_id, session_id):
+    """Delete one session from the Bin for good (its tasks go with it)."""
+    get_subject(subject_id)
+    session = get_session(subject_id, session_id)
+    if not session["deleted_at"]:
+        abort(400)
+    connection = get_connection()
+    connection.execute("DELETE FROM study_sessions WHERE id = ?", (session_id,))
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "sessions")
+
+
+@app.route("/subjects/<int:subject_id>/sessions/bin")
+def sessions_bin(subject_id):
+    """Show the sessions in this subject's Bin."""
+    subject = get_subject(subject_id)
+    return render_template("sessions_bin.html", subject=subject, items=binned_sessions(subject_id),
+                           bin=bin_status(subject_id))
+
+
+@app.route("/subjects/<int:subject_id>/sessions/bin/empty", methods=["POST"])
+def empty_sessions_bin(subject_id):
+    """Delete every SESSION in this subject's Bin for good."""
+    get_subject(subject_id)
+    connection = get_connection()
+    connection.execute("DELETE FROM study_sessions WHERE subject_id = ? AND deleted_at IS NOT NULL", (subject_id,))
+    connection.commit()
+    connection.close()
+    return back_to_bin(subject_id, "sessions")
 
 
 # Give older items an estimated completion time (see the function above).

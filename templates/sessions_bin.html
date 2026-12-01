@@ -1,0 +1,60 @@
+{# ------------------------------------------------------------------
+   sessions_bin.html: the study sessions in this subject's Bin. Each can
+   be restored or deleted for good (its tasks and breaks go with it).
+   app.py sends this template:
+     subject = the subject you're in
+     items   = the sessions in the Bin, most recently deleted first
+     bin     = what's in the Bin: notes, errors, ..., sessions, count...
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('sessions', subject_id=subject['id']) }}">Sessions</a> &rsaquo; Bin</p>
+
+<div class="page-header">
+    <div>
+        <h1>🗑 Sessions Bin</h1>
+        <p class="muted small">
+            {{ bin.sessions }} session{{ "" if bin.sessions == 1 else "s" }}
+            · They stay here until you restore them or empty the Bin.
+            <a href="{{ url_for('bin_all', subject_id=subject['id']) }}">See everything in the Bin</a>
+        </p>
+    </div>
+    {% if items %}
+    <form method="post" action="{{ url_for('empty_sessions_bin', subject_id=subject['id']) }}"
+          data-confirm="Delete all {{ bin.sessions }} sessions in the Bin for good? This can't be undone.">
+        <input type="hidden" name="back" value="sessions">
+        <button type="submit" class="button button-danger">Empty Sessions Bin</button>
+    </form>
+    {% endif %}
+</div>
+
+{% if items %}
+<ul class="card item-list note-list">
+    {% for s in items %}
+    <li>
+        <span>
+            <span aria-hidden="true">⏱</span>
+            <strong>{{ s["title"] }}</strong>
+            <span class="muted small note-path">
+                {% if s["planned_start"] %}Planned for {{ s["planned_start"] | uk_datetime }} · {% endif %}Deleted {{ s["deleted_at"] | uk_datetime }}
+            </span>
+        </span>
+        <span class="header-actions">
+            <form method="post" action="{{ url_for('restore_session', subject_id=subject['id'], session_id=s['id']) }}">
+                <button type="submit" class="button button-secondary button-small">Restore</button>
+            </form>
+            <form method="post" action="{{ url_for('delete_session_for_good', subject_id=subject['id'], session_id=s['id']) }}"
+                  data-confirm="Delete &quot;{{ s['title'] | truncate(60, end='…') }}&quot; for good? This can't be undone.">
+                <input type="hidden" name="back" value="sessions">
+                <button type="submit" class="button button-danger button-small">Delete forever</button>
+            </form>
+        </span>
+    </li>
+    {% endfor %}
+</ul>
+{% else %}
+<p class="empty">The Sessions Bin is empty.</p>
+{% endif %}
+{% endblock %}

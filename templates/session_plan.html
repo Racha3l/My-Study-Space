@@ -1,0 +1,163 @@
+{# ------------------------------------------------------------------
+   session_plan.html: planning ONE study session (Phase 5, S1). Its
+   details (title, date, start time, focus) and its FLOW: tasks and breaks,
+   each with minutes. Everything autosaves (static/js/session_plan.js).
+   The rows of the flow are made by session_plan.js from the two blank
+   copies (<template>s) at the bottom, filled in with the saved data.
+   app.py sends this template (see session_page() in app.py):
+     subject       = the subject you're in
+     session       = this session
+     day / time    = its start, in UK time, for the date and time boxes
+     focus         = "topic-N", "subtopic-N" or "" (no focus)
+     items         = its flow, in order (see session_item() in app.py)
+     tree          = topics with their subtopics (for the "where" choices)
+     question_sets = this subject's question sets (for Training ground tasks)
+     session_destinations = where a task can happen (a template global)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+{% from "place_options.html" import place_options %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('sessions', subject_id=subject['id']) }}">Sessions</a> &rsaquo; {{ session["title"] }}</p>
+
+<div class="note-header">
+    <h1 class="entry-title">⏱ Plan a session</h1>
+    <span id="save-status" class="save-status" aria-live="polite">All changes saved</span>
+</div>
+<div class="note-meta">
+    <span class="muted small">Created {{ session["created_at"] | uk_datetime }}</span>
+    <span class="spacer"></span>
+    <form method="post" action="{{ url_for('delete_session', subject_id=subject['id'], session_id=session['id']) }}">
+        <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
+    </form>
+</div>
+
+{# --- The session's details. Each box has data-detail="..." naming what it
+     saves (session_plan.js). --- #}
+<div class="card">
+    <label for="session-title">Name</label>
+    <input type="text" id="session-title" data-detail="title" value="{{ session['title'] }}" maxlength="200">
+    <div class="field-grid">
+        <div>
+            {# The browser shows its own calendar; on a UK computer it reads DD/MM/YYYY #}
+            <label for="session-day">Date</label>
+            <input type="date" id="session-day" data-detail="day" value="{{ day }}">
+        </div>
+        <div>
+            <label for="session-time">Start time</label>
+            <input type="time" id="session-time" data-detail="time" value="{{ time }}" step="60">
+        </div>
+        <div>
+            {# What the session is mainly about (optional) #}
+            <label for="session-focus">Focus (optional)</label>
+            <select id="session-focus" data-detail="focus">
+                <option value="" {{ "selected" if not focus }}>No particular topic</option>
+                {{ place_options(tree, focus or "none") }}
+            </select>
+        </div>
+    </div>
+</div>
+
+{# --- The flow: tasks and breaks, in order --- #}
+<div class="card">
+    <div class="page-header card-header">
+        <h2>The flow</h2>
+        {# e.g. "Thu 03/12/2026 · 3 tasks · 2 breaks · 1 h 35 min · 17:00–18:35"
+           (session_plan.js), always in UK style #}
+        <span class="muted small" id="flow-total"></span>
+    </div>
+    <p class="muted small">Tasks and breaks in the order you'll do them. Every one has a number of minutes;
+        a task also says where in the app it happens, so the session can take you there.</p>
+    <ol class="flow-list" id="flow-list"></ol>
+    <p class="empty" id="flow-empty" hidden>Nothing planned yet: add a task to start.</p>
+    <div class="meta-add-row">
+        <button type="button" class="button" id="add-task">+ Add task</button>
+        <button type="button" class="button button-secondary" id="add-break">+ Add break</button>
+        <span class="save-error small" id="flow-error" aria-live="polite"></span>
+    </div>
+</div>
+
+{# ===== The blank copies session_plan.js fills in for each row ===== #}
+
+{# A task. data-field="..." names what each box saves. #}
+<template id="task-template">
+    <li class="flow-item flow-task">
+        <div class="flow-row">
+            <span class="flow-number" data-number></span>
+            <input type="text" class="flow-name" data-field="name" maxlength="200"
+                   placeholder="The task, e.g. Past paper questions on mitosis" aria-label="Task">
+            <label class="mini-label flow-minutes">Minutes
+                <input type="number" data-field="minutes" min="1" max="600"></label>
+            {# ↑ ↓ move it; ✕ removes it #}
+            <span class="flow-buttons">
+                <button type="button" class="button button-secondary button-small" data-move="up" title="Move up" aria-label="Move up">↑</button>
+                <button type="button" class="button button-secondary button-small" data-move="down" title="Move down" aria-label="Move down">↓</button>
+                <button type="button" class="button button-secondary button-small" data-remove title="Remove" aria-label="Remove">✕</button>
+            </span>
+        </div>
+        <div class="flow-row flow-where">
+            <label class="mini-label">Where in the app
+                <select data-field="destination">
+                    <option value="">Choose…</option>
+                    {% for key, label in session_destinations.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+                </select></label>
+            {# Only for the Training ground: which question set #}
+            <label class="mini-label" data-set-box hidden>Question set
+                <select data-field="set_id">
+                    <option value="">Choose a set…</option>
+                    {% for qs in question_sets %}<option value="{{ qs['id'] }}">{{ qs["title"] }}</option>{% endfor %}
+                </select></label>
+            <label class="mini-label">Topic / subtopic
+                <select data-field="place">
+                    <option value="">Any</option>
+                    {{ place_options(tree, "none") }}
+                </select></label>
+        </div>
+        {# The task's to-dos (S3 will let you tick them off) #}
+        <div class="flow-todos">
+            <span class="small muted">To-dos</span>
+            <ul class="flow-todo-list" data-todos></ul>
+            <button type="button" class="link-button small" data-add-todo>+ Add a to-do</button>
+        </div>
+        <span class="small muted flow-status" data-status aria-live="polite"></span>
+    </li>
+</template>
+
+{# A break: just its minutes #}
+<template id="break-template">
+    <li class="flow-item flow-break">
+        <div class="flow-row">
+            <span class="flow-number" data-number></span>
+            <span class="flow-name">☕ Break</span>
+            <label class="mini-label flow-minutes">Minutes
+                <input type="number" data-field="minutes" min="1" max="600"></label>
+            <span class="flow-buttons">
+                <button type="button" class="button button-secondary button-small" data-move="up" title="Move up" aria-label="Move up">↑</button>
+                <button type="button" class="button button-secondary button-small" data-move="down" title="Move down" aria-label="Move down">↓</button>
+                <button type="button" class="button button-secondary button-small" data-remove title="Remove" aria-label="Remove">✕</button>
+            </span>
+        </div>
+        <span class="small muted flow-status" data-status aria-live="polite"></span>
+    </li>
+</template>
+
+{# One to-do: a text box and ✕ #}
+<template id="todo-template">
+    <li>
+        <input type="text" data-todo maxlength="300" placeholder="e.g. Questions 1–4" aria-label="To-do">
+        <button type="button" class="link-button small" data-remove-todo aria-label="Remove this to-do">✕</button>
+    </li>
+</template>
+
+{# Data for session_plan.js. tojson makes it safe to put in the page. #}
+<script type="application/json" id="plan-data">
+{{ {
+    "items": items,
+    "save_url": url_for("save_session", subject_id=subject["id"], session_id=session["id"]),
+    "add_url": url_for("new_session_item", subject_id=subject["id"], session_id=session["id"]),
+    "order_url": url_for("order_session_items", subject_id=subject["id"], session_id=session["id"])
+} | tojson }}
+</script>
+<script src="{{ url_for('static', filename='js/session_plan.js') }}"></script>
+{% endblock %}

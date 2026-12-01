@@ -1,0 +1,75 @@
+{# ------------------------------------------------------------------
+   sessions.html: the ⏱ Sessions tab (Phase 5). Your planned study
+   sessions: Coming up (today onwards, soonest first) and Past (most
+   recent first). Each opens its plan page.
+   app.py sends this template (see sessions() in app.py):
+     subject = the subject you're in
+     coming  = sessions from today on; past = earlier ones. Each is
+               {"session", "tasks" (how many), "total" (minutes), "times" ("17:00–18:35")}
+     binned  = a session just moved to the Bin (for "Undo"), or nothing
+     bin     = what's in the Bin (for the Bin button's number)
+     today   = today's date, e.g. "02/12/2026" (to say "Today")
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{# One session in a list: its title, day, times, focus and size #}
+{% macro session_line(row) %}
+{% set s = row.session %}
+<li>
+    <a href="{{ url_for('session_page', subject_id=subject['id'], session_id=s['id']) }}">
+        <strong>{{ s["title"] }}</strong>
+    </a>
+    <span class="muted small note-path">
+        {# "Today" instead of the date when it's today #}
+        {{ "Today" if (s["planned_start"] | uk_date) == today else s["planned_start"] | uk_day_date }}
+        {% if row.times %}· {{ row.times }}{% endif %}
+        {% if session_focus(s) %}· {{ session_focus(s) }}{% endif %}
+        · {{ row.tasks }} task{{ "" if row.tasks == 1 else "s" }}
+        {% if row.total %}· {{ minutes_text(row.total) }}{% endif %}
+    </span>
+</li>
+{% endmacro %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>⏱ Sessions</h1>
+        <p class="muted small">Plan timed study sessions: tasks and breaks, each with a duration.</p>
+    </div>
+    <span class="header-actions">
+        {# A form, because it MAKES a session (then opens it) #}
+        <form method="post" action="{{ url_for('new_session', subject_id=subject['id']) }}">
+            <button type="submit" class="button">+ Plan a session</button>
+        </form>
+        <a class="button button-secondary" href="{{ url_for('sessions_bin', subject_id=subject['id']) }}">
+            🗑 Bin
+            {% if bin.sessions %}<span class="notification-badge" aria-label="{{ bin.sessions }} in the Bin">{{ bin.sessions }}</span>{% endif %}
+        </a>
+    </span>
+</div>
+
+{% include "bin_reminder.html" %}
+
+{# A session was just moved to the Bin: offer to undo it #}
+{% if binned %}
+<div class="notice">
+    <span>"{{ binned["title"] }}" was moved to the Bin.</span>
+    <form method="post" action="{{ url_for('restore_session', subject_id=subject['id'], session_id=binned['id']) }}">
+        <button type="submit" class="button button-secondary button-small">Undo</button>
+    </form>
+</div>
+{% endif %}
+
+<h2>Coming up</h2>
+{% if coming %}
+<ul class="card item-list note-list">{% for row in coming %}{{ session_line(row) }}{% endfor %}</ul>
+{% else %}
+<p class="empty">No sessions planned yet. Press <strong>+ Plan a session</strong> to make one.</p>
+{% endif %}
+
+{% if past %}
+<h2>Past</h2>
+<ul class="card item-list note-list">{% for row in past %}{{ session_line(row) }}{% endfor %}</ul>
+{% endif %}
+{% endblock %}

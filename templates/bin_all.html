@@ -6,15 +6,15 @@
      items   = the deleted items, all in the same shape:
                section, title, icon, where, deleted_at, size,
                restore_url, delete_url
-     section = which tab is showing: "" (All), "notes", "errors", "quiz", "meta", "resources" or "training"
-     bin     = what's in the Bin: notes, errors, quiz, meta, resources, training, count (total), bytes, remind
+     section = which tab is showing: "" (All), "notes", "errors", "quiz", "meta", "resources", "training" or "sessions"
+     bin     = what's in the Bin: notes, errors, quiz, meta, resources, training, sessions, count (total), bytes, remind
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
 
 {% block content %}
 {# The name shown for each section #}
-{% set section_names = {"notes": "Notes", "errors": "Error log", "quiz": "Quiz", "meta": "Meta-questions", "resources": "Resources", "training": "Training ground"} %}
+{% set section_names = {"notes": "Notes", "errors": "Error log", "quiz": "Quiz", "meta": "Meta-questions", "resources": "Resources", "training": "Training ground", "sessions": "Sessions"} %}
 
 <div class="page-header">
     <div>
@@ -40,6 +40,8 @@
     <a href="{{ url_for('bin_all', subject_id=subject['id'], section='meta') }}" class="{{ 'active' if section == 'meta' }}">❓ Meta-questions <span class="count">{{ bin.meta }}</span></a>
     <a href="{{ url_for('bin_all', subject_id=subject['id'], section='resources') }}" class="{{ 'active' if section == 'resources' }}">📚 Resources <span class="count">{{ bin.resources }}</span></a>
     <a href="{{ url_for('bin_all', subject_id=subject['id'], section='training') }}" class="{{ 'active' if section == 'training' }}">🎯 Training ground <span class="count">{{ bin.training }}</span></a>
+    {# Phase 5: planned study sessions #}
+    <a href="{{ url_for('bin_all', subject_id=subject['id'], section='sessions') }}" class="{{ 'active' if section == 'sessions' }}">⏱ Sessions <span class="count">{{ bin.sessions }}</span></a>
 </nav>
 
 {% if items %}
