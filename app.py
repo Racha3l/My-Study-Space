@@ -5237,7 +5237,10 @@ def new_question_set(subject_id):
             set_id = cursor.lastrowid
             connection.commit()
             connection.close()
-            return redirect(url_for("question_set_setup", subject_id=subject_id, set_id=set_id))
+            # One-click start: ?auto=1 tells the set-up page to find the
+            # questions straight away and, if it can, open the working
+            # screen (question_finder.js). Otherwise you stay there.
+            return redirect(url_for("question_set_setup", subject_id=subject_id, set_id=set_id, auto=1))
 
     return render_template("training_new.html", subject=subject, tree=get_folder_tree(subject_id),
                            pdfs=pdf_resources(subject_id), categories=ERROR_CATEGORIES,
@@ -5285,6 +5288,8 @@ def question_set_setup(subject_id, set_id):
         subject=subject,
         qset=qset,
         questions=[question_item(subject_id, q) for q in set_questions_of(set_id)],
+        # One-click start: labels left out because they need checking
+        checking=labels_to_check(qset, set_questions_of(set_id)),
         tree=get_folder_tree(subject_id),
         pdfs=pdf_resources(subject_id),
         categories=ERROR_CATEGORIES,
@@ -5427,10 +5432,31 @@ def add_found_questions(subject_id, set_id):
              json.dumps(strips) if strips else None),
         )
         added += 1
+    # One-click start: the labels that were LEFT OUT because they need
+    # checking (sent only by the automatic start), for the working
+    # screen's "⚠ need checking" banner
+    checking = (request.get_json(silent=True) or {}).get("checking")
+    if isinstance(checking, list):
+        labels = [str(label).strip()[:40] for label in checking[:300] if str(label).strip()]
+        connection.execute("UPDATE question_sets SET checking_labels = ? WHERE id = ?",
+                           (json.dumps(labels) if labels else None, set_id))
     connection.execute("UPDATE question_sets SET last_edited_at = ? WHERE id = ?", (now_for_saving(), set_id))
     connection.commit()
     connection.close()
     return jsonify(saved=True, added=added)
+
+
+def labels_to_check(qset, questions):
+    """The labels the one-click start left out (they need checking) that
+    still aren't in the set. They disappear by themselves once added on
+    the Set up page (by 🔍 Find questions or by hand)."""
+    try:
+        labels = json.loads(qset["checking_labels"] or "[]")
+    except ValueError:
+        return []
+    same = lambda text: re.sub(r"\s+", "", text).lower()
+    in_set = {same(q["label"]) for q in questions}
+    return [label for label in labels if same(label) not in in_set]
 
 
 def get_set_question(subject_id, question_id):
@@ -5571,6 +5597,7 @@ def question_set_page(subject_id, set_id):
                                    # just for the heading ("4 questions · 1 not set up yet")
                                    questions=[{"label": q["label"]} for q in ready],
                                    not_ready=len(questions) - len(ready),
+                                   checking=labels_to_check(qset, questions),
                                    unfinished={"last_active": sitting["last_active_at"],
                                                "label": current["label"] if current else None,
                                                "marked": marked, "total": len(ready)})
@@ -5660,6 +5687,8 @@ def question_set_page(subject_id, set_id):
             "continued": choice == "continue",
         },
         not_ready=len(questions) - len(ready),
+        # One-click start: questions left out because they need checking
+        checking=labels_to_check(qset, questions),
         # Meta-questions for each question's two sides (the template draws
         # their boxes), and every one of them in one list (for meta_setup.html)
         metas=metas,

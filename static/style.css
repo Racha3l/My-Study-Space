@@ -3480,3 +3480,14 @@ body.embedded .hidden-embedded {
 #context-block h2 {
     margin-top: 0;
 }
+
+/* One-click start: "⚠ 2 questions need checking…" (amber, like other
+   things that still need finishing) */
+.checking-banner {
+    background: #fff6e5;
+    color: #8a5300;
+    border-left: 4px solid var(--amber);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    margin-bottom: 12px;
+}

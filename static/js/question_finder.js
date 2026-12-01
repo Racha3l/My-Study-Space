@@ -594,6 +594,22 @@ button.addEventListener("click", async function () {
   }
 });
 
+// One found question, as app.py saves it
+function forSaving(q) {
+  return {
+    label: q.label,
+    marks: q.marks,
+    q_from: q.q_from,
+    q_to: q.q_to,
+    a_from: q.a_from || null,
+    a_to: q.a_to || null,
+    group_label: q.group,
+    // 📌 Context: where everything printed before this part is
+    strips: q.strips,
+    answer_text: q.answer_text || "",
+  };
+}
+
 // "✓ Use these": send the new ones to app.py, which adds them to the table
 // (skipping any label that's already there), then reload to show them.
 document.getElementById("finder-use").addEventListener("click", async function () {
@@ -605,18 +621,7 @@ document.getElementById("finder-use").addEventListener("click", async function (
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        questions: fresh.map((q) => ({
-          label: q.label,
-          marks: q.marks,
-          q_from: q.q_from,
-          q_to: q.q_to,
-          a_from: q.a_from || null,
-          a_to: q.a_to || null,
-          group_label: q.group,
-          // 📌 Context: where everything printed before this part is
-          strips: q.strips,
-          answer_text: q.answer_text || "",
-        })),
+        questions: fresh.map(forSaving),
       }),
     });
     const reply = await response.json();
@@ -628,6 +633,51 @@ document.getElementById("finder-use").addEventListener("click", async function (
     this.disabled = false;
   }
 });
+
+// --- 5. One-click start ------------------------------------------------------------
+// A NEW set opens here with ?auto=1 (and an empty table). Find the questions
+// straight away; add the ones the finder is sure about (nothing to check),
+// leave out the rest (their labels are saved, so the working screen can say
+// "⚠ 2 questions need checking"), then go straight to the working screen.
+// If it can't (a scan, nothing found, or nothing it's sure about), stay here
+// and show why / the preview.
+async function autoStart() {
+  // Take ?auto=1 out of the address, so reloading the page doesn't run it again
+  history.replaceState(null, "", window.location.pathname);
+  button.disabled = true;
+  statusLine.classList.remove("save-error");
+  try {
+    const result = await findAll((message) => (statusLine.textContent = "🔍 " + message));
+    if (result.error) {
+      statusLine.textContent = result.error;
+      statusLine.classList.add("save-error");
+      return;
+    }
+    const sure = result.questions.filter((q) => !q.flags.length && q.a_from);
+    const check = result.questions.filter((q) => !sure.includes(q));
+    lastResult = result.questions;
+    if (!sure.length) {
+      // Nothing it's sure about: show the preview to check here instead
+      statusLine.textContent = "None of the questions could be added automatically: check them below.";
+      showPreview(lastResult);
+      return;
+    }
+    statusLine.textContent = `Found ${sure.length} questions. Opening the first one…`;
+    const response = await fetch(data.found_url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ questions: sure.map(forSaving), checking: check.map((q) => q.label) }),
+    });
+    if (!response.ok) throw new Error("They couldn't be added.");
+    window.location.href = data.work_url;
+  } catch (problem) {
+    statusLine.textContent = "The questions couldn't be found automatically: " + problem.message;
+    statusLine.classList.add("save-error");
+  } finally {
+    button.disabled = false;
+  }
+}
+if (data.auto) autoStart();
 
 // Cancel: close the preview, nothing is changed
 document.getElementById("finder-cancel").addEventListener("click", function () {

@@ -585,6 +585,11 @@ def create_table():
     #                   opening information AND anything between earlier
     #                   parts (like "Given that..." or a figure)
     add_column_if_missing(connection, "set_questions", "context_strips", "TEXT")
+    # One-click start: the questions the finder wasn't sure about, which
+    # were LEFT OUT when the set was made, as a JSON list of labels, e.g.
+    # ["2(b)", "5"]. The working screen says "⚠ 2 questions need checking"
+    # until they're in the set (added on the Set up page).
+    add_column_if_missing(connection, "question_sets", "checking_labels", "TEXT")
 
     # --- TG6b: the 📌 Context box on an Error log entry -------------------
     #   error_entries.context  READ-ONLY editor HTML, made when you lose marks

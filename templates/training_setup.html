@@ -13,6 +13,7 @@
      questions_url = the address of the questions PDF (or none if missing)
      answers_url   = the address of the answers PDF (or none: same PDF / missing)
      answers_missing = True if the set should have an answers PDF but it's gone
+     checking      = labels the one-click start left out (they need checking)
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -154,6 +155,11 @@
                 <h2>Questions</h2>
                 <span class="muted small" id="ready-count"></span>
             </div>
+            {# One-click start: say which questions were left out, and how to add them #}
+            {% if checking %}
+            <p class="checking-banner small">⚠ Left out because they need checking: {{ checking | join(", ") }}.
+                Press <strong>🔍 Find questions</strong> to see why and add them.</p>
+            {% endif %}
             <p class="muted small">One row per question, as numbered on the paper. "+ Add question" copies the last row's pages,
                 so you only change what's different.</p>
             <ol class="question-list" id="question-list">
@@ -206,6 +212,8 @@
     "questions_url": questions_url,
     "answers_url": answers_url,
     "found_url": url_for("add_found_questions", subject_id=subject["id"], set_id=qset["id"]),
+    "work_url": url_for("question_set_page", subject_id=subject["id"], set_id=qset["id"]),
+    "auto": request.args.get("auto") == "1" and not questions,
     "pdfjs": url_for("static", filename="vendor/pdfjs/pdf.min.mjs"),
     "pdfjs_worker": url_for("static", filename="vendor/pdfjs/pdf.worker.min.mjs"),
     "pdfjs_folder": url_for("static", filename="vendor/pdfjs/")

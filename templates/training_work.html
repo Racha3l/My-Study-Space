@@ -230,6 +230,17 @@
     </span>
 </div>
 
+{# --- One-click start: questions the finder wasn't sure about were left
+     out of the set. Say so (with their labels) until they're added on the
+     Set up page, so they don't get forgotten. --- #}
+{% if checking %}
+<p class="checking-banner small">
+    ⚠ {{ checking | length }} question{{ "" if checking | length == 1 else "s" }} need{{ "s" if checking | length == 1 }} checking
+    and {{ "isn't" if checking | length == 1 else "aren't" }} in this set yet ({{ checking | join(", ") }}):
+    <a href="{{ url_for('question_set_setup', subject_id=subject['id'], set_id=qset['id']) }}">Set up ↗</a>
+</p>
+{% endif %}
+
 {% if ask %}
 {# --- TG4b: there's an unfinished sitting. Ask what to do. --- #}
 <div class="card sitting-choice">
