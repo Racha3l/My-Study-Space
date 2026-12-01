@@ -153,6 +153,18 @@
     </div>
 </div>
 
+{# --- 📌 Context (TG6b): for a part of a question found by 🔍 Find
+     questions, the question's opening information and the earlier parts'
+     answers. READ-ONLY: error_entry.js shows it with the editor library
+     (never put into the page directly). Only there if the entry has one. --- #}
+{% if entry["context"] %}
+<div class="card entry-section context-card">
+    <h2>📌 Context</h2>
+    <p class="muted small">What you need to answer this part. It comes from the paper and its mark scheme, so it can't be changed.</p>
+    <div id="view-context" class="review-content"></div>
+</div>
+{% endif %}
+
 {# --- The three editors. Each box with id="editor-..." becomes an editor. --- #}
 <div class="card entry-section">
     <h2>Question</h2>
@@ -198,6 +210,7 @@
     "question": entry["question"],
     "mark_scheme": entry["mark_scheme"],
     "model_answer": entry["model_answer"],
+    "context": entry["context"] or "",
     "save_url": url_for("save_error_entry", subject_id=subject["id"], entry_id=entry["id"]),
     "image_upload_url": url_for("upload_entry_image", subject_id=subject["id"], entry_id=entry["id"])
 } | tojson }}

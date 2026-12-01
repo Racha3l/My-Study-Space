@@ -3463,3 +3463,20 @@ body.embedded .hidden-embedded {
 .table-scroll {
     overflow-x: auto;
 }
+
+/* --- TG6b: 📌 Context (read-only), above an Error log question --- */
+.context-card {
+    border-left: 4px solid var(--accent);
+    background: var(--accent-soft);
+}
+
+/* On the retest screen it sits inside a card already: give it some room */
+#context-block {
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    margin-bottom: 16px;
+}
+
+#context-block h2 {
+    margin-top: 0;
+}

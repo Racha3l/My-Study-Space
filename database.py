@@ -580,6 +580,13 @@ def create_table():
     add_column_if_missing(connection, "set_questions", "stem_bottom", "REAL")
     add_column_if_missing(connection, "set_questions", "answer_text", "TEXT")
 
+    # --- TG6b: the 📌 Context box on an Error log entry -------------------
+    #   error_entries.context  READ-ONLY editor HTML, made when you lose marks
+    #        on a part of a question: the question's opening information (a
+    #        picture cut from the paper) and the earlier parts' answers from
+    #        the mark scheme. Empty for anything else.
+    add_column_if_missing(connection, "error_entries", "context", "TEXT")
+
     # --- LG4: which resources a note was "taken from" ----------------------
     # One row per (note, resource) pair, so a note can have several sources
     # (e.g. a textbook chapter AND a video). PRIMARY KEY on the pair means

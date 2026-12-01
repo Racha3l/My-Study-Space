@@ -30,6 +30,7 @@
     question: makeViewer("view-question"),
     mark_scheme: makeViewer("view-mark_scheme"),
     model_answer: makeViewer("view-model_answer"),
+    context: makeViewer("view-context"),   // 📌 Context (TG6b)
   };
 
   // Show question number i.
@@ -44,6 +45,9 @@
       q.marks_available !== null ? q.marks_available + (q.marks_available === 1 ? " mark" : " marks") : "",
     ].filter(Boolean).join(" · ");
 
+    // 📌 Context: shown above the question, only if this one has it
+    viewers.context.commands.setContent(q.context || "");
+    $("context-block").hidden = !q.context;
     viewers.question.commands.setContent(q.question);
     viewers.mark_scheme.commands.setContent(q.mark_scheme);
     viewers.model_answer.commands.setContent(q.model_answer);

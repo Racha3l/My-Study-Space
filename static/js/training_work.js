@@ -471,6 +471,39 @@ async function snapshots(which, from, to, uploadUrl) {
   return addresses;
 }
 
+// The 📌 Context picture (TG6b): just the question's opening information
+// (its "stem", found by 🔍 Find questions), cut out of its page. stem =
+// {page, top, bottom}, with top / bottom as fractions of the page's height.
+// Gives the picture's address, or null if it couldn't be made.
+async function stemSnapshot(stem, uploadUrl) {
+  try {
+    const pdf = await pdfs.question;
+    const page = await pdf.getPage(stem.page);
+    const plain = page.getViewport({ scale: 1 });
+    const viewport = page.getViewport({ scale: 1100 / plain.width });   // 1100 pixels wide
+    // Draw the whole page first...
+    const whole = document.createElement("canvas");
+    whole.width = Math.floor(viewport.width);
+    whole.height = Math.floor(viewport.height);
+    await page.render({ canvas: whole, canvasContext: whole.getContext("2d"), viewport: viewport }).promise;
+    // ...then copy just the stem's strip into a smaller picture
+    const top = Math.floor(stem.top * whole.height);
+    const height = Math.max(20, Math.floor((stem.bottom - stem.top) * whole.height));
+    const strip = document.createElement("canvas");
+    strip.width = whole.width;
+    strip.height = height;
+    strip.getContext("2d").drawImage(whole, 0, top, whole.width, height, 0, 0, whole.width, height);
+    const blob = await new Promise((done) => strip.toBlob(done, "image/jpeg", 0.85));
+    const form = new FormData();
+    form.append("image", blob, "context.jpg");
+    const response = await fetch(uploadUrl, { method: "POST", body: form });
+    const reply = await response.json();
+    return response.ok && reply.saved ? reply.url : null;
+  } catch (error) {
+    return null;   // the entry is still made, just without this picture
+  }
+}
+
 // Save a mark (a new attempt, or a change to this sitting's one).
 async function saveMark(mark) {
   const question = data.questions[current];
@@ -489,6 +522,9 @@ async function saveMark(mark) {
       setMarkStatus("Saving, and adding pictures of the pages to the Error log…");
       body.question_images = await snapshots("question", question.q_from, question.q_to, question.image_url);
       body.answer_images = pdfs.answer ? await snapshots("answer", question.a_from, question.a_to, question.image_url) : [];
+      // A part of a question (found by 🔍 Find questions): a picture of its
+      // opening information, for the entry's 📌 Context box
+      if (question.stem) body.stem_image = await stemSnapshot(question.stem, question.image_url);
     } else {
       setMarkStatus("Saving…");
     }

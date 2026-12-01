@@ -14,6 +14,19 @@
   // The data block app.py put in the page (saved contents and addresses).
   const entryData = JSON.parse(document.getElementById("entry-data").textContent);
 
+  // 📌 Context (TG6b), if the entry has one: shown READ-ONLY (editable:
+  // false), with the same editor library, so pictures and line breaks look
+  // right. It's never saved from here.
+  const contextBox = document.getElementById("view-context");
+  if (contextBox) {
+    new TipTap.Editor({
+      element: contextBox,
+      editable: false,
+      extensions: noteEditorExtensions(true),
+      content: entryData.context,
+    });
+  }
+
   // The grey hint shown in each editor while it's empty.
   const hints = {
     question: "Type or paste the question…",

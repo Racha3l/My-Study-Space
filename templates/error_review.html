@@ -40,6 +40,12 @@
         {# Where the question is from, e.g. "Cells › Mitosis · 2023 Paper 1 Q4 · 4 marks" #}
         <p class="muted small" id="question-meta"></p>
 
+        {# 📌 Context (TG6b): only shown for a question that has one #}
+        <div id="context-block" class="context-card" hidden>
+            <h2>📌 Context</h2>
+            <div id="view-context" class="review-content"></div>
+        </div>
+
         <h2>Question</h2>
         {# note_viewer-style read-only editor: error_review.js fills it #}
         <div id="view-question" class="review-content"></div>

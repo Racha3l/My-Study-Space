@@ -1260,11 +1260,11 @@ def remove_unused_images(connection, content, note_id=0, entry_id=0, card_id=0, 
         used_elsewhere = connection.execute(
             "SELECT 1 FROM notes WHERE id != ? AND content LIKE ? "
             "UNION SELECT 1 FROM error_entries WHERE id != ? "
-            "  AND (question LIKE ? OR mark_scheme LIKE ? OR model_answer LIKE ?) "
+            "  AND (question LIKE ? OR mark_scheme LIKE ? OR model_answer LIKE ? OR context LIKE ?) "
             "UNION SELECT 1 FROM quiz_cards WHERE id != ? AND (front LIKE ? OR back LIKE ?) "
             "UNION SELECT 1 FROM meta_questions WHERE id != ? AND (question LIKE ? OR answer LIKE ?) "
             "UNION SELECT 1 FROM set_questions WHERE id != ? AND (question_notes LIKE ? OR answer_notes LIKE ?)",
-            (note_id, pattern, entry_id, pattern, pattern, pattern, card_id, pattern, pattern,
+            (note_id, pattern, entry_id, pattern, pattern, pattern, pattern, card_id, pattern, pattern,
              meta_id, pattern, pattern, question_id, pattern, pattern),
         ).fetchone()
         if not used_elsewhere:
@@ -1282,8 +1282,8 @@ def delete_forever(connection, note):
 
 def delete_entry_forever(connection, entry):
     """Delete one error log entry for good: any images in its three editors
-    that nothing else uses, and then the entry itself."""
-    for field in ("question", "mark_scheme", "model_answer"):
+    (and its 📌 Context) that nothing else uses, and then the entry itself."""
+    for field in ("question", "mark_scheme", "model_answer", "context"):
         remove_unused_images(connection, entry[field], entry_id=entry["id"])
     connection.execute("DELETE FROM error_entries WHERE id = ?", (entry["id"],))
 
@@ -2035,6 +2035,8 @@ def error_review(subject_id):
         questions.append({
             "id": entry["id"],
             "question": entry["question"],
+            # 📌 Context (TG6b): shown above the question, if there is one
+            "context": entry["context"] or "",
             "mark_scheme": entry["mark_scheme"],
             "model_answer": entry["model_answer"],
             "why_wrong": entry["why_wrong"],
@@ -4102,7 +4104,7 @@ def searchable_items(subject_id, topic_id=None, subtopic_id=None):
 
     # Error log entries: every part you write.
     for entry in find("error_entries.*", "error_entries", "AND error_entries.deleted_at IS NULL"):
-        parts = [plain_text(entry["question"]), plain_text(entry["mark_scheme"]),
+        parts = [plain_text(entry["question"]), plain_text(entry["context"]), plain_text(entry["mark_scheme"]),
                  plain_text(entry["model_answer"]), entry["why_wrong"], entry["trigger_note"], entry["source"]]
         items.append({"section": "errors", "title": short(entry["question"]) or "(No question written yet)",
                       # " · " between the parts, leaving out empty ones
@@ -5627,6 +5629,10 @@ def question_set_page(subject_id, set_id):
                     "notes_edited": uk_datetime(q["notes_edited_at"]) if q["notes_edited_at"] else "",
                     "notes_url": url_for("save_question_notes", subject_id=subject_id, question_id=q["id"]),
                     "image_url": url_for("upload_question_snapshot", subject_id=subject_id, question_id=q["id"]),
+                    # TG6b: where its question's opening information is, so
+                    # a picture of it can be cut out for the 📌 Context box
+                    "stem": ({"page": q["stem_page"], "top": q["stem_top"], "bottom": q["stem_bottom"]}
+                             if q["stem_page"] and q["stem_top"] is not None and q["stem_bottom"] else None),
                     # TG4b: its cues, and where to add one
                     "subtopic_id": q["subtopic_id"],
                     "cues": question_cues(subject_id, q["id"]),
@@ -5741,18 +5747,65 @@ def snapshot_html(caption, addresses):
     return f"<p>{escape(caption)}</p>{pictures}"
 
 
-def entry_for_cross(connection, question, marks_scored, question_images, answer_images):
+# Lines in a mark scheme row that are instructions for the MARKER, not
+# answers, e.g. "1 mark for each correct point", "award 2 marks if...",
+# "max 3", "ignore units", "do not accept...", "reject...". The 📌 Context
+# box only shows the answers, so these are left out.
+MARKER_ONLY = re.compile(r"^(\d+\s+marks?\b|marks?\s+for\b|award\b|max(imum)?\b|ignore\b|do not (accept|allow)\b|reject\b)", re.I)
+
+
+def context_html(connection, question, stem_image):
+    """The 📌 Context for a part of a question (TG6b), as editor HTML, or ""
+    if it doesn't need one. It's READ-ONLY (the user's choice: "the answers
+    are the answers"), so it's only ever shown, never edited:
+      - the question's opening information: stem_image, a picture cut from
+        the paper by training_work.js (only an address that matches
+        SNAPSHOT_ADDRESS is used),
+      - then each EARLIER part's answer from the mark scheme (only the
+        answers, not the earlier questions themselves).
+    Every piece of text is made safe with escape()."""
+    if not question["group_label"]:
+        return ""   # not a part (or set up by hand): no context
+    earlier = connection.execute(
+        "SELECT label, answer_text FROM set_questions WHERE set_id = ? AND group_label = ? AND position < ? "
+        "ORDER BY position, id",
+        (question["set_id"], question["group_label"], question["position"])).fetchall()
+    html_parts = []
+    if isinstance(stem_image, str) and SNAPSHOT_ADDRESS.fullmatch(stem_image):
+        html_parts.append(f"<p>Question {escape(question['group_label'])}: the information you need</p>"
+                          f'<img src="{escape(stem_image)}" data-size="full">')
+    if earlier:
+        html_parts.append("<p><strong>The earlier parts' answers (from the mark scheme):</strong></p>")
+        for part in earlier:
+            # Each line of the answer on its own line (<br>), all made safe
+            # (leaving out the lines that are only for the marker)
+            lines = [escape(line) for line in (part["answer_text"] or "").splitlines()
+                     if line.strip() and not MARKER_ONLY.match(line.strip())]
+            answer = Markup("<br>").join(lines) if lines else "(not found in the mark scheme)"
+            html_parts.append(f"<p><strong>{escape(part['label'])}:</strong> {answer}</p>")
+    return "".join(html_parts)
+
+
+def entry_for_cross(connection, question, marks_scored, question_images, answer_images, stem_image=None):
     """The Error log entry for a cross. If this question already has one
     (from an earlier attempt, and not in the Bin), link to that instead of
-    making a duplicate. Gives (entry id, True if it was made just now)."""
+    making a duplicate. Gives (entry id, True if it was made just now).
+    stem_image: the picture of the question's opening information, for the
+    entry's 📌 Context (TG6b)."""
+    context = context_html(connection, question, stem_image)
     existing = connection.execute(
-        "SELECT error_entries.id FROM question_attempts "
+        "SELECT error_entries.id, error_entries.context FROM question_attempts "
         "JOIN error_entries ON question_attempts.error_entry_id = error_entries.id "
         "WHERE question_attempts.question_id = ? AND error_entries.deleted_at IS NULL "
         "ORDER BY question_attempts.attempted_at DESC LIMIT 1",
         (question["id"],),
     ).fetchone()
     if existing:
+        # An older entry made before 📌 Context existed gets one now.
+        if context and not existing["context"]:
+            connection.execute("UPDATE error_entries SET context = ? WHERE id = ?", (context, existing["id"]))
+        elif stem_image:
+            remove_unused_images(connection, snapshot_html("", [stem_image]))
         # The new snapshots aren't needed: delete their files (unless
         # something else happens to use them).
         unused = snapshot_html("", list(question_images) + list(answer_images))
@@ -5765,12 +5818,12 @@ def entry_for_cross(connection, question, marks_scored, question_images, answer_
     now = now_for_saving()
     cursor = connection.execute(
         "INSERT INTO error_entries (subtopic_id, category, source, marks_scored, marks_available, "
-        "                           question, mark_scheme, created_at, last_edited_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "                           question, mark_scheme, created_at, last_edited_at, context) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (question["subtopic_id"], question["set_category"], source[:200], marks_scored, question["marks"],
          snapshot_html(f"From {source}, {pages(question['q_from'], question['q_to'])}:", question_images),
          snapshot_html(f"Mark scheme, {pages(question['a_from'], question['a_to'])}:", answer_images),
-         now, now),
+         now, now, context or None),
     )
     return cursor.lastrowid, True
 
@@ -5795,8 +5848,10 @@ def upload_question_snapshot(subject_id, question_id):
 
 
 # Marking a question. training_work.js sends JSON:
-#   {"marks_scored": 3, "question_images": [...], "answer_images": [...]}
-# (the images only for a cross).
+#   {"marks_scored": 3, "question_images": [...], "answer_images": [...],
+#    "stem_image": "..."}
+# (the images only for a cross; stem_image only for a part of a question,
+# for its 📌 Context box).
 @app.route("/subjects/<int:subject_id>/training/questions/<int:question_id>/attempt", methods=["POST"])
 def save_attempt(subject_id, question_id):
     """Save an attempt. A cross also makes (or links) an Error log entry."""
@@ -5829,7 +5884,9 @@ def save_attempt(subject_id, question_id):
     entry_id, created = (None, False)
     if not correct:
         entry_id, created = entry_for_cross(connection, question, marks,
-                                            data.get("question_images") or [], data.get("answer_images") or [])
+                                            data.get("question_images") or [], data.get("answer_images") or [],
+                                            # TG6b: the picture for the 📌 Context box
+                                            data.get("stem_image"))
     cursor = connection.execute(
         "INSERT INTO question_attempts (question_id, marks_scored, marks_available, correct, is_first, "
         "                               attempted_at, error_entry_id, entry_created, sitting_id) "
@@ -5900,7 +5957,9 @@ def change_attempt(subject_id, attempt_id):
         entry_id, created = None, False
     elif not correct and not entry_id:
         entry_id, created = entry_for_cross(connection, question, marks,
-                                            data.get("question_images") or [], data.get("answer_images") or [])
+                                            data.get("question_images") or [], data.get("answer_images") or [],
+                                            # TG6b: the picture for the 📌 Context box
+                                            data.get("stem_image"))
     elif not correct and created:
         # Still a cross: keep the entry's marks up to date.
         connection.execute("UPDATE error_entries SET marks_scored = ? WHERE id = ?", (marks, entry_id))
