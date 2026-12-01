@@ -560,6 +560,13 @@ def create_table():
     add_column_if_missing(connection, "quiz_cards", "from_question_id",
                           "INTEGER REFERENCES set_questions(id) ON DELETE SET NULL")
 
+    # --- LG3: flashcards made from a note ---------------------------------
+    #   quiz_cards.from_note_id  the note a card was made from (its 🃏
+    #        Flashcards area). SET NULL: if the note is deleted for good, the
+    #        card stays in the Quiz, just no longer linked.
+    add_column_if_missing(connection, "quiz_cards", "from_note_id",
+                          "INTEGER REFERENCES notes(id) ON DELETE SET NULL")
+
     # sittings: one go at working through a question set, so you can carry
     # on where you left off.
     connection.execute(

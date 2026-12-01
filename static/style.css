@@ -3306,3 +3306,53 @@ body.embedded .hidden-embedded {
 .learn-meta .ProseMirror {
     min-height: 4.5em;
 }
+
+/* --- LG3: 🃏 Flashcards under a note --- */
+
+/* The two tabs under the note (❓ Meta-questions / 🃏 Flashcards): the
+   Training ground's tab style, with a little space above */
+.note-extras-tabs {
+    margin-top: 24px;
+}
+
+/* The card box's Type / Deck / Subtopic row: wraps on narrow screens */
+.note-card-settings {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+}
+
+/* The line under the card: Ready / Incomplete, saved time, Open full card */
+.note-card-foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 10px;
+    margin: 12px 0 0;
+}
+
+.note-cards-heading {
+    font-size: 0.95rem;
+    margin: 20px 0 8px;
+}
+
+/* The list of this note's cards: one line each, with a thin line between */
+.note-cards-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.note-cards-list li {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;      /* long words wrap instead of spilling out */
+}
+
+/* The card that's open in the box above: a pale blue background */
+.note-cards-list li.is-current {
+    background: var(--accent-soft);
+    border-radius: 6px;
+    padding-left: 8px;
+}

@@ -10,6 +10,9 @@
      note              = this note (plus topic_name, subtopic_name, topic_id)
      tree              = topics with their subtopics, for the Folder dropdown
      previously_opened = when the note was opened before this visit (or nothing)
+     meta_items        = the meta-questions written on this note
+     note_card_items   = the quiz cards made from this note (🃏 Flashcards)
+     quiz_areas        = the decks, e.g. Flashcards / Blurting (a template global)
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -76,6 +79,13 @@
     </form>
     {% endif %}
 </div>
+
+{# --- The writing area: the toolbar, the extra buttons and the note,
+     kept together in one box. The toolbar "sticks" to the top of the
+     screen as you scroll a long note, but only INSIDE this box, so it stops
+     at the end of the note instead of covering the meta-questions and
+     flashcards underneath. --- #}
+<div class="note-writing">
 
 {# --- The formatting toolbar (not in Read view: the "hidden" setting hides
      it, but note_editor.js still finds its buttons, so nothing breaks). Each button has a data-action saying what it
@@ -161,6 +171,7 @@
 
 {# --- The writing area. note_editor.js turns this empty box into the editor. --- #}
 <div id="editor" class="card editor"></div>
+</div>{# end of .note-writing #}
 
 {# A hidden "choose a file" box. The Insert > Image option clicks it for you.
    accept="image/*" makes the file picker show only images. #}
@@ -169,10 +180,19 @@
 {# --- The maths box: shared with the error log, so it's in its own file --- #}
 {% include "math_dialog.html" %}
 
+{# --- Under the note: two tabs, ❓ Meta-questions and 🃏 Flashcards (LG3).
+     The same tab style as the Training ground. note_cards.js switches them
+     and keeps the numbers in brackets up to date. --- #}
+{% from "mini_toolbar.html" import mini_toolbar %}
+<nav class="tabs extras-tabs note-extras-tabs" aria-label="Meta-questions and flashcards">
+    <button type="button" class="active" data-extras-tab="meta">❓ Meta-questions (<span id="meta-count">{{ meta_items | length }}</span>)</button>
+    <button type="button" data-extras-tab="cards">🃏 Flashcards (<span id="cards-count">{{ note_card_items | length }}</span>)</button>
+</nav>
+
 {# --- Meta-questions about this note. Each box is made by meta_box.html
      and run by meta_questions.js. They also appear in the Meta-questions tab. --- #}
 {% from "meta_box.html" import meta_box %}
-<section class="meta-area" id="meta-questions">
+<section class="meta-area" id="meta-questions" data-extras-panel="meta">
     <div class="page-header card-header">
         <h2>Meta-questions {% include "meta_info.html" %}</h2>
         <a class="small" href="{{ url_for('meta_questions', subject_id=subject['id'], folder='subtopic-' ~ note['subtopic_id']) }}">See all in this subtopic</a>
@@ -188,6 +208,72 @@
         <button type="button" class="button" data-meta-add>+ Add meta-question</button>
         <span id="meta-add-status" class="save-error small" aria-live="polite"></span>
     </div>
+</section>
+
+{# --- 🃏 Flashcards made from this note (LG3). "+ New card" makes a real
+     quiz card straight away and opens it in the box below, which autosaves
+     (note_cards.js), so nothing you type is lost. The cards go straight into
+     the Quiz, and are reviewed once both sides are written. --- #}
+<section class="meta-area note-cards" id="note-cards" data-extras-panel="cards" hidden>
+    <p class="muted small">Turn what you've written into cards. They go straight into the Quiz and are
+        reviewed like any other card once both sides are written.</p>
+    <div class="meta-add-row">
+        <button type="button" class="button" id="card-new">+ New card</button>
+        {# Cloze cards need the blank tools, which are on the full card page #}
+        <button type="button" class="button button-secondary" id="card-cloze"
+                title="Opens the full card page in a new tab, where you can make blanks">🧩 Cloze card ↗</button>
+        <span id="card-add-status" class="save-error small" aria-live="polite"></span>
+    </div>
+
+    {# --- The card you're writing (one at a time). Hidden until there is one. --- #}
+    <article class="card meta-box note-card-box" id="card-box" hidden>
+        <div class="note-card-settings">
+            <label class="inline-label" for="card-type">Type</label>
+            <select id="card-type" class="compact-select">
+                <option value="basic">Basic</option>
+                <option value="reversed">Reversed (asked both ways)</option>
+            </select>
+            <label class="inline-label" for="card-area">Deck</label>
+            <select id="card-area" class="compact-select">
+                {% for value, label in quiz_areas.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+            </select>
+            <label class="inline-label" for="card-subtopic">Subtopic</label>
+            <select id="card-subtopic" class="compact-select">
+                {% for item in tree if item.subtopics %}
+                <optgroup label="{{ item.topic['name'] }}">
+                    {% for sub in item.subtopics %}<option value="{{ sub.id }}">{{ sub.name }}</option>{% endfor %}
+                </optgroup>
+                {% endfor %}
+            </select>
+        </div>
+
+        {# Front and Back: small editors, each with a toolbar that starts closed #}
+        {% for side, label in [("front", "Front"), ("back", "Back")] %}
+        <div class="meta-label">
+            <span>{{ label }}</span>
+            <button type="button" class="format-toggle" data-format-toggle="{{ side }}" aria-expanded="false"
+                    title="Show or hide the formatting tools">Aa Formatting <span aria-hidden="true">▸</span></button>
+        </div>
+        {{ mini_toolbar(side, start_closed=true) }}
+        <div class="mini-editor" data-card-editor="{{ side }}"></div>
+        {% endfor %}
+
+        <p class="small note-card-foot">
+            {# "Incomplete: needs a back" or "✓ Ready: in the Quiz" #}
+            <span id="card-ready"></span>
+            <span class="muted" id="card-status" aria-live="polite"></span>
+            <span class="spacer"></span>
+            <a id="card-open" href="#" target="_blank" rel="noopener">Open full card ↗</a>
+        </p>
+    </article>
+
+    {# --- Every card made from this note. note_cards.js fills it in. --- #}
+    <h3 class="note-cards-heading">Cards from this note</h3>
+    <ul class="note-cards-list" id="cards-list"></ul>
+    <p class="empty" id="cards-empty" {{ "hidden" if note_card_items }}>No cards from this note yet.</p>
+
+    {# A hidden "choose a file" box for the 🖼 Image buttons #}
+    <input type="file" id="card-image-picker" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
 </section>
 
 {# --- Data for the JavaScript. "tojson" turns the values into JSON and
@@ -226,4 +312,16 @@
 {% set meta_note_id = note["id"] %}
 {% set meta_show_where = false %}
 {% include "meta_setup.html" %}
+
+{# --- Data for note_cards.js (the 🃏 Flashcards tab). tojson makes it safe;
+     the cards' text is editor HTML, only ever drawn by the editor. --- #}
+<script type="application/json" id="note-cards-data">
+{{ {
+    "cards": note_card_items,
+    "new_url": url_for("new_note_card", subject_id=subject["id"], note_id=note["id"]),
+    "subtopic_id": note["subtopic_id"],
+    "areas": quiz_areas
+} | tojson }}
+</script>
+<script src="{{ url_for('static', filename='js/note_cards.js') }}"></script>
 {% endblock %}

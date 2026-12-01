@@ -791,6 +791,8 @@ def note_page(subject_id, note_id):
         read_only=request.args.get("mode") == "read",
         # The meta-questions written on this note (for its meta-questions area)
         meta_items=[meta_item(subject_id, m) for m in meta_rows(subject_id, note_id=note_id)],
+        # The quiz cards made from this note (for its 🃏 Flashcards area, LG3)
+        note_card_items=note_cards(subject_id, note_id) if note["kind"] == "text" else [],
     )
 
 
@@ -2466,8 +2468,19 @@ def quiz_card(subject_id, card_id):
         ).fetchone()
         connection.close()
 
+    # Or made in a note's 🃏 Flashcards area (LG3)? Only if the note still
+    # exists and isn't in the Bin.
+    from_note = None
+    if card["from_note_id"]:
+        connection = get_connection()
+        from_note = connection.execute(
+            "SELECT id, title FROM notes WHERE id = ? AND deleted_at IS NULL", (card["from_note_id"],)
+        ).fetchone()
+        connection.close()
+
     return render_template(
         "quiz_card.html",
+        from_note=from_note,
         copied_from=copied_from,
         from_question=from_question,
         card_items=card_items,
@@ -2549,6 +2562,75 @@ def upload_quiz_image(subject_id, card_id):
     get_subject(subject_id)
     get_quiz_card(subject_id, card_id)
     return save_uploaded_image()
+
+
+# --- Flashcards made from a note (LG3) ------------------------------------------
+# Under every written note there's a 🃏 Flashcards area. "+ New card" makes a
+# real quiz card straight away (from_note_id = the note), so it's saved from
+# the very first letter you type. note_cards.js then autosaves it through the
+# normal card save address (save_quiz_card), so it works exactly like a card
+# made on the Quiz tab: it's "Incomplete" until both sides are written, then
+# it joins the Quiz as a New card.
+
+def note_card_item(subject_id, card):
+    """What note_cards.js needs for one card: its text (the editor HTML, only
+    ever drawn by the editor), settings, what it still needs, and addresses."""
+    return {
+        "id": card["id"],
+        "card_type": card["card_type"],
+        "area": card["area"],
+        "subtopic_id": card["subtopic_id"],
+        "front": card["front"],
+        "back": card["back"],
+        # The front as plain text, for the list ("" if it's empty)
+        "label": short(card["front"], 70),
+        "missing": card_missing(card),
+        "url": url_for("quiz_card", subject_id=subject_id, card_id=card["id"]),
+        "save_url": url_for("save_quiz_card", subject_id=subject_id, card_id=card["id"]),
+        "image_url": url_for("upload_quiz_image", subject_id=subject_id, card_id=card["id"]),
+    }
+
+
+def note_cards(subject_id, note_id):
+    """The quiz cards made from a note (not in the Bin), oldest first."""
+    connection = get_connection()
+    cards = connection.execute(
+        "SELECT * FROM quiz_cards WHERE from_note_id = ? AND deleted_at IS NULL "
+        "ORDER BY created_at, id", (note_id,)).fetchall()
+    connection.close()
+    return [note_card_item(subject_id, c) for c in cards]
+
+
+# "+ New card" and "🧩 Cloze card" in a note's Flashcards area.
+# note_cards.js sends {"card_type": "basic"|"reversed"|"cloze",
+#                      "area": "flashcards"|"blurting", "subtopic_id": 7}.
+@app.route("/subjects/<int:subject_id>/notes/<int:note_id>/cards", methods=["POST"])
+def new_note_card(subject_id, note_id):
+    """Make an empty quiz card that belongs to this note, and give it back."""
+    get_subject(subject_id)
+    note = get_note(subject_id, note_id)
+    if note["deleted_at"] or note["kind"] != "text":
+        abort(400)
+    data = request.get_json(silent=True) or {}
+    card_type = data.get("card_type", "basic")
+    area = data.get("area", "flashcards")
+    # The subtopic starts as the note's; another one can be chosen
+    subtopic_id = data.get("subtopic_id", note["subtopic_id"])
+    if card_type not in CARD_TYPES or area not in QUIZ_AREAS or not isinstance(subtopic_id, int):
+        return jsonify(error="Choose a card type, a deck and a subtopic."), 400
+    get_subtopic(subject_id, subtopic_id)   # 404 if it's not in this subject
+    now = now_for_saving()
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO quiz_cards (subtopic_id, area, card_type, created_at, last_edited_at, from_note_id) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (subtopic_id, area, card_type, now, now, note_id),
+    )
+    connection.commit()
+    card_id = cursor.lastrowid
+    connection.close()
+    # It has no items yet (it's empty): they're made by sync_items when it's saved complete.
+    return jsonify(card=note_card_item(subject_id, get_quiz_card(subject_id, card_id)))
 
 
 # --- Quiz reviewing (Quiz 2) ------------------------------------------------
