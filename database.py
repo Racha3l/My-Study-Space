@@ -567,6 +567,22 @@ def create_table():
     add_column_if_missing(connection, "quiz_cards", "from_note_id",
                           "INTEGER REFERENCES notes(id) ON DELETE SET NULL")
 
+    # --- LG4: which resources a note was "taken from" ----------------------
+    # One row per (note, resource) pair, so a note can have several sources
+    # (e.g. a textbook chapter AND a video). PRIMARY KEY on the pair means
+    # the same link can't be saved twice. CASCADE: deleting either one for
+    # good removes only the link; the other is untouched.
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS note_resources (
+            note_id      INTEGER NOT NULL REFERENCES notes(id) ON DELETE CASCADE,
+            resource_id  INTEGER NOT NULL REFERENCES resources(id) ON DELETE CASCADE,
+            linked_at    TEXT NOT NULL,
+            PRIMARY KEY (note_id, resource_id)
+        )
+        """
+    )
+
     # sittings: one go at working through a question set, so you can carry
     # on where you left off.
     connection.execute(

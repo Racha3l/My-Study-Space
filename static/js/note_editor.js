@@ -98,7 +98,25 @@
       title: titleInput.value,
       content: editor.getHTML(),                 // the note as HTML
       subtopic_id: Number(folderSelect.value),   // the folder, as a number
+      // 📚 Taken from (LG4): inside the Learning ground, the resource showing
+      // on the other side. app.py saves it as a source if this save changed
+      // something. (Elsewhere there's no Learning ground, so it's null.)
+      from_resource: learningGroundResource(),
     };
+  }
+
+  // Which resource the Learning ground is showing, or null. The Learning
+  // ground is the page AROUND this one (window.parent); learn.js gives it
+  // learnActiveResource(). try/catch: if anything is odd, just say null.
+  function learningGroundResource() {
+    try {
+      if (window.parent !== window && window.parent.learnActiveResource) {
+        return window.parent.learnActiveResource();
+      }
+    } catch (problem) {
+      // not inside the Learning ground
+    }
+    return null;
   }
 
   // Show a message in the status area. isError turns it red.
@@ -146,6 +164,11 @@
       }
       savedCount = sendingCount;
       lastEditedText.textContent = reply.last_edited;
+      // A new source was just linked (📚 Taken from): tell note_sources.js
+      // so the line under the title shows it straight away
+      if (reply.sources) {
+        document.dispatchEvent(new CustomEvent("note-sources", { detail: reply.sources }));
+      }
       // Only say "Saved" if nothing else changed while this was saving.
       if (savedCount === changeCount) {
         setStatus("Saved " + reply.saved_at);

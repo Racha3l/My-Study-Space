@@ -793,6 +793,9 @@ def note_page(subject_id, note_id):
         meta_items=[meta_item(subject_id, m) for m in meta_rows(subject_id, note_id=note_id)],
         # The quiz cards made from this note (for its 🃏 Flashcards area, LG3)
         note_card_items=note_cards(subject_id, note_id) if note["kind"] == "text" else [],
+        # 📚 Taken from (LG4): its sources, and every resource for "+ Add a source"
+        sources=note_sources(subject_id, note_id),
+        resource_groups=resource_groups(resource_rows(subject_id)),
     )
 
 
@@ -833,6 +836,7 @@ def save_note(subject_id, note_id):
     changed = (title != note["title"] or content != note["content"]
                or subtopic_id != note["subtopic_id"])
     last_edited = note["last_edited_at"]
+    new_source = False
     if changed:
         last_edited = now_for_saving()
         connection.execute(
@@ -840,6 +844,21 @@ def save_note(subject_id, note_id):
             "last_edited_at = ? WHERE id = ?",
             (title, content, subtopic_id, last_edited, note_id),
         )
+        # 📚 Taken from (LG4): written in the Learning ground while a resource
+        # was showing? Then note.js sends that resource's id as
+        # "from_resource", and it's saved as one of the note's sources. Only
+        # when something actually CHANGED, so just reading a note beside a
+        # resource doesn't link them. It must be a live resource in this subject.
+        source = data.get("from_resource")
+        if isinstance(source, int) and not isinstance(source, bool):
+            live = connection.execute(
+                "SELECT 1 FROM resources WHERE id = ? AND subject_id = ? AND deleted_at IS NULL",
+                (source, subject_id)).fetchone()
+            if live:
+                # INSERT OR IGNORE: if it's already a source, nothing happens
+                new_source = connection.execute(
+                    "INSERT OR IGNORE INTO note_resources (note_id, resource_id, linked_at) VALUES (?, ?, ?)",
+                    (note_id, source, now_for_saving())).rowcount == 1
         # Moving the note to another subtopic takes its meta-questions with it,
         # so they stay in the same folder as the note they belong to.
         if subtopic_id != note["subtopic_id"]:
@@ -856,7 +875,74 @@ def save_note(subject_id, note_id):
         saved=True,
         saved_at=uk_time(now_for_saving()),
         last_edited=uk_datetime(last_edited),
+        # The note's sources, only if a new one was just added (so the
+        # "📚 Taken from" line can update without reloading)
+        sources=note_sources(subject_id, note_id) if new_source else None,
     )
+
+
+# --- 📚 Taken from: a note's sources (LG4) ---------------------------------------
+
+def note_sources(subject_id, note_id):
+    """The resources a note was taken from (not in the Bin), oldest link
+    first, each as {"id", "title", "icon", "url"}."""
+    connection = get_connection()
+    rows = connection.execute(
+        # The usual resource question, joined to the links table
+        RESOURCE_SELECT + "JOIN note_resources ON note_resources.resource_id = resources.id "
+        "WHERE note_resources.note_id = ? AND resources.subject_id = ? AND resources.deleted_at IS NULL "
+          "ORDER BY note_resources.linked_at, resources.id",
+        (note_id, subject_id)).fetchall()
+    connection.close()
+    return [{"id": r["id"], "title": r["title"], "icon": resource_icon(r),
+             "url": url_for("resource_page", subject_id=subject_id, resource_id=r["id"])} for r in rows]
+
+
+# "+ Add a source" on a note: JSON {"resource_id": 4}.
+@app.route("/subjects/<int:subject_id>/notes/<int:note_id>/sources", methods=["POST"])
+def add_note_source(subject_id, note_id):
+    """Link a resource to a note by hand. Replies with the note's sources."""
+    get_subject(subject_id)
+    get_note(subject_id, note_id)
+    resource_id = (request.get_json(silent=True) or {}).get("resource_id")
+    if not isinstance(resource_id, int):
+        return jsonify(error="Choose a resource first."), 400
+    resource = get_resource(subject_id, resource_id)   # 404 if not in this subject
+    if resource["deleted_at"]:
+        return jsonify(error="That resource is in the Bin."), 400
+    connection = get_connection()
+    connection.execute("INSERT OR IGNORE INTO note_resources (note_id, resource_id, linked_at) VALUES (?, ?, ?)",
+                       (note_id, resource_id, now_for_saving()))
+    connection.commit()
+    connection.close()
+    return jsonify(sources=note_sources(subject_id, note_id))
+
+
+# The × next to a source: unlink it (the resource itself stays).
+@app.route("/subjects/<int:subject_id>/notes/<int:note_id>/sources/<int:resource_id>/remove", methods=["POST"])
+def remove_note_source(subject_id, note_id, resource_id):
+    """Unlink a resource from a note. Replies with the note's sources."""
+    get_subject(subject_id)
+    get_note(subject_id, note_id)
+    connection = get_connection()
+    connection.execute("DELETE FROM note_resources WHERE note_id = ? AND resource_id = ?", (note_id, resource_id))
+    connection.commit()
+    connection.close()
+    return jsonify(sources=note_sources(subject_id, note_id))
+
+
+def resource_notes(subject_id, resource_id):
+    """The notes (not in the Bin) taken from a resource, newest first."""
+    connection = get_connection()
+    rows = connection.execute(
+        "SELECT notes.id, notes.title, notes.last_edited_at, subtopics.name AS subtopic_name, "
+        "       topics.name AS topic_name "
+        "FROM note_resources JOIN notes ON note_resources.note_id = notes.id "
+        "JOIN subtopics ON notes.subtopic_id = subtopics.id JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE note_resources.resource_id = ? AND topics.subject_id = ? AND notes.deleted_at IS NULL "
+        "ORDER BY notes.last_edited_at DESC", (resource_id, subject_id)).fetchall()
+    connection.close()
+    return rows
 
 
 # --- Images in notes ------------------------------------------------------
@@ -4466,6 +4552,8 @@ def resource_page(subject_id, resource_id):
 
     return render_template(
         "resource.html",
+        # 📝 Notes taken from this (LG4)
+        taken_notes=resource_notes(subject_id, resource_id),
         subject=subject,
         resource=resource,
         place=resource_place(resource),
@@ -4616,11 +4704,45 @@ def resource_file_text(resource):
 
 @app.route("/subjects/<int:subject_id>/learn")
 def learn(subject_id):
-    """The Learning ground: resources in tabs on one side, notes on the other."""
+    """The Learning ground: resources in tabs on one side, notes on the other.
+    The 📖 buttons on other pages (LG4) add one of these to the address:
+      ?open=4             open resource 4 in a tab (with any already open)
+      ?note=12            show note 12 on the notes side, and open its
+                          sources (📚 Taken from) as tabs
+      ?place=subtopic-7   (or topic-3) get ready for that place: it's chosen
+                          for new resources, new notes and meta-questions"""
     subject = get_subject(subject_id)
     state = learn_state(subject_id)
     rows = {r["id"]: r for r in resource_rows(subject_id)}
-    # The tabs to show straight away (only if "remember" is on)
+
+    # ?note=12: that note on the notes side (Write), its sources as tabs
+    note_id = request.args.get("note", type=int)
+    if note_id:
+        right = learn_right_ok(subject_id, {"type": "note", "id": note_id, "mode": "write"})
+        if right:
+            state["right"] = right
+            for source in note_sources(subject_id, note_id):
+                if source["id"] not in state["tabs"]:
+                    state["tabs"].append(source["id"])
+                state["active"] = source["id"]
+    # ?open=4: that resource in a tab, shown first (if it's live)
+    open_id = request.args.get("open", type=int)
+    if open_id in rows:
+        if open_id not in state["tabs"]:
+            state["tabs"].append(open_id)
+        state["active"] = open_id
+    # ?place=subtopic-7 / topic-3: what to get ready for (None if not given)
+    ready = None
+    place = request.args.get("place", "")
+    if read_place(subject_id, place):
+        topic_id, subtopic_id = read_place(subject_id, place)
+        if subtopic_id:
+            sub = get_subtopic(subject_id, subtopic_id)
+            ready = {"place": place, "subtopic_id": subtopic_id, "name": f"{sub['topic_name']} › {sub['name']}"}
+        else:
+            ready = {"place": place, "subtopic_id": None, "name": get_topic(subject_id, topic_id)["name"]}
+
+    # The tabs to show straight away (remembered ones, plus any asked for above)
     open_tabs = [rows[i] for i in state["tabs"]]
     if state["active"]:
         mark_opened(state["active"])   # reopening it counts as opening it
@@ -4640,6 +4762,7 @@ def learn(subject_id):
         open_tabs=open_tabs,
         file_texts={r["id"]: resource_file_text(r) for r in open_tabs},
         state=state,
+        ready=ready,
         remember=app_setting(LEARN_REMEMBER),   # None = not asked yet
         max_file_mb=MAX_NOTE_FILE_MB,
     )

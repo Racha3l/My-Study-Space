@@ -12,6 +12,8 @@
      previously_opened = when the note was opened before this visit (or nothing)
      meta_items        = the meta-questions written on this note
      note_card_items   = the quiz cards made from this note (🃏 Flashcards)
+     sources           = the resources it was taken from (📚 Taken from)
+     resource_groups   = every resource, grouped by place, for "+ Add a source"
      quiz_areas        = the decks, e.g. Flashcards / Blurting (a template global)
    ------------------------------------------------------------------ #}
 
@@ -68,8 +70,13 @@
     </span>
     {# id="last-edited": note_editor.js updates this after each save #}
     <span class="muted small">Last edited <span id="last-edited">{{ note["last_edited_at"] | uk_datetime }}</span></span>
-    {# Pushes the button to the right-hand end of the row #}
+    {# Pushes the buttons to the right-hand end of the row #}
     <span class="spacer"></span>
+    {# 📖 Open this note in the Learning ground, with its sources beside it
+       (not shown when you're already in it) #}
+    {% if not embedded %}
+    <a class="button button-secondary button-small" href="{{ url_for('learn', subject_id=subject['id'], note=note['id']) }}">📖 Open in Learning ground</a>
+    {% endif %}
     {# Moves the note to the Bin. Any unsaved typing is still sent first:
        leaving the page triggers note_editor.js's last-chance save.
        Not inside the Learning ground (use "Open full page" there). #}
@@ -78,6 +85,31 @@
         <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
     </form>
     {% endif %}
+</div>
+
+{# --- 📚 Taken from: the resources this note was written from (LG4). Added
+     automatically when you write in it in the Learning ground, or by hand
+     with "+ Add a source". × unlinks one (the resource itself stays).
+     note_sources.js draws the list and does the adding and removing. --- #}
+<div class="note-sources" id="note-sources">
+    <span class="small"><strong>📚 Taken from:</strong></span>
+    <span id="sources-list" class="note-sources-list"></span>
+    <span class="muted small" id="sources-none">nothing yet</span>
+    <button type="button" class="link-button small" id="source-add-open">+ Add a source</button>
+    {# The chooser: hidden until "+ Add a source" is pressed #}
+    <span class="note-source-chooser" id="source-chooser" hidden>
+        <select id="source-select" class="compact-select" aria-label="Choose a resource">
+            <option value="">Choose a resource…</option>
+            {% for where, group in resource_groups %}
+            <optgroup label="{{ where }}">
+                {% for r in group %}<option value="{{ r['id'] }}">{{ resource_icon(r) }} {{ r["title"] }}</option>{% endfor %}
+            </optgroup>
+            {% endfor %}
+        </select>
+        <button type="button" class="button button-small" id="source-add">Add</button>
+        <button type="button" class="button button-secondary button-small" id="source-cancel">Cancel</button>
+    </span>
+    <span class="save-error small" id="sources-error" aria-live="polite"></span>
 </div>
 
 {# --- The writing area: the toolbar, the extra buttons and the note,
@@ -324,4 +356,14 @@
 } | tojson }}
 </script>
 <script src="{{ url_for('static', filename='js/note_cards.js') }}"></script>
+
+{# --- Data for note_sources.js (📚 Taken from). tojson makes it safe. --- #}
+<script type="application/json" id="note-sources-data">
+{{ {
+    "sources": sources,
+    "add_url": url_for("add_note_source", subject_id=subject["id"], note_id=note["id"]),
+    "remove_url": url_for("remove_note_source", subject_id=subject["id"], note_id=note["id"], resource_id=999999999)
+} | tojson }}
+</script>
+<script src="{{ url_for('static', filename='js/note_sources.js') }}"></script>
 {% endblock %}

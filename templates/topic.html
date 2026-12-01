@@ -20,7 +20,11 @@
     <a href="{{ url_for('topics', subject_id=subject['id']) }}">Topics</a> &rsaquo; {{ topic["name"] }}
 </p>
 
-<h1>{{ topic["name"] }}</h1>
+{# The title, with 📖 Learn: opens the Learning ground ready for this topic #}
+<div class="page-header">
+    <h1>{{ topic["name"] }}</h1>
+    <a class="button button-secondary" href="{{ url_for('learn', subject_id=subject['id'], place='topic-' ~ topic['id']) }}">📖 Learn</a>
+</div>
 <p class="muted small">Added {{ topic["created_at"] | uk_datetime }}</p>
 
 {# --- What's left to finish (or due) in this topic --- #}

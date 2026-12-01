@@ -10,6 +10,7 @@
      categories        = category key -> label
      previously_opened = when it was opened before this visit (or nothing)
      file_text         = the text of a .txt file (only for text files)
+     taken_notes       = the notes taken from this resource (📝, LG4)
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -34,6 +35,8 @@
     <span class="muted small">Last opened {{ previously_opened | uk_datetime if previously_opened else "never (first time)" }}</span>
     <span class="muted small">Last edited <span id="last-edited">{{ resource["last_edited_at"] | uk_datetime }}</span></span>
     <span class="spacer"></span>
+    {# 📖 Open it in the Learning ground, in a tab beside your notes #}
+    <a class="button button-secondary button-small" href="{{ url_for('learn', subject_id=subject['id'], open=resource['id']) }}">📖 Open in Learning ground</a>
     <form method="post" action="{{ url_for('delete_resource', subject_id=subject['id'], resource_id=resource['id']) }}">
         <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
     </form>
@@ -69,6 +72,21 @@
     <textarea id="resource-description" data-field="description" rows="3" maxlength="5000"
               placeholder="e.g. Chapters 3–5, or what this is useful for">{{ resource["description"] }}</textarea>
 </div>
+
+{# --- 📝 Notes taken from this resource (LG4): newest edited first --- #}
+<section class="card table-card">
+    <h2 class="table-title">📝 Notes taken from this</h2>
+    {% if taken_notes %}
+    <ul class="taken-notes">
+        {% for n in taken_notes %}
+        <li><a href="{{ url_for('note_page', subject_id=subject['id'], note_id=n['id']) }}">{{ n["title"] }}</a>
+            <span class="muted small">· {{ n["topic_name"] }} › {{ n["subtopic_name"] }} · edited {{ n["last_edited_at"] | uk_datetime }}</span></li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted small table-note">None yet. Notes you write in the Learning ground while this is open are linked here.</p>
+    {% endif %}
+</section>
 
 {# Data for resource.js: where to send autosaves #}
 <script type="application/json" id="resource-data">

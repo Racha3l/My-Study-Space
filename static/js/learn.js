@@ -514,7 +514,17 @@ divider.addEventListener("keydown", (event) => {
   saveState(false);
 });
 
+// --- 📚 Taken from (LG4) ------------------------------------------------------
+// The note in the frame asks this when it saves: "which resource is showing
+// right now?" (see note_editor.js). If you've just typed in the note, that
+// resource is saved as one of its sources. null when no resource is open.
+window.learnActiveResource = () => active;
+
 // --- Starting up ---------------------------------------------------------
 // Show the tab that was open last time (if any were reopened)
 if (active) show(active);
 applySplit();
+// Arrived from a 📖 button (?open= / ?note=)? Save what's open now, then tidy
+// the address back to plain /learn, so reloading doesn't open it again.
+if (layout.dataset.arrived) saveState(false);
+if (window.location.search) history.replaceState(null, "", window.location.pathname);

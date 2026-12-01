@@ -3356,3 +3356,74 @@ body.embedded .hidden-embedded {
     border-radius: 6px;
     padding-left: 8px;
 }
+
+/* --- LG4: 📚 Taken from, under a note's title --- */
+.note-sources {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin: 4px 0 12px;
+}
+
+.note-sources-list {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+/* One source: a chip with its link and a small × */
+.source-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+
+.source-chip a {
+    color: inherit;
+}
+
+.source-remove {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    cursor: pointer;
+    padding: 0 2px;
+}
+
+.source-remove:hover {
+    color: var(--red);
+}
+
+/* The "+ Add a source" chooser: on one line, wrapping if needed */
+.note-source-chooser {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    max-width: 100%;
+}
+
+.note-source-chooser select {
+    min-width: 0;
+    max-width: 100%;
+}
+
+/* "📝 Notes taken from this" on a resource's page */
+.taken-notes {
+    margin: 0;
+    padding-left: 20px;
+}
+
+.taken-notes li {
+    margin-bottom: 6px;
+}
+
+/* "📖 Ready for Cells › Mitosis" at the top of the Learning ground */
+.learn-ready {
+    background: var(--accent-soft);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+}

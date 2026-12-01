@@ -21,6 +21,8 @@
      right_src     = the notes side's first page ("" = show the choices)
      note_groups   = (place, its notes) for "Open a note"
      any_id        = a pretend id in the addresses below, swapped by learn.js
+     ready         = from a 📖 Learn button (?place=...): {"place", "subtopic_id",
+                     "name"}, chosen in every "where" box below (or none)
      remember      = "yes" / "no" / None (None = not asked yet)
      max_file_mb   = the biggest file allowed
    ------------------------------------------------------------------ #}
@@ -60,7 +62,14 @@
 </div>
 {% endif %}
 
-{# data-* = addresses and saved state for learn.js #}
+{# --- From a 📖 Learn button on a topic or subtopic page: say what it's ready for --- #}
+{% if ready %}
+<p class="learn-ready small">📖 Ready for <strong>{{ ready.name }}</strong>: open or add a resource, then start a note
+    {%- if not ready.subtopic_id %} (choose one of its subtopics for the note){% endif %}.</p>
+{% endif %}
+
+{# data-* = addresses and saved state for learn.js.
+   data-arrived = 1 when a 📖 button opened something here, so learn.js saves it. #}
 <div class="learn-layout {{ 'swapped' if state.swapped }}" id="learn-layout"
      data-tab-url="{{ url_for('learn_open', subject_id=subject['id'], resource_id=0) }}"
      data-upload-url="{{ url_for('learn_upload', subject_id=subject['id']) }}"
@@ -70,6 +79,7 @@
      data-active="{{ state.active or '' }}"
      data-max-mb="{{ max_file_mb }}"
      data-split="{{ state.split }}"
+     data-arrived="{{ 1 if request.args.get('open') or request.args.get('note') else '' }}"
      data-new-note-url="{{ url_for('learn_new_note', subject_id=subject['id']) }}"
      data-any-id="{{ any_id }}"
      data-note-page="{{ url_for('note_page', subject_id=subject['id'], note_id=any_id, embed=1) }}"
@@ -91,7 +101,7 @@
 
         {# --- "Open a resource": three ways. Hidden until "+ Open" is pressed
              (or shown straight away when nothing is open). --- #}
-        <div class="learn-open" id="learn-open" {{ "hidden" if open_tabs }}>
+        <div class="learn-open" id="learn-open" {{ "hidden" if open_tabs and not ready }}>
             <h3>Open a saved resource</h3>
             <div class="learn-open-row">
                 <select id="open-existing" aria-label="Choose a resource">
@@ -110,7 +120,8 @@
             <h3>Or add a new one</h3>
             <p class="muted small">It's saved in the Resources tab too, in the topic or subtopic you choose.</p>
             <div class="learn-open-row">
-                <select id="new-place" aria-label="File it in">{{ place_options(tree, "") }}</select>
+                {# Starts on the 📖 Learn button's place, if there was one #}
+                <select id="new-place" aria-label="File it in">{{ place_options(tree, ready.place if ready else "") }}</select>
             </div>
             <div class="learn-open-row" style="margin-top: 6px;">
                 {# The real file picker is hidden; the button opens it (learn.js) #}
@@ -164,7 +175,8 @@
         </div>
 
         {# --- The choices: shown when nothing is open, or after "Switch ▾" --- #}
-        <div class="learn-choose" id="right-choose" {{ "hidden" if right_src }}>
+        {# Shown when nothing is open, or when a 📖 Learn button sent you here #}
+        <div class="learn-choose" id="right-choose" {{ "hidden" if right_src and not ready }}>
             <h3>📝 New note</h3>
             <div class="learn-open-row">
                 <input type="text" id="new-note-title" placeholder="Title, e.g. Chapter 3: Mitosis" aria-label="New note's title" maxlength="200">
@@ -174,7 +186,7 @@
                     <option value="">Choose a subtopic…</option>
                     {% for item in tree if item.subtopics %}
                     <optgroup label="{{ item.topic['name'] }}">
-                        {% for sub in item.subtopics %}<option value="{{ sub.id }}">{{ sub.name }}</option>{% endfor %}
+                        {% for sub in item.subtopics %}<option value="{{ sub.id }}" {{ "selected" if ready and ready.subtopic_id == sub.id }}>{{ sub.name }}</option>{% endfor %}
                     </optgroup>
                     {% endfor %}
                 </select>
@@ -201,7 +213,7 @@
                     <option value="">Choose a subtopic…</option>
                     {% for item in tree if item.subtopics %}
                     <optgroup label="{{ item.topic['name'] }}">
-                        {% for sub in item.subtopics %}<option value="{{ sub.id }}">{{ sub.name }}</option>{% endfor %}
+                        {% for sub in item.subtopics %}<option value="{{ sub.id }}" {{ "selected" if ready and ready.subtopic_id == sub.id }}>{{ sub.name }}</option>{% endfor %}
                     </optgroup>
                     {% endfor %}
                 </select>
