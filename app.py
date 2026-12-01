@@ -5290,6 +5290,8 @@ def question_set_setup(subject_id, set_id):
         questions=[question_item(subject_id, q) for q in set_questions_of(set_id)],
         # One-click start: labels left out because they need checking
         checking=labels_to_check(qset, set_questions_of(set_id)),
+        # True if a sitting is under way, so the button says "▶ Continue"
+        in_progress=bool(open_sitting(set_id) and sitting_has_work(open_sitting(set_id)["id"])),
         tree=get_folder_tree(subject_id),
         pdfs=pdf_resources(subject_id),
         categories=ERROR_CATEGORIES,

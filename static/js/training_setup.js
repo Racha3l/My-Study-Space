@@ -113,6 +113,8 @@
     document.getElementById("ready-count").textContent =
       all ? ready + " of " + all + " ready" : "";
     document.getElementById("no-questions").hidden = all > 0;
+    // "▶ Start" shows as soon as at least one question is ready
+    document.getElementById("start-set").hidden = ready === 0;
   }
 
   async function saveRow(row) {

@@ -14,6 +14,7 @@
      answers_url   = the address of the answers PDF (or none: same PDF / missing)
      answers_missing = True if the set should have an answers PDF but it's gone
      checking      = labels the one-click start left out (they need checking)
+     in_progress   = True if a sitting is under way ("▶ Continue" instead of "▶ Start")
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -80,6 +81,12 @@
 <div class="note-meta">
     <span class="muted small">Created {{ qset["created_at"] | uk_datetime }}</span>
     <span class="spacer"></span>
+    {# ▶ Start (or ▶ Continue): straight to the working screen from here.
+       Hidden until at least one question is ready; training_setup.js shows
+       it the moment a row becomes ready, without reloading. #}
+    {% set any_ready = questions | selectattr("missing", "equalto", []) | list %}
+    <a class="button button-small" id="start-set" {{ "hidden" if not any_ready }}
+       href="{{ url_for('question_set_page', subject_id=subject['id'], set_id=qset['id']) }}">{{ "▶ Continue" if in_progress else "▶ Start" }}</a>
     <form method="post" action="{{ url_for('delete_question_set', subject_id=subject['id'], set_id=qset['id']) }}">
         <button type="submit" class="button button-danger button-small">🗑 Move to Bin</button>
     </form>
