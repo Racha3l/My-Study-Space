@@ -29,6 +29,8 @@
         · {{ row.tasks }} task{{ "" if row.tasks == 1 else "s" }}
         {% if row.total %}· {{ minutes_text(row.total) }}{% endif %}
         {% if s["status"] == "finished" %}· <span class="status status-secured">✓ Finished</span>{% endif %}
+        {# S6b: made and started straight away from "+ New session" #}
+        {% if s["unplanned"] %}· <span class="unplanned-tag">⚡ Unplanned</span>{% endif %}
     </span>
     {# A planned session can be started from here (session_runner.js) #}
     {% if s["status"] == "planned" and row.tasks %}

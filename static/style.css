@@ -4421,3 +4421,121 @@ body.embedded .hidden-embedded {
         display: block;
     }
 }
+
+/* --- S6b: the "+ New session" pop-up and the Schedule's + buttons --- */
+/* The pop-up is wider than the other pop-ups (it has a list of tasks),
+   and scrolls inside itself if it's taller than the screen */
+.arrival.quick-session {
+    width: min(620px, 100%);
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+}
+
+.quick-focus {
+    width: 100%;
+}
+
+.quick-flow-label {
+    margin: 14px 0 6px;
+}
+
+/* One task or break: name, minutes, where, ✕ (wraps on phones) */
+.quick-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+}
+
+.quick-item.is-break {
+    background: var(--bg);
+}
+
+.quick-item input.quick-item-name {
+    flex: 1 1 180px;
+}
+
+.quick-item .quick-item-minutes {
+    width: 5em;
+}
+
+.quick-item-where {
+    flex: 1 1 160px;
+}
+
+.quick-when {
+    margin-top: 10px;
+}
+
+.quick-buttons {
+    margin-top: 10px;
+}
+
+/* "⚡ Unplanned": a small amber label */
+.unplanned-tag {
+    color: #8a5300;
+    font-weight: 600;
+}
+
+/* The Schedule's "+ New session" sits at the end of the toolbar row */
+.schedule-new {
+    margin-left: auto;
+}
+
+/* A day's small round "+" (plan a session on that day) */
+.day-add {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    background: var(--surface);
+    color: var(--accent);
+    font-weight: 700;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.day-add:hover,
+.day-add:focus-visible {
+    background: var(--accent-soft);
+}
+
+/* The day's number and its + side by side */
+.month-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+/* The Week / Day headings: the day's name, then its + */
+.grid-day-head {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+}
+
+.grid-day-head a {
+    color: inherit;
+    text-decoration: none;
+}
+
+.grid-day-head.is-today a {
+    color: var(--accent);
+}
+
+/* Empty times can be clicked to plan a session */
+.grid-column {
+    cursor: copy;
+}
+
+.schedule-list-day h3 {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}

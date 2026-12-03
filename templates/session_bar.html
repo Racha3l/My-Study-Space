@@ -45,6 +45,8 @@
             {% else %}
             <p class="small muted">No session planned for the rest of today.</p>
             {% endif %}
+            {# S6b: make a session right here (a pop-up), then start it or schedule it #}
+            <button type="button" class="button button-secondary button-small" data-quick-session>+ New session</button>
             <p class="small"><a href="{{ url_for('sessions', subject_id=subject['id']) }}">See your sessions or plan one ↗</a></p>
         </div>
     </details>

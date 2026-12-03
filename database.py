@@ -729,6 +729,10 @@ def create_table():
     # from SUBJECT_COLOURS in settings.py (e.g. "blue"). Subjects made
     # before this get one now, oldest subject first.
     add_column_if_missing(connection, "subjects", "colour", "TEXT")
+    # study_sessions.unplanned: 1 = made AND started straight away from the
+    # "+ New session" pop-up ("▶ Start now"), shown as "⚡ Unplanned". 0 =
+    # planned ahead (the usual way).
+    add_column_if_missing(connection, "study_sessions", "unplanned", "INTEGER NOT NULL DEFAULT 0")
     for row in connection.execute("SELECT id FROM subjects WHERE colour IS NULL ORDER BY id").fetchall():
         connection.execute("UPDATE subjects SET colour = ? WHERE id = ?",
                            (next_subject_colour(connection), row[0]))

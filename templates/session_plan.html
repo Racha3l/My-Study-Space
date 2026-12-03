@@ -31,6 +31,8 @@
 </div>
 <div class="note-meta">
     <span class="muted small">Created {{ session["created_at"] | uk_datetime }}</span>
+    {# S6b: made and started straight away from "+ New session" #}
+    {% if session["unplanned"] %}<span class="unplanned-tag">⚡ Unplanned</span>{% endif %}
     <span class="spacer"></span>
     {# ▶ Start it now (session_runner.js) / it's already running #}
     {% if session["status"] == "planned" %}

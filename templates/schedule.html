@@ -38,6 +38,8 @@
         {% elif block.state == "running" %}▶ In progress
         {% elif block.state == "missed" %}Missed · {{ block.tasks }} task{{ "s" if block.tasks != 1 }}
         {% else %}{{ block.tasks }} task{{ "s" if block.tasks != 1 }}{% endif %}
+        {# S6b: made and started straight away from "+ New session" #}
+        {% if block.unplanned %}· ⚡ Unplanned{% endif %}
     </span>
     {% if detailed %}
     {# The Day view: each task and break, with its minutes #}
@@ -57,7 +59,8 @@
 </p>
 
 <h1>📅 Schedule</h1>
-<p class="muted">Every subject's study sessions. Finished sessions show when they really happened.</p>
+<p class="muted">Every subject's study sessions. Finished sessions show when they really happened.
+    To plan one, press a day's <strong>+</strong>, or click an empty time in the Week or Day view.</p>
 
 {# --- The colour key: each subject's colour, and a way to change it.
      Each colour is a tiny form, so changing it needs no JavaScript. --- #}
@@ -93,6 +96,9 @@
         <a class="button button-secondary button-small" href="{{ link(date=data.following.isoformat()) }}" aria-label="Later">▶</a>
     </div>
     <h2 class="schedule-title">{{ data.title }}</h2>
+    {# S6b: the "+ New session" pop-up (quick_session.html), set for today #}
+    <button type="button" class="button button-small schedule-new" data-quick-session
+            data-day="{{ data.today.isoformat() }}">+ New session</button>
 </div>
 
 {% if data.view == "month" %}
@@ -105,14 +111,19 @@
     {# Days from the months either side are greyed out #}
     <div class="month-day {{ 'is-other' if not d.in_month }} {{ 'is-today' if d.date == data.today }}">
         {# Clicking the day's number opens it in the Day view #}
-        <a class="month-number" href="{{ link(view='day', date=d.date.isoformat()) }}"
-           aria-label="{{ d.date.strftime('%A %d/%m/%Y') }}">{{ d.date.day }}</a>
+        <span class="month-top">
+            <a class="month-number" href="{{ link(view='day', date=d.date.isoformat()) }}"
+               aria-label="{{ d.date.strftime('%A %d/%m/%Y') }}">{{ d.date.day }}</a>
+            {# + : plan a session on this day (the pop-up, quick_session.js) #}
+            <button type="button" class="day-add" data-quick-session data-day="{{ d.date.isoformat() }}"
+                    aria-label="Plan a session on {{ d.date.strftime('%d/%m/%Y') }}">+</button>
+        </span>
         {# On a phone there's only room for how many sessions there are #}
         {% if d.blocks %}<span class="month-count">● {{ d.blocks | length }}</span>{% endif %}
         {% for block in d.blocks %}
         <a href="{{ block.url }}" class="month-chip is-{{ block.state }}" style="--c: {{ block.colour }}"
            title="{{ block.title }} ({{ block.start.strftime('%H:%M') }}–{{ block.end.strftime('%H:%M') }})">
-            {{ "✓ " if block.state == "done" }}{{ "▶ " if block.state == "running" }}{{ block.start.strftime("%H:%M") }} {{ block.subject_name }}
+            {{ "✓ " if block.state == "done" }}{{ "▶ " if block.state == "running" }}{{ "⚡" if block.unplanned }}{{ block.start.strftime("%H:%M") }} {{ block.subject_name }}
         </a>
         {% endfor %}
     </div>
@@ -125,13 +136,18 @@
 {% for week in data.weeks %}
 <div class="card time-grid-card">
     {# is-day: the Day view's grid is taller (see style.css) #}
-    <div class="time-grid {{ 'is-day' if data.view == 'day' }}" style="--columns: {{ week | length }}; --hours: {{ data.hours | length }};">
+    {# data-first-hour: the first hour shown, so quick_session.js can tell
+       which time an empty spot you click is #}
+    <div class="time-grid {{ 'is-day' if data.view == 'day' }}" data-first-hour="{{ data.hours[0] }}"
+         style="--columns: {{ week | length }}; --hours: {{ data.hours | length }};">
         {# The top row: an empty corner, then each day's name #}
         <div class="grid-corner"></div>
         {% for d in week %}
-        <a class="grid-day-head {{ 'is-today' if d.date == data.today }}" href="{{ link(view='day', date=d.date.isoformat()) }}">
-            {{ d.date.strftime("%a") }} <span>{{ d.date.strftime("%d/%m") }}</span>
-        </a>
+        <div class="grid-day-head {{ 'is-today' if d.date == data.today }}">
+            <a href="{{ link(view='day', date=d.date.isoformat()) }}">{{ d.date.strftime("%a") }} <span>{{ d.date.strftime("%d/%m") }}</span></a>
+            <button type="button" class="day-add" data-quick-session data-day="{{ d.date.isoformat() }}"
+                    aria-label="Plan a session on {{ d.date.strftime('%d/%m/%Y') }}">+</button>
+        </div>
         {% endfor %}
         {# The hours down the side #}
         <div class="grid-hours">
@@ -139,7 +155,9 @@
         </div>
         {# Each day's column, with its sessions placed by time #}
         {% for d in week %}
-        <div class="grid-column {{ 'is-today' if d.date == data.today }}">
+        {# data-day: clicking an empty time here plans a session then #}
+        <div class="grid-column {{ 'is-today' if d.date == data.today }}" data-day="{{ d.date.isoformat() }}"
+             title="Click an empty time to plan a session">
             {% for block in d.blocks %}{{ timebox(block, detailed=(data.view == "day")) }}{% endfor %}
         </div>
         {% endfor %}
@@ -152,7 +170,9 @@
 <div class="schedule-list">
     {% for d in data.days %}
     <div class="card schedule-list-day {{ 'is-today' if d.date == data.today }}">
-        <h3>{{ d.date.strftime("%A %d/%m/%Y") }}</h3>
+        <h3>{{ d.date.strftime("%A %d/%m/%Y") }}
+            <button type="button" class="day-add" data-quick-session data-day="{{ d.date.isoformat() }}"
+                    aria-label="Plan a session on {{ d.date.strftime('%d/%m/%Y') }}">+</button></h3>
         {% for block in d.blocks %}
         <a href="{{ block.url }}" class="list-box is-{{ block.state }}" style="--c: {{ block.colour }}">
             {{ box_words(block, detailed=(data.view == "day")) }}

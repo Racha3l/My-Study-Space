@@ -6926,6 +6926,100 @@ def new_session(subject_id):
     return redirect(url_for("session_page", subject_id=subject_id, session_id=session_id))
 
 
+# S6b: the "+ New session" pop-up (from the Start panel on any page, or
+# from the Schedule) makes a whole session in one go. JSON:
+#   title, focus ("topic-N" / "subtopic-N" / ""),
+#   items: [{"kind": "task" | "break", "name", "minutes", "destination"}],
+#   start: true  -> "▶ Start now": planned for NOW, marked unplanned
+#   start: false -> "📅 Schedule for later": also day ("YYYY-MM-DD") and time ("HH:MM")
+# Replies with the session's addresses; the pop-up then starts it with the
+# usual Start route (which asks before ending another running session).
+@app.route("/subjects/<int:subject_id>/sessions/quick", methods=["POST"])
+def quick_session(subject_id):
+    """Make a session (with its tasks and breaks) from the pop-up."""
+    subject = get_subject(subject_id)
+    data = request.get_json(silent=True) or {}
+    start_now = data.get("start") is True
+    title = str(data.get("title", "")).strip()[:200] or f"{subject['name']} session"
+    focus = read_place(subject_id, data.get("focus", "")) or (None, None)
+    # The tasks and breaks: checked one by one (at most 30)
+    raw_items = data.get("items") if isinstance(data.get("items"), list) else []
+    items = []
+    for raw in raw_items[:30]:
+        if not isinstance(raw, dict):
+            continue
+        kind = "break" if raw.get("kind") == "break" else "task"
+        try:
+            minutes = int(raw.get("minutes"))
+        except (TypeError, ValueError):
+            minutes = 0
+        if not 1 <= minutes <= 600:
+            return jsonify(saved=False, error="Every task and break needs its minutes (1 to 600)."), 400
+        destination = raw.get("destination", "") if kind == "task" else ""
+        if destination not in SESSION_DESTINATIONS and destination != "":
+            return jsonify(saved=False, error="Unknown place in the app."), 400
+        name = "Break" if kind == "break" else str(raw.get("name", "")).strip()[:200]
+        items.append((kind, name, minutes, destination))
+    if start_now and not any(kind == "task" for kind, *rest in items):
+        # The timer needs a task to time
+        return jsonify(saved=False, error="Add at least one task to start the session."), 400
+    if start_now:
+        planned_start = now_for_saving()
+    else:
+        planned_start = uk_to_utc(data.get("day", ""), data.get("time", ""))
+        if not planned_start:
+            return jsonify(saved=False, error="Choose a date and a start time."), 400
+    now = now_for_saving()
+    connection = get_connection()
+    cursor = connection.execute(
+        "INSERT INTO study_sessions (subject_id, title, planned_start, focus_topic_id, focus_subtopic_id, "
+        "unplanned, created_at, last_edited_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (subject_id, title, planned_start, focus[0], focus[1], 1 if start_now else 0, now, now))
+    session_id = cursor.lastrowid
+    for position, (kind, name, minutes, destination) in enumerate(items, start=1):
+        # Tasks are about the session's focus (like "+ Add task" on the plan page)
+        connection.execute(
+            "INSERT INTO session_items (session_id, position, kind, name, minutes, destination, topic_id, "
+            "subtopic_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (session_id, position, kind, name, minutes, destination,
+             focus[0] if kind == "task" else None, focus[1] if kind == "task" else None, now))
+    connection.commit()
+    connection.close()
+    return jsonify(saved=True, id=session_id,
+                   plan_url=url_for("session_page", subject_id=subject_id, session_id=session_id),
+                   start_url=url_for("session_start", subject_id=subject_id, session_id=session_id),
+                   # e.g. "Thu 03/12/2026 17:00", for the "Added to your schedule" message
+                   when=f"{uk_day_date(planned_start)} {uk_time(planned_start)}")
+
+
+def quick_session_subjects(subject_id=None):
+    """The subjects the "+ New session" pop-up can make a session in, each
+    with its topics and subtopics (for the focus): just this subject, or
+    every subject (on the Schedule, where you choose one)."""
+    connection = get_connection()
+    if subject_id:
+        rows = connection.execute("SELECT * FROM subjects WHERE id = ?", (subject_id,)).fetchall()
+    else:
+        rows = connection.execute("SELECT * FROM subjects ORDER BY name").fetchall()
+    connection.close()
+    return [{"subject": row, "tree": get_folder_tree(row["id"])} for row in rows]
+app.add_template_global(quick_session_subjects)
+
+
+def quick_session_json(options, on_schedule):
+    """What quick_session.js needs: each subject's id, name and the address
+    to send its new session to, today's UK date (for the date box), and
+    whether this is the Schedule page (it reloads after saving)."""
+    return {
+        "subjects": {str(option["subject"]["id"]): {
+            "name": option["subject"]["name"],
+            "url": url_for("quick_session", subject_id=option["subject"]["id"])} for option in options},
+        "today": today_uk().isoformat(),
+        "on_schedule": bool(on_schedule),
+    }
+app.add_template_global(quick_session_json)
+
+
 @app.route("/subjects/<int:subject_id>/sessions/<int:session_id>")
 def session_page(subject_id, session_id):
     """A session's plan page: its details and its flow. Everything autosaves."""
@@ -8126,6 +8220,7 @@ def schedule_blocks(first_day, last_day):
             "start": start.astimezone(UK),
             "end": end.astimezone(UK),
             "state": state,
+            "unplanned": row["unplanned"],   # S6b: shown as "⚡ Unplanned"
             "tasks": len(tasks),
             "done": sum(1 for item in tasks if item["status"] == "done"),
             "items": items,

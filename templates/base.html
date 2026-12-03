@@ -127,6 +127,14 @@
     {# ⏱ The session bar, flow panel, arrival notice and gentle banner (only
        while a session in this subject is running) #}
     {% if subject %}{% with part = "bar" %}{% include "session_bar.html" %}{% endwith %}{% endif %}
+    {# ⏱ The "+ New session" pop-up (S6b): on every page in a subject, and on
+       the Schedule (where it also asks which subject) #}
+    {% if subject or request.endpoint == "schedule" %}
+    {% with choose_subject = request.endpoint == "schedule",
+            options = quick_session_subjects(None if request.endpoint == "schedule" else subject["id"]) %}
+    {% include "quick_session.html" %}
+    {% endwith %}
+    {% endif %}
     {% endif %}
 
     {# --- The main area, where each page puts its own content. A page can add

@@ -19,7 +19,8 @@
 <div class="card session-done">
     <h1>{{ "🎉 Session complete" if done | length == items | length else "■ Session ended" }}</h1>
     <p class="muted">
-        {{ session["title"] }} · {{ session["started_at"] | uk_day_date }}
+        {{ session["title"] }}{% if session["unplanned"] %} · <span class="unplanned-tag">⚡ Unplanned</span>{% endif %}
+        · {{ session["started_at"] | uk_day_date }}
         {{ session["started_at"] | uk_time }}–{{ session["finished_at"] | uk_time }}
         · {{ minutes_text(spent_minutes) }} spent · {{ done | length }} of {{ items | length }} done
     </p>

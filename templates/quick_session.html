@@ -1,0 +1,116 @@
+{# ------------------------------------------------------------------
+   quick_session.html: the "+ New session" pop-up (Phase 5, S6b).
+   Included ONCE by base.html: on every page in a subject (opened from the
+   header's "⏱ Start study session" panel) and on the Schedule (opened from
+   a day's "+" or by clicking an empty time). quick_session.js runs it.
+     choose_subject = true on the Schedule: pick which subject it's for
+     options        = from quick_session_subjects() in app.py: each subject
+                      with its topics and subtopics (for the focus)
+   You fill in a name, an optional focus and the tasks, then:
+     ▶ Start now            - makes the session and starts it at once
+     📅 Schedule for later  - shows a date and time, then saves it
+   What you type stays in the pop-up (even if you close it) until the
+   session is made, so nothing is lost.
+   ------------------------------------------------------------------ #}
+{% from "place_options.html" import place_options %}
+
+<div class="arrival-backdrop" id="quick-session" role="dialog" aria-modal="true" aria-labelledby="quick-title" hidden>
+    <div class="arrival card quick-session">
+        <button type="button" class="link-button toast-close" data-quick-close aria-label="Close">✕</button>
+        <h2 id="quick-title">⏱ New study session</h2>
+
+        {# The form part (hidden once the session is saved for later) #}
+        <div data-quick-form>
+            {# On the Schedule: which subject. Elsewhere: the subject you're in. #}
+            {% if choose_subject %}
+            <label for="quick-subject">Subject</label>
+            <select id="quick-subject">
+                {% for option in options %}
+                <option value="{{ option.subject['id'] }}" {{ "selected" if subject and subject["id"] == option.subject["id"] }}
+                        data-name="{{ option.subject['name'] }}">{{ option.subject["name"] }}</option>
+                {% endfor %}
+            </select>
+            {% endif %}
+
+            <label for="quick-name">Name</label>
+            <input type="text" id="quick-name" maxlength="200" placeholder="e.g. Evening revision">
+
+            {# The focus: one dropdown per subject, only the chosen one shows
+               (each subject has its own topics) #}
+            <label>Focus (optional)</label>
+            {% for option in options %}
+            <select class="quick-focus" data-subject="{{ option.subject['id'] }}" aria-label="Focus for {{ option.subject['name'] }}"
+                    {{ "hidden" if not loop.first and not (subject and subject["id"] == option.subject["id"]) }}>
+                <option value="">No particular topic</option>
+                {{ place_options(option.tree, "none") }}
+            </select>
+            {% endfor %}
+
+            {# The flow: tasks and breaks, built by quick_session.js #}
+            <p class="quick-flow-label"><strong>Tasks</strong> <span class="muted small">(each needs its minutes)</span></p>
+            <div class="quick-items" id="quick-items"></div>
+            <div class="meta-add-row">
+                <button type="button" class="button button-secondary button-small" data-quick-add="task">+ Add task</button>
+                <button type="button" class="button button-secondary button-small" data-quick-add="break">+ Add break</button>
+            </div>
+
+            {# "Schedule for later": the date and time (shown when chosen) #}
+            <div class="field-grid quick-when" data-quick-when hidden>
+                <div>
+                    <label for="quick-day">Date</label>
+                    <input type="date" id="quick-day">
+                </div>
+                <div>
+                    <label for="quick-time">Start time</label>
+                    <input type="time" id="quick-time" step="60">
+                </div>
+            </div>
+            {# The same, always written the UK way (the boxes above follow the
+               computer's language settings), e.g. "Thu 10/12/2026 at 18:30" #}
+            <p class="small muted" id="quick-when-uk" aria-live="polite"></p>
+
+            <p class="save-error small" id="quick-error" aria-live="polite"></p>
+            <div class="meta-add-row quick-buttons">
+                <button type="button" class="button" data-quick-start>▶ Start now</button>
+                <button type="button" class="button button-secondary" data-quick-later>📅 Schedule for later</button>
+            </div>
+        </div>
+
+        {# Shown after "Schedule for later" (not on the Schedule page, which
+           just reloads to show the new session) #}
+        <div data-quick-done hidden>
+            <p>✓ Added to your schedule: <strong data-quick-when-text></strong></p>
+            <div class="meta-add-row">
+                <a class="button button-secondary" data-quick-plan href="#">Open its plan ↗</a>
+                <button type="button" class="button" data-quick-close>Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{# The rows quick_session.js copies for each task and break.
+   <template> isn't shown; it's just a pattern to copy. #}
+<template id="quick-task-row">
+    <div class="quick-item" data-kind="task">
+        <input type="text" class="quick-item-name" maxlength="200" placeholder="Task, e.g. Past paper Q1–5" aria-label="Task name">
+        <input type="number" class="quick-item-minutes" min="1" max="600" value="25" aria-label="Minutes">
+        <span class="small muted">min</span>
+        <select class="quick-item-where" aria-label="Where in the app">
+            {% for key, label in session_destinations.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}
+        </select>
+        <button type="button" class="link-button" data-quick-remove aria-label="Remove">✕</button>
+    </div>
+</template>
+<template id="quick-break-row">
+    <div class="quick-item is-break" data-kind="break">
+        <span class="quick-item-name">☕ Break</span>
+        <input type="number" class="quick-item-minutes" min="1" max="600" value="5" aria-label="Break minutes">
+        <span class="small muted">min</span>
+        <button type="button" class="link-button" data-quick-remove aria-label="Remove">✕</button>
+    </div>
+</template>
+
+{# For quick_session.js: each subject's id, name and the address to send
+   its session to, plus today's date (tojson keeps it safe) #}
+<script type="application/json" id="quick-session-data">{{ quick_session_json(options, choose_subject) | tojson }}</script>
+<script src="{{ url_for('static', filename='js/quick_session.js') }}"></script>
