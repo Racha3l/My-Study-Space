@@ -1,0 +1,43 @@
+{# ------------------------------------------------------------------
+   session_activity.html: "What you did" in a session (Phase 5, S5).
+   Included by session_done.html (a finished session) and by
+   session_plan.html while a session is running ("What you did so far").
+     activity = from session_activity() in app.py: a list of parts of the
+                app, each {icon, title, summary, lines}; each line has
+                text, url (where it lives), time (UTC) and note
+     heading  = the card's heading (set by the page that includes this)
+   Everything done in the subject between the session's start and its end
+   (or now) counts, including while it was paused.
+   ------------------------------------------------------------------ #}
+<div class="card session-activity">
+    <h2>{{ heading }}</h2>
+    {% if activity %}
+    {# One block for each part of the app that had something in it #}
+    {% for part in activity %}
+    <div class="activity-part">
+        <h3>{{ part.icon }} {{ part.title }}</h3>
+        {# A one-line total, e.g. "12 reviewed · 10 right · 2 wrong" #}
+        {% if part.summary %}<p class="activity-summary">{{ part.summary }}</p>{% endif %}
+        {% if part.lines %}
+        <ul class="timeline">
+            {% for line in part.lines %}
+            <li>
+                <span class="timeline-main">
+                    {# The link goes to where the thing lives in the app #}
+                    <a href="{{ line.url }}">{{ line.text }}</a>
+                    {# e.g. "written", "edited", or each question's mark #}
+                    {% if line.note %}<span class="muted small">{{ line.note }}</span>{% endif %}
+                </span>
+                {# The time, on the 24-hour clock in UK time #}
+                <span class="muted small timeline-time">{{ line.time | uk_time }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% endif %}
+    </div>
+    {% endfor %}
+    {% else %}
+    <p class="muted">Nothing recorded yet. Notes you write or edit, resources you open, questions you mark,
+        cards you review and anything else you do in this subject will show here.</p>
+    {% endif %}
+</div>

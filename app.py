@@ -864,6 +864,9 @@ def save_note(subject_id, note_id):
                 new_source = connection.execute(
                     "INSERT OR IGNORE INTO note_resources (note_id, resource_id, linked_at) VALUES (?, ?, ?)",
                     (note_id, source, now_for_saving())).rowcount == 1
+        # S5: log the edit (at most once every 5 minutes per note), so the
+        # session it happened in can show it later
+        log_activity(connection, subject_id, "note_edit", note_id, gap_minutes=5)
         # Moving the note to another subtopic takes its meta-questions with it,
         # so they stay in the same folder as the note they belong to.
         if subtopic_id != note["subtopic_id"]:
@@ -3594,11 +3597,12 @@ def empty_meta_bin(subject_id):
 # The "Past work" timeline and the "To finish" strip, shown on every topic
 # page and subtopic page. They gather work from every section (notes, the
 # error log, the quiz and meta-questions) for one topic or one subtopic.
-# Sessions will be added here when they're built (Phase 5).
+# Study sessions join in too (Phase 5, S5).
 
 # The sections the timeline can be filtered to (?section=...), with their labels.
 PAST_WORK_SECTIONS = {"notes": "Notes", "resources": "Resources", "training": "Training ground",
-                      "errors": "Error log", "quiz": "Quiz", "meta": "Meta-questions"}
+                      "errors": "Error log", "quiz": "Quiz", "meta": "Meta-questions",
+                      "sessions": "Sessions"}
 
 
 def work_in_place(subject_id, topic_id, subtopic_id, columns, table, joins="", extra=""):
@@ -3850,6 +3854,44 @@ def past_work(subject_id, topic_id=None, subtopic_id=None):
         if opened and uk_day(opened) != uk_day(resource["created_at"]):
             add(opened, "done", "resources", "👀", "Opened a resource", resource["title"], url, None,
                 where=resource_where(resource))
+
+    # --- Study sessions (S5): every session that was started, if its focus
+    # or one of its tasks is about this topic / subtopic. Shown on the day
+    # it started, e.g. "Studied in Evening revision, 17:00–18:35 · 3 of 4
+    # tasks done", linking to the session's page.
+    connection = get_connection()
+    started = connection.execute(
+        SESSION_SELECT + "WHERE study_sessions.subject_id = ? AND study_sessions.started_at IS NOT NULL "
+        "AND study_sessions.deleted_at IS NULL", (subject_id,)).fetchall()
+    # Which topic each subtopic is in (to tell if a subtopic is in the topic)
+    topic_of = {row["id"]: row["topic_id"] for row in connection.execute(
+        "SELECT subtopics.id, subtopics.topic_id FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
+        "WHERE topics.subject_id = ?", (subject_id,))}
+    connection.close()
+
+    def about_here(topic, subtopic):
+        """Is a focus / task with this topic and subtopic about the place
+        being viewed? (None and None = the whole subject: everything.)"""
+        if subtopic_id is not None:
+            return subtopic == subtopic_id
+        if topic_id is not None:
+            return topic == topic_id or (subtopic is not None and topic_of.get(subtopic) == topic_id)
+        return True
+
+    for session in started:
+        items = session_items_of(session["id"])
+        tasks = [item for item in items if item["kind"] == "task"]
+        if not (about_here(session["focus_topic_id"], session["focus_subtopic_id"])
+                or any(about_here(item["topic_id"], item["subtopic_id"]) for item in tasks)):
+            continue
+        # Real times: when it started, and when it finished (or "now")
+        times = f"{uk_time(session['started_at'])}–" + (uk_time(session["finished_at"]) if session["finished_at"]
+                                                        else "now")
+        done = sum(1 for item in tasks if item["status"] == "done")
+        add(session["started_at"], "done", "sessions", "⏱", f"Studied in {session['title']}",
+            f"{times} · {done} of {len(tasks)} task{'' if len(tasks) == 1 else 's'} done",
+            url_for("session_page", subject_id=subject_id, session_id=session["id"]), None,
+            where=session_focus(session))
 
     return events, trackables
 
@@ -4598,6 +4640,7 @@ def resource_page(subject_id, resource_id):
     connection = get_connection()
     connection.execute("UPDATE resources SET last_opened_at = ? WHERE id = ?",
                        (now_for_saving(), resource_id))
+    log_activity(connection, subject_id, "resource_open", resource_id)   # S5: for the session view
     connection.commit()
     connection.close()
 
@@ -4741,11 +4784,39 @@ def learn_split(value):
     return round(min(80, max(20, value)), 1)
 
 
+def log_activity(connection, subject_id, kind, item_id, gap_minutes=0):
+    """Add a row to the activity log (S5): a note edited ("note_edit") or a
+    resource opened ("resource_open"), so a session can show it even after
+    it's used again later. gap_minutes: skip it if the same thing was
+    logged less than this long ago (notes autosave every few seconds while
+    you type; one row every few minutes is plenty). But a session that
+    started in the meantime always gets its own row, so an edit made just
+    before starting can't hide the edits made during the session."""
+    if gap_minutes:
+        since = (datetime.now(timezone.utc) - timedelta(minutes=gap_minutes)).isoformat(timespec="seconds")
+        # The session running right now, if it started more recently
+        # (times are UTC text in one format, so max() picks the later one)
+        started = connection.execute(
+            "SELECT MAX(started_at) FROM study_sessions WHERE status IN ('running', 'paused') "
+            "AND deleted_at IS NULL").fetchone()[0]
+        if started:
+            since = max(since, started)
+        if connection.execute("SELECT 1 FROM activity_log WHERE kind = ? AND item_id = ? AND at > ?",
+                              (kind, item_id, since)).fetchone():
+            return
+    connection.execute("INSERT INTO activity_log (subject_id, kind, item_id, at) VALUES (?, ?, ?, ?)",
+                       (subject_id, kind, item_id, now_for_saving()))
+
+
 def mark_opened(resource_id):
-    """Save "now" as when a resource was last opened (Past work shows it)."""
+    """Save "now" as when a resource was last opened (Past work shows it),
+    and log the opening (for the session it happens in)."""
     connection = get_connection()
     connection.execute("UPDATE resources SET last_opened_at = ? WHERE id = ?",
                        (now_for_saving(), resource_id))
+    row = connection.execute("SELECT subject_id FROM resources WHERE id = ?", (resource_id,)).fetchone()
+    if row:
+        log_activity(connection, row["subject_id"], "resource_open", resource_id)
     connection.commit()
     connection.close()
 
@@ -6866,7 +6937,8 @@ def session_page(subject_id, session_id):
         items = session_items_of(session_id)
         spent = sum(item_seconds(item) for item in items)
         return render_template("session_done.html", subject=subject, session=session, items=items,
-                               spent_minutes=round(spent / 60), item_seconds=item_seconds)
+                               spent_minutes=round(spent / 60), item_seconds=item_seconds,
+                               activity=session_activity(subject_id, session))
     day, time = uk_parts(session["planned_start"])
     focus = (f"subtopic-{session['focus_subtopic_id']}" if session["focus_subtopic_id"]
              else f"topic-{session['focus_topic_id']}" if session["focus_topic_id"] else "")
@@ -6885,6 +6957,8 @@ def session_page(subject_id, session_id):
         question_sets=question_sets,
         # S2: the upcoming tasks list
         upcoming=upcoming_tasks(subject_id),
+        # S5: what's been done so far (only while it's running)
+        activity=session_activity(subject_id, session) if session["status"] in ("running", "paused") else None,
         today=today_uk().isoformat(),
     )
 
@@ -7659,6 +7733,151 @@ def session_now(subject_id, session_id):
     if session["status"] not in ("running", "paused"):
         return redirect(url_for("session_page", subject_id=subject_id, session_id=session_id))
     return render_template("session_now.html", subject=subject, session=session)
+
+
+# --- Phase 5, S5: what a session recorded ---------------------------------------
+# Everything done in the session's subject between its real start and end
+# (or now, while it's running) counts as done IN the session, including
+# while it was paused (the user's choice). Most parts of the app already
+# keep the time of every mark, review, retest and new item; notes and
+# resources use the activity log (log_activity()).
+
+def session_activity(subject_id, session):
+    """What was done during a session, grouped by part of the app: a list of
+    {"icon", "title", "summary", "lines": [{"text", "url", "time", "note"}]},
+    leaving out parts with nothing in them."""
+    if not session["started_at"]:
+        return []
+    start = session["started_at"]
+    end = session["finished_at"] or now_for_saving()
+    window = (start, end)
+    # The usual way to tie an item to this subject: its subtopic's topic
+    in_subject = "JOIN subtopics ON {t}.subtopic_id = subtopics.id JOIN topics ON subtopics.topic_id = topics.id"
+    connection = get_connection()
+    sections = []
+
+    def section(icon, title, lines, summary=""):
+        """Add a part of the app, if anything happened in it."""
+        if lines or summary:
+            sections.append({"icon": icon, "title": title, "summary": summary,
+                             "lines": sorted(lines, key=lambda line: line["time"])})
+
+    def line(text, url, time, note=""):
+        return {"text": text, "url": url, "time": time, "note": note}
+
+    # 📝 Notes: written (made in the session) or edited (from the log)
+    notes = {}
+    for row in connection.execute(
+            "SELECT notes.id, notes.title, notes.created_at FROM notes " + in_subject.format(t="notes") +
+            " WHERE topics.subject_id = ? AND notes.deleted_at IS NULL AND notes.created_at BETWEEN ? AND ?",
+            (subject_id, *window)):
+        notes[row["id"]] = line(row["title"], url_for("note_page", subject_id=subject_id, note_id=row["id"]),
+                                row["created_at"], "written")
+    for row in connection.execute(
+            "SELECT notes.id, notes.title, MAX(activity_log.at) AS at FROM activity_log "
+            "JOIN notes ON activity_log.item_id = notes.id WHERE activity_log.kind = 'note_edit' "
+            "AND activity_log.subject_id = ? AND notes.deleted_at IS NULL AND activity_log.at BETWEEN ? AND ? "
+            "GROUP BY notes.id", (subject_id, *window)):
+        if row["id"] not in notes:
+            notes[row["id"]] = line(row["title"], url_for("note_page", subject_id=subject_id, note_id=row["id"]),
+                                    row["at"], "edited")
+    section("📝", "Notes", list(notes.values()))
+
+    # 📚 Resources opened (from the log)
+    section("📚", "Resources opened", [
+        line(row["title"], url_for("resource_page", subject_id=subject_id, resource_id=row["id"]), row["at"],
+             f"opened {row['times']} times" if row["times"] > 1 else "")
+        for row in connection.execute(
+            "SELECT resources.id, resources.title, MIN(activity_log.at) AS at, COUNT(*) AS times FROM activity_log "
+            "JOIN resources ON activity_log.item_id = resources.id WHERE activity_log.kind = 'resource_open' "
+            "AND activity_log.subject_id = ? AND resources.deleted_at IS NULL AND activity_log.at BETWEEN ? AND ? "
+            "GROUP BY resources.id", (subject_id, *window))])
+
+    # 🎯 Training ground: each set worked on, its mark total, and each
+    # question's mark (its LATEST mark in the session, if marked twice)
+    sets = {}
+    for row in connection.execute(
+            "SELECT question_attempts.*, set_questions.label, question_sets.id AS set_id, question_sets.title "
+            "FROM question_attempts JOIN set_questions ON question_attempts.question_id = set_questions.id "
+            "JOIN question_sets ON set_questions.set_id = question_sets.id "
+            "WHERE question_sets.subject_id = ? AND question_attempts.attempted_at BETWEEN ? AND ? "
+            "ORDER BY question_attempts.attempted_at", (subject_id, *window)):
+        group = sets.setdefault(row["set_id"], {"title": row["title"], "time": row["attempted_at"], "latest": {}})
+        group["latest"][row["question_id"]] = row   # oldest first, so the last one wins
+    training = []
+    for set_id, group in sets.items():
+        marks = list(group["latest"].values())
+        scored = sum(m["marks_scored"] for m in marks)
+        available = sum(m["marks_available"] for m in marks)
+        # e.g. "✓ 1(a) 2/2 · ✗ 1(b) 1/3"
+        each = " · ".join(f"{'✓' if m['correct'] else '✗'} {m['label']} {m['marks_scored']}/{m['marks_available']}"
+                          for m in marks)
+        training.append(line(f"{group['title']}: {scored} / {available} marks", url_for(
+            "question_set_overview", subject_id=subject_id, set_id=set_id), group["time"], each))
+    cues = connection.execute(
+        "SELECT quiz_cards.id, quiz_cards.front, quiz_cards.created_at FROM quiz_cards " + in_subject.format(t="quiz_cards") +
+        " WHERE topics.subject_id = ? AND quiz_cards.from_question_id IS NOT NULL AND quiz_cards.deleted_at IS NULL "
+        "AND quiz_cards.created_at BETWEEN ? AND ?", (subject_id, *window)).fetchall()
+    training += [line(f"Cue: {short(c['front'], 70) or '(empty card)'}",
+                      url_for("quiz_card", subject_id=subject_id, card_id=c["id"]), c["created_at"]) for c in cues]
+    section("🎯", "Training ground", training)
+
+    # 🃏 / 🧠 Quiz areas: cards reviewed (right / wrong), and cards made
+    for area, area_name in QUIZ_AREAS.items():
+        reviewed = connection.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(quiz_reviews.correct), 0) AS right FROM quiz_reviews "
+            "JOIN quiz_items ON quiz_reviews.item_id = quiz_items.id JOIN quiz_cards ON quiz_items.card_id = quiz_cards.id "
+            + in_subject.format(t="quiz_cards") +
+            " WHERE topics.subject_id = ? AND quiz_cards.area = ? AND quiz_reviews.reviewed_at BETWEEN ? AND ?",
+            (subject_id, area, *window)).fetchone()
+        made = connection.execute(
+            "SELECT quiz_cards.id, quiz_cards.front, quiz_cards.created_at FROM quiz_cards " + in_subject.format(t="quiz_cards") +
+            " WHERE topics.subject_id = ? AND quiz_cards.area = ? AND quiz_cards.from_question_id IS NULL "
+            "AND quiz_cards.deleted_at IS NULL AND quiz_cards.created_at BETWEEN ? AND ?",
+            (subject_id, area, *window)).fetchall()
+        section("🃏" if area == "flashcards" else "🧠", area_name,
+                [line(f"Made: {short(c['front'], 70) or '(empty card)'}",
+                      url_for("quiz_card", subject_id=subject_id, card_id=c["id"]), c["created_at"]) for c in made],
+                f"{reviewed['n']} reviewed · {reviewed['right']} right · {reviewed['n'] - reviewed['right']} wrong"
+                if reviewed["n"] else "")
+
+    # ❌ Error log: retests (right / wrong) and new entries logged
+    retests = connection.execute(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(error_reviews.correct), 0) AS right FROM error_reviews "
+        "JOIN error_entries ON error_reviews.entry_id = error_entries.id " + in_subject.format(t="error_entries") +
+        " WHERE topics.subject_id = ? AND error_reviews.reviewed_at BETWEEN ? AND ?", (subject_id, *window)).fetchone()
+    logged = connection.execute(
+        "SELECT error_entries.id, error_entries.source, error_entries.question, error_entries.created_at "
+        "FROM error_entries " + in_subject.format(t="error_entries") +
+        " WHERE topics.subject_id = ? AND error_entries.deleted_at IS NULL AND error_entries.created_at BETWEEN ? AND ?",
+        (subject_id, *window)).fetchall()
+    section("❌", "Error log", [line(f"Logged: {e['source'] or short(e['question'], 70) or 'a question'}",
+                                    url_for("error_entry", subject_id=subject_id, entry_id=e["id"]), e["created_at"])
+                               for e in logged],
+            f"{retests['n']} retested · {retests['right']} right · {retests['n'] - retests['right']} wrong"
+            if retests["n"] else "")
+
+    # ❓ Meta-questions: written and answered
+    metas = []
+    for m in connection.execute(
+            "SELECT meta_questions.* FROM meta_questions " + in_subject.format(t="meta_questions") +
+            " WHERE topics.subject_id = ? AND meta_questions.deleted_at IS NULL "
+            "AND (meta_questions.created_at BETWEEN ? AND ? OR meta_questions.answered_at BETWEEN ? AND ?)",
+            (subject_id, *window, *window)):
+        url = url_for("meta_questions", subject_id=subject_id, folder=f"subtopic-{m['subtopic_id']}")
+        if start <= m["created_at"] <= end:
+            metas.append(line(f"Wrote: {short(m['question'], 70) or '(no question yet)'}", url, m["created_at"]))
+        if m["answered_at"] and start <= m["answered_at"] <= end:
+            metas.append(line(f"Answered: {short(m['question'], 70) or '(no question)'}", url, m["answered_at"]))
+    section("❓", "Meta-questions", metas)
+
+    # 📋 Your own tasks ticked done
+    section("📋", "Your own tasks", [
+        line(f"Done: {t['name']}", url_for("sessions", subject_id=subject_id), t["done_at"])
+        for t in connection.execute("SELECT * FROM own_tasks WHERE subject_id = ? AND deleted_at IS NULL "
+                                    "AND done_at BETWEEN ? AND ?", (subject_id, *window))])
+    connection.close()
+    return sections
 
 
 # --- Your own tasks ---

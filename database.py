@@ -703,6 +703,27 @@ def create_table():
     add_column_if_missing(connection, "session_items", "skip_reason", "TEXT")
     add_column_if_missing(connection, "session_items", "revisit_from", "INTEGER")
 
+    # --- Phase 5, S5: a small activity log -------------------------------------
+    # Notes and resources only keep their LATEST edit / opening time, so a
+    # session couldn't tell they were used in it once they're used again
+    # later. This log keeps each one:
+    #   kind     "note_edit" (a note was changed; at most one row per note
+    #            every few minutes, see log_activity in app.py) or
+    #            "resource_open" (a resource was opened)
+    #   item_id  the note's or resource's id
+    #   at       when (UTC)
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS activity_log (
+            id          INTEGER PRIMARY KEY AUTOINCREMENT,
+            subject_id  INTEGER NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+            kind        TEXT NOT NULL,
+            item_id     INTEGER NOT NULL,
+            at          TEXT NOT NULL
+        )
+        """
+    )
+
     # own_tasks: tasks you type in yourself. Each belongs to a topic OR a
     # subtopic and has a due date, so it fits the learn -> review -> retain
     # cycle (and shows in that place's "To finish" box).

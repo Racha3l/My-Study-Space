@@ -14,6 +14,8 @@
      question_sets = this subject's question sets (for Training ground tasks)
      upcoming      = the upcoming tasks list (see upcoming_card.html)
      today         = today's date, "YYYY-MM-DD"
+     activity      = (S5) what's been done so far, only while it's running
+                     (else None); see session_activity.html
      session_destinations = where a task can happen (a template global)
    ------------------------------------------------------------------ #}
 
@@ -67,6 +69,12 @@
         </div>
     </div>
 </div>
+
+{# --- S5: while the session is running, what's been done so far --- #}
+{% if activity is not none %}
+{% set heading = "What you did so far" %}
+{% include "session_activity.html" %}
+{% endif %}
 
 {# --- S2: what's due, to add to this session --- #}
 {% include "upcoming_card.html" %}

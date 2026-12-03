@@ -4060,3 +4060,20 @@ body.embedded .hidden-embedded {
     align-self: flex-start;
     padding-left: 0;
 }
+
+/* --- S5: "What you did" in a session --- */
+/* Each part of the app (Notes, Training ground...) with a little space between */
+.activity-part + .activity-part {
+    margin-top: 16px;
+}
+
+.activity-part h3 {
+    margin: 0 0 6px;
+    font-size: 1rem;
+}
+
+/* The one-line total, e.g. "12 reviewed · 10 right · 2 wrong" */
+.activity-summary {
+    margin: 0 0 6px;
+    font-weight: 600;
+}

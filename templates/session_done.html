@@ -1,7 +1,8 @@
 {# ------------------------------------------------------------------
    session_done.html: a FINISHED session (Phase 5, S3): "🎉 Session
    complete", when it really started and ended, and each task with the time
-   it took. (S5 adds everything that was done in it.)
+   it took. (S5) Below it, "What you did": everything done in it.
+     activity     = what was done (from session_activity() in app.py)
      subject      = the subject you're in
      session      = this session
      items        = its tasks and breaks, in order
@@ -49,4 +50,8 @@
     </div>
     <p class="muted small table-note">Tasks not done go back on the upcoming tasks list.</p>
 </div>
+
+{# S5: everything done during the session, grouped by part of the app #}
+{% set heading = "What you did" %}
+{% include "session_activity.html" %}
 {% endblock %}
