@@ -1,0 +1,167 @@
+{# ------------------------------------------------------------------
+   schedule.html: the Schedule (Phase 5, S6a). Every subject's sessions,
+   as a Month, 2 weeks, Week or Day view.
+   app.py sends:
+     subject  = the subject you came from (keeps its header and menu), or None
+     subjects = every subject (for the colour key)
+     data     = from schedule_data(): view, anchor (the date it's about),
+                title, days (each {date, blocks, in_month}), weeks (the days
+                in rows of 7), hours (for the time grid), previous /
+                following (the dates for ◀ ▶) and today
+     views    = the four views and their labels
+     link(...) = this page's address with some parts changed
+   Each block (a session) has: title, subject_name, colour, focus, start /
+   end (UK times), state (planned / running / done / missed), tasks, done,
+   items, url, and top / height / left / width (where it sits, in %).
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{# One session as a timebox. "detailed" (the Day view) also lists its
+   tasks and breaks. --c is the subject's colour, used by the CSS. #}
+{% macro timebox(block, detailed=false) %}
+<a href="{{ block.url }}" class="timebox is-{{ block.state }}"
+   style="--c: {{ block.colour }}; top: {{ block.top }}%; height: {{ block.height }}%; left: {{ block.left }}%; width: {{ block.width }}%;"
+   title="{{ block.subject_name }}: {{ block.title }}, {{ block.start.strftime('%H:%M') }}–{{ block.end.strftime('%H:%M') }}">
+    {{ box_words(block, detailed) }}
+</a>
+{% endmacro %}
+
+{# The words inside a session's box (used by the time grid AND the phone list) #}
+{% macro box_words(block, detailed=false) %}
+    <span class="timebox-time">{{ block.start.strftime("%H:%M") }}–{{ block.end.strftime("%H:%M") }}</span>
+    <strong class="timebox-subject">{{ block.subject_name }}</strong>
+    <span class="timebox-title">{{ block.title }}{{ " · " ~ block.focus if block.focus }}</span>
+    {# What state it's in, in words (never by colour alone) #}
+    <span class="timebox-state">
+        {% if block.state == "done" %}✓ {{ block.done }} of {{ block.tasks }} tasks done
+        {% elif block.state == "running" %}▶ In progress
+        {% elif block.state == "missed" %}Missed · {{ block.tasks }} task{{ "s" if block.tasks != 1 }}
+        {% else %}{{ block.tasks }} task{{ "s" if block.tasks != 1 }}{% endif %}
+    </span>
+    {% if detailed %}
+    {# The Day view: each task and break, with its minutes #}
+    <span class="timebox-items">
+        {% for item in block["items"] %}
+        <span>{{ "☕ Break" if item["kind"] == "break" else item["name"] or "Untitled task" }} · {{ minutes_text(item["minutes"]) }}</span>
+        {% endfor %}
+    </span>
+    {% endif %}
+{% endmacro %}
+
+{% block content %}
+{# Back to the subject you came from, or to the subject list #}
+<p class="breadcrumb">
+    {% if subject %}<a href="{{ url_for('sessions', subject_id=subject['id']) }}">← Back to {{ subject["name"] }}'s sessions</a>
+    {% else %}<a href="{{ url_for('subjects') }}">← Choose a subject</a>{% endif %}
+</p>
+
+<h1>📅 Schedule</h1>
+<p class="muted">Every subject's study sessions. Finished sessions show when they really happened.</p>
+
+{# --- The colour key: each subject's colour, and a way to change it.
+     Each colour is a tiny form, so changing it needs no JavaScript. --- #}
+<div class="schedule-key">
+    {% for s in subjects %}
+    <details class="colour-menu">
+        <summary><span class="colour-dot" style="--c: {{ subject_colour(s) }}"></span>{{ s["name"] }}</summary>
+        <div class="colour-choices card">
+            <p class="small muted">Colour for {{ s["name"] }}:</p>
+            {% for key, (label, code) in subject_colours.items() %}
+            <form method="post" action="{{ url_for('subject_colour_save', subject_id=s['id']) }}">
+                {# back = this page, to come back to after saving #}
+                <input type="hidden" name="back" value="{{ link() }}">
+                <button type="submit" name="colour" value="{{ key }}" class="colour-swatch {{ 'is-chosen' if s['colour'] == key }}"
+                        style="--c: {{ code }}" aria-label="{{ label }}" title="{{ label }}"></button>
+            </form>
+            {% endfor %}
+        </div>
+    </details>
+    {% endfor %}
+</div>
+
+{# --- The views (Month / 2 weeks / Week / Day) and ◀ Today ▶ --- #}
+<div class="schedule-toolbar">
+    <nav class="tabs schedule-views">
+        {% for key, label in views.items() %}
+        <a href="{{ link(view=key) }}" class="{{ 'active' if data.view == key }}">{{ label }}</a>
+        {% endfor %}
+    </nav>
+    <div class="schedule-move">
+        <a class="button button-secondary button-small" href="{{ link(date=data.previous.isoformat()) }}" aria-label="Earlier">◀</a>
+        <a class="button button-secondary button-small" href="{{ link(date=data.today.isoformat()) }}">Today</a>
+        <a class="button button-secondary button-small" href="{{ link(date=data.following.isoformat()) }}" aria-label="Later">▶</a>
+    </div>
+    <h2 class="schedule-title">{{ data.title }}</h2>
+</div>
+
+{% if data.view == "month" %}
+{# ===== Month: a calendar grid, Monday to Sunday ===== #}
+<div class="card month-grid">
+    {% for name in ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] %}
+    <div class="month-head">{{ name }}</div>
+    {% endfor %}
+    {% for d in data.days %}
+    {# Days from the months either side are greyed out #}
+    <div class="month-day {{ 'is-other' if not d.in_month }} {{ 'is-today' if d.date == data.today }}">
+        {# Clicking the day's number opens it in the Day view #}
+        <a class="month-number" href="{{ link(view='day', date=d.date.isoformat()) }}"
+           aria-label="{{ d.date.strftime('%A %d/%m/%Y') }}">{{ d.date.day }}</a>
+        {# On a phone there's only room for how many sessions there are #}
+        {% if d.blocks %}<span class="month-count">● {{ d.blocks | length }}</span>{% endif %}
+        {% for block in d.blocks %}
+        <a href="{{ block.url }}" class="month-chip is-{{ block.state }}" style="--c: {{ block.colour }}"
+           title="{{ block.title }} ({{ block.start.strftime('%H:%M') }}–{{ block.end.strftime('%H:%M') }})">
+            {{ "✓ " if block.state == "done" }}{{ "▶ " if block.state == "running" }}{{ block.start.strftime("%H:%M") }} {{ block.subject_name }}
+        </a>
+        {% endfor %}
+    </div>
+    {% endfor %}
+</div>
+
+{% else %}
+{# ===== Week, 2 weeks and Day: a time grid (hours down the side, one
+     column per day). 2 weeks = two week grids, one under the other. ===== #}
+{% for week in data.weeks %}
+<div class="card time-grid-card">
+    {# is-day: the Day view's grid is taller (see style.css) #}
+    <div class="time-grid {{ 'is-day' if data.view == 'day' }}" style="--columns: {{ week | length }}; --hours: {{ data.hours | length }};">
+        {# The top row: an empty corner, then each day's name #}
+        <div class="grid-corner"></div>
+        {% for d in week %}
+        <a class="grid-day-head {{ 'is-today' if d.date == data.today }}" href="{{ link(view='day', date=d.date.isoformat()) }}">
+            {{ d.date.strftime("%a") }} <span>{{ d.date.strftime("%d/%m") }}</span>
+        </a>
+        {% endfor %}
+        {# The hours down the side #}
+        <div class="grid-hours">
+            {% for hour in data.hours %}<span>{{ "%02d:00" | format(hour) }}</span>{% endfor %}
+        </div>
+        {# Each day's column, with its sessions placed by time #}
+        {% for d in week %}
+        <div class="grid-column {{ 'is-today' if d.date == data.today }}">
+            {% for block in d.blocks %}{{ timebox(block, detailed=(data.view == "day")) }}{% endfor %}
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% endfor %}
+
+{# On a phone, the time grid is too cramped: a simple list of each day's
+   sessions instead (style.css shows one or the other) #}
+<div class="schedule-list">
+    {% for d in data.days %}
+    <div class="card schedule-list-day {{ 'is-today' if d.date == data.today }}">
+        <h3>{{ d.date.strftime("%A %d/%m/%Y") }}</h3>
+        {% for block in d.blocks %}
+        <a href="{{ block.url }}" class="list-box is-{{ block.state }}" style="--c: {{ block.colour }}">
+            {{ box_words(block, detailed=(data.view == "day")) }}
+        </a>
+        {% else %}
+        <p class="muted small">No sessions.</p>
+        {% endfor %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

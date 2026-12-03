@@ -93,6 +93,7 @@
             ("error_log", "Error log"),
             ("quiz", "Quiz"),
             ("sessions", "Sessions"),
+            ("schedule", "Schedule"),
         ] %}
         <nav class="section-nav">
             {% for endpoint, label in sections %}
@@ -101,7 +102,9 @@
                highlight it. Some tabs also cover other pages: e.g. a single
                note's page is part of the Notes tab. "sub_pages" lists those
                extra pages for each tab ({} is an empty dictionary to start).
-               .get(endpoint, []) gives that tab's list, or [] if it has none. #}
+               .get(endpoint, []) gives that tab's list, or [] if it has none.
+               (The Schedule covers all subjects, so its address is
+               /schedule?subject_id=N: url_for adds subject_id that way.) #}
             {% set sub_pages = {
                 "topics": ["topic_page", "subtopic_page"],
                 "notes": ["note_page", "notes_combined", "notes_bin"],

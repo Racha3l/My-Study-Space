@@ -29,7 +29,7 @@ import os
 
 # Our own settings and date helpers.
 from dates import now_for_saving
-from settings import DATABASE_FILE
+from settings import DATABASE_FILE, SUBJECT_COLOURS
 
 
 # "def" creates a function: a named set of instructions we can run
@@ -724,6 +724,15 @@ def create_table():
         """
     )
 
+    # --- Phase 5, S6: the Schedule --------------------------------------------
+    # subjects.colour: the subject's colour label on the Schedule, a key
+    # from SUBJECT_COLOURS in settings.py (e.g. "blue"). Subjects made
+    # before this get one now, oldest subject first.
+    add_column_if_missing(connection, "subjects", "colour", "TEXT")
+    for row in connection.execute("SELECT id FROM subjects WHERE colour IS NULL ORDER BY id").fetchall():
+        connection.execute("UPDATE subjects SET colour = ? WHERE id = ?",
+                           (next_subject_colour(connection), row[0]))
+
     # own_tasks: tasks you type in yourself. Each belongs to a topic OR a
     # subtopic and has a due date, so it fits the learn -> review -> retain
     # cycle (and shows in that place's "To finish" box).
@@ -861,6 +870,16 @@ def add_default_error_types(connection):
     connection.execute(
         "INSERT INTO app_settings (name, value) VALUES ('default_error_types_added', 'yes')"
     )
+
+
+def next_subject_colour(connection):
+    """The colour for a new subject: the first colour in SUBJECT_COLOURS
+    that the fewest subjects are using (so with 8 or fewer subjects, every
+    subject has its own colour; after that the colours are shared out)."""
+    used = [row[0] for row in connection.execute("SELECT colour FROM subjects WHERE colour IS NOT NULL")]
+    # min() with key= picks the colour used the fewest times. When there's
+    # a tie, it keeps the earliest one in the list.
+    return min(SUBJECT_COLOURS, key=used.count)
 
 
 def add_column_if_missing(connection, table, column, column_type):

@@ -159,3 +159,27 @@ ERROR_MINUTES_EACH = 3            # per Error log question to retest
 CARD_SECONDS_EACH = 15            # per flashcard / blurting card...
 CARD_MINUTES_AT_LEAST = 5         # ...but never less than this
 OWN_TASK_MINUTES = 25             # one of your own tasks
+
+# --- The Schedule (Phase 5, S6) ---
+# Each subject gets a colour label on the Schedule, picked from this list
+# (the first one no other subject is using yet). You can change it on the
+# Schedule page. The colours are spread out so they stay different from
+# each other, and every label also shows the subject's NAME, so colour is
+# never the only way to tell them apart (important for colour-blindness).
+# Each entry: the colour's key (saved in the database) -> (its name, its colour code)
+SUBJECT_COLOURS = {
+    "blue": ("Blue", "#2a78d6"),
+    "orange": ("Orange", "#eb6834"),
+    "teal": ("Teal", "#12938a"),
+    "purple": ("Purple", "#7b52c7"),
+    "pink": ("Pink", "#cc4f9a"),
+    "gold": ("Gold", "#b8860b"),
+    "green": ("Green", "#3a8f4b"),
+    "grey": ("Grey", "#6b7280"),
+}
+
+# The Week and Day views show these hours (UK time) to start with:
+# 06:00 to 23:00. If a session starts earlier or ends later, the view
+# stretches to fit it.
+SCHEDULE_FIRST_HOUR = 6
+SCHEDULE_LAST_HOUR = 23

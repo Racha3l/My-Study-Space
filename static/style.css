@@ -4077,3 +4077,347 @@ body.embedded .hidden-embedded {
     margin: 0 0 6px;
     font-weight: 600;
 }
+
+/* --- S6: the Schedule ------------------------------------------------------
+   Every subject's colour reaches the CSS as --c (set on each box). Boxes
+   use a pale tint of it with a strong stripe down the left, so the dark
+   text stays easy to read. color-mix mixes the colour with white. */
+
+/* The colour key: one small button per subject */
+.schedule-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+
+.colour-menu {
+    position: relative;   /* the colour choices open just under it */
+}
+
+.colour-menu summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    cursor: pointer;
+    font-size: 0.9rem;
+    list-style: none;     /* no little ▸ triangle */
+}
+
+/* A round dot of the subject's colour */
+.colour-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--c);
+}
+
+/* The colour choices: a small floating card */
+.colour-choices {
+    position: absolute;
+    z-index: 20;
+    top: calc(100% + 4px);
+    left: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    width: 190px;
+    padding: 10px;
+}
+
+.colour-choices p {
+    width: 100%;
+    margin: 0;
+}
+
+.colour-swatch {
+    width: 30px;
+    height: 30px;
+    border: 2px solid var(--surface);
+    border-radius: 50%;
+    background: var(--c);
+    cursor: pointer;
+    box-shadow: 0 0 0 1px var(--border);
+}
+
+/* The colour in use gets a dark ring */
+.colour-swatch.is-chosen {
+    box-shadow: 0 0 0 2px var(--text);
+}
+
+/* The views, ◀ Today ▶ and the title, in one row that wraps on phones */
+.schedule-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    margin-bottom: 12px;
+}
+
+.schedule-views {
+    margin: 0;
+}
+
+.schedule-move {
+    display: flex;
+    gap: 4px;
+}
+
+.schedule-title {
+    margin: 0;
+    font-size: 1.15rem;
+}
+
+/* ===== Month: 7 columns (Monday to Sunday) ===== */
+.month-grid {
+    display: grid;
+    /* minmax(0, 1fr): 7 equal columns that may shrink (long names cut off) */
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 1px;
+    padding: 0;
+    overflow: hidden;
+    background: var(--border);   /* shows through the gaps as grid lines */
+}
+
+.month-head {
+    padding: 6px;
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+    text-align: center;
+}
+
+.month-day {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-height: 96px;
+    padding: 4px;
+    background: var(--surface);
+}
+
+/* Days from the months either side */
+.month-day.is-other {
+    background: var(--bg);
+}
+
+.month-day.is-other .month-number {
+    color: var(--muted);
+}
+
+.month-number {
+    align-self: flex-start;
+    padding: 0 5px;
+    border-radius: 6px;
+    color: var(--text);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+/* Today's number in the main blue */
+.is-today .month-number {
+    background: var(--accent);
+    color: #fff;
+}
+
+/* A session in the Month view: one line */
+.month-chip {
+    overflow: hidden;
+    padding: 1px 5px;
+    border-left: 3px solid var(--c);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--c) 16%, white);
+    color: var(--text);
+    font-size: 0.8rem;
+    text-decoration: none;
+    white-space: nowrap;
+    text-overflow: ellipsis;   /* "…" when it doesn't fit */
+}
+
+/* Only on phones (see the end of this part) */
+.month-count {
+    display: none;
+    font-size: 0.8rem;
+    color: var(--accent);
+}
+
+/* ===== Week / 2 weeks / Day: the time grid ===== */
+.time-grid-card {
+    padding: 10px;
+}
+
+.time-grid {
+    --hour-height: 56px;   /* how tall one hour is */
+    display: grid;
+    /* a narrow column for the hours, then one column per day */
+    grid-template-columns: 48px repeat(var(--columns), minmax(0, 1fr));
+    grid-template-rows: auto calc(var(--hours) * var(--hour-height));
+}
+
+.grid-day-head {
+    padding: 4px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text);
+    font-weight: 600;
+    text-align: center;
+    text-decoration: none;
+}
+
+.grid-day-head span {
+    color: var(--muted);
+    font-weight: normal;
+}
+
+.grid-day-head.is-today {
+    color: var(--accent);
+}
+
+/* The hours: each label sits at the top of its hour */
+.grid-hours {
+    display: flex;
+    flex-direction: column;
+}
+
+.grid-hours span {
+    height: var(--hour-height);
+    padding-right: 6px;
+    color: var(--muted);
+    font-size: 0.75rem;
+    text-align: right;
+    transform: translateY(-0.5em);   /* line the label up with the hour line */
+}
+
+/* A day's column: the sessions are placed inside it by time (absolute).
+   The repeating gradient draws a faint line at every hour. */
+.grid-column {
+    position: relative;
+    border-left: 1px solid var(--border);
+    background: repeating-linear-gradient(to bottom, var(--border) 0 1px, transparent 1px var(--hour-height));
+}
+
+.grid-column.is-today {
+    background-color: var(--accent-soft);
+}
+
+/* One session: top / height / left / width come from app.py (in %) */
+.timebox {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 2px 5px;
+    border: 1px solid #fff;          /* a thin white gap between boxes side by side */
+    border-left: 4px solid var(--c);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--c) 18%, white);
+    color: var(--text);
+    font-size: 0.78rem;
+    line-height: 1.25;
+    text-decoration: none;
+}
+
+.timebox:hover,
+.timebox:focus-visible {
+    z-index: 2;                      /* comes to the front, to be read */
+    background: color-mix(in srgb, var(--c) 30%, white);
+}
+
+/* The Day view has a whole screen's width for one day, so it can be
+   taller too: room for each session's tasks and breaks */
+.time-grid.is-day {
+    --hour-height: 96px;
+}
+
+/* Each line in a box stays on ONE line, ending in "…" if it's too long
+   (narrow boxes side by side would otherwise wrap into a jumble) */
+.timebox > span,
+.timebox > strong,
+.timebox-items > span {
+    flex-shrink: 0;   /* never squash lines on top of each other: extra lines are cut off at the box's bottom instead */
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.timebox-subject {
+    font-size: 0.8rem;
+}
+
+.timebox-time,
+.timebox-state {
+    color: var(--muted);
+}
+
+/* The Day view's tasks and breaks */
+.timebox-items {
+    display: flex;
+    flex-direction: column;
+    margin-top: 3px;
+}
+
+/* A missed session: faded, with its coloured stripe dashed */
+.is-missed {
+    opacity: 0.6;
+    border-left-style: dashed;
+}
+
+/* A session in progress: a stronger outline */
+.timebox.is-running,
+.list-box.is-running {
+    box-shadow: 0 0 0 2px var(--c);
+}
+
+/* The phone list (hidden on wider screens) */
+.schedule-list {
+    display: none;
+}
+
+.schedule-list-day h3 {
+    margin: 0 0 8px;
+    font-size: 1rem;
+}
+
+.schedule-list-day.is-today h3 {
+    color: var(--accent);
+}
+
+.list-box {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 6px;
+    padding: 6px 10px;
+    border-left: 4px solid var(--c);
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--c) 16%, white);
+    color: var(--text);
+    font-size: 0.9rem;
+    text-decoration: none;
+}
+
+/* Phones: the list instead of the time grid, and counts instead of chips */
+@media (max-width: 700px) {
+    .time-grid-card {
+        display: none;
+    }
+
+    .schedule-list {
+        display: block;
+    }
+
+    .month-day {
+        min-height: 54px;
+    }
+
+    .month-chip {
+        display: none;
+    }
+
+    .month-count {
+        display: block;
+    }
+}

@@ -10,6 +10,8 @@
 {% block content %}
 <h1>Choose a subject</h1>
 <p class="muted">Everything you do in My Study Space belongs to a subject.</p>
+{# The Schedule shows every subject's sessions together (Phase 5, S6) #}
+<p><a class="button button-secondary" href="{{ url_for('schedule') }}">📅 Schedule</a></p>
 
 {# --- The form for adding a new subject, inside a white "card" box --- #}
 <form method="post" class="card inline-form">

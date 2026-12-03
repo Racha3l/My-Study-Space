@@ -43,7 +43,7 @@ from flask import (Flask, abort, jsonify, redirect, render_template, request,
 from markupsafe import Markup, escape
 
 # Our own functions and settings, from our other files.
-from database import create_table, get_connection
+from database import create_table, get_connection, next_subject_colour
 from dates import (now_for_saving, today_uk, uk_date, uk_datetime, uk_day_date, uk_parts, uk_time,
                    uk_to_utc, UK)
 # Our scheduling helpers (FSRS), from scheduling.py.
@@ -53,7 +53,7 @@ from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_D
                       MASTERY_CHANGE_DAYS, MASTERY_MIN_QUESTIONS, MASTERY_PRIOR_MARKS, MASTERY_PRIOR_PERCENT, NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION,
                       RESOURCE_CATEGORIES, REVIEW_GAPS, UPLOAD_FOLDER,
                       CARD_MINUTES_AT_LEAST, CARD_SECONDS_EACH, ERROR_MINUTES_EACH, OWN_TASK_MINUTES,
-                      REVIEW_TASK_MINUTES)
+                      REVIEW_TASK_MINUTES, SCHEDULE_FIRST_HOUR, SCHEDULE_LAST_HOUR, SUBJECT_COLOURS)
 
 
 # --- Set up the app -------------------------------------------------
@@ -182,8 +182,9 @@ def subjects():
         else:
             # Save the new subject, with the current time as created_at.
             connection.execute(
-                "INSERT INTO subjects (name, created_at) VALUES (?, ?)",
-                (name, now_for_saving()),
+                # S6: each new subject gets its own colour for the Schedule
+                "INSERT INTO subjects (name, created_at, colour) VALUES (?, ?, ?)",
+                (name, now_for_saving(), next_subject_colour(connection)),
             )
             connection.commit()
             connection.close()
@@ -7467,18 +7468,23 @@ def start_offer(subject_id):
 # button can offer.
 @app.context_processor
 def add_session_info():
-    if request.args.get("embed") == "1" or not request.view_args or "subject_id" not in request.view_args:
+    # The subject this page is in: from its address (/subjects/<id>/...),
+    # or, for the Schedule (S6), from ?subject_id= (the subject you came from)
+    subject_id = (request.view_args or {}).get("subject_id")
+    if subject_id is None and request.endpoint == "schedule":
+        subject_id = request.args.get("subject_id", type=int)
+    if request.args.get("embed") == "1" or subject_id is None:
         return {"run": None, "offer": None, "away": None}
     run_row = running_session()
     run = run_state(run_row) if run_row else None
     away = None
-    if run and run["current"] and run["subject_id"] == request.view_args["subject_id"]:
+    if run and run["current"] and run["subject_id"] == subject_id:
         # The gentle banner: on a page that isn't where the current task happens
         current = run["current"]
         pages = DESTINATION_PAGES.get(current["destination"], {"session_now"})
         if request.endpoint not in pages | {"session_now", "session_page"}:
             away = current
-    offer = None if run else start_offer(request.view_args["subject_id"])
+    offer = None if run else start_offer(subject_id)
     return {"run": run, "offer": offer, "away": away}
 
 
@@ -8050,6 +8056,231 @@ def empty_sessions_bin(subject_id):
 # Give older items an estimated completion time (see the function above).
 # This runs once, each time the app starts.
 estimate_old_completions()
+
+
+# --- Phase 5, S6: the Schedule ---------------------------------------------------
+# One page for ALL subjects (/schedule), in four views: Month, 2 weeks, Week
+# and Day. Every session is a "timebox": planned ones where they're planned
+# (as long as their tasks and breaks add up to), finished ones where they
+# REALLY happened. Opened from a subject (?subject_id=N), the page keeps
+# that subject's header and menu, so you can go straight back.
+
+SCHEDULE_VIEWS = {"month": "Month", "2weeks": "2 weeks", "week": "Week", "day": "Day"}
+
+
+def subject_colour(subject):
+    """A subject's colour code for the Schedule, e.g. "#2a78d6"."""
+    return SUBJECT_COLOURS.get(subject["colour"], SUBJECT_COLOURS["grey"])[1]
+app.add_template_global(subject_colour)
+# The list of colours, for the "Change colour" buttons
+app.jinja_env.globals["subject_colours"] = SUBJECT_COLOURS
+
+
+def schedule_blocks(first_day, last_day):
+    """Every session (all subjects, not in the Bin) that starts between two
+    UK days, as timeboxes: a dictionary per session with its subject,
+    colour, UK start and end times, state and tasks, sorted by start."""
+    now = datetime.now(timezone.utc)
+    # The days' edges in UTC (a UK day doesn't start at midnight UTC in summer)
+    window_start = uk_to_utc(first_day.isoformat(), "00:00")
+    window_end = uk_to_utc((last_day + timedelta(days=1)).isoformat(), "00:00")
+    connection = get_connection()
+    rows = connection.execute(
+        SESSION_SELECT.replace("SELECT study_sessions.*,", "SELECT study_sessions.*, subjects.name AS subject_name, "
+                               "subjects.colour AS subject_colour,")
+        + "JOIN subjects ON study_sessions.subject_id = subjects.id "
+        # Started sessions are placed by their REAL start, others by the plan
+        "WHERE study_sessions.deleted_at IS NULL "
+        "AND COALESCE(study_sessions.started_at, study_sessions.planned_start) >= ? "
+        "AND COALESCE(study_sessions.started_at, study_sessions.planned_start) < ?",
+        (window_start, window_end)).fetchall()
+    connection.close()
+    blocks = []
+    for row in rows:
+        items = session_items_of(row["id"])
+        planned = timedelta(minutes=session_minutes(items))
+        if row["status"] == "finished":
+            # Where it really happened
+            start = datetime.fromisoformat(row["started_at"])
+            end = datetime.fromisoformat(row["finished_at"] or row["started_at"])
+            state = "done"
+        elif row["status"] in ("running", "paused"):
+            # Started: from its real start to now, or its planned end if later
+            start = datetime.fromisoformat(row["started_at"])
+            end = max(now, start + planned)
+            state = "running"
+        else:
+            # Planned: where it's planned. "Missed" once its end has passed
+            # without it being started.
+            start = datetime.fromisoformat(row["planned_start"])
+            end = start + planned
+            state = "missed" if end < now else "planned"
+        tasks = [item for item in items if item["kind"] == "task"]
+        blocks.append({
+            "id": row["id"],
+            "title": row["title"],
+            "subject_name": row["subject_name"],
+            "colour": SUBJECT_COLOURS.get(row["subject_colour"], SUBJECT_COLOURS["grey"])[1],
+            "focus": session_focus(row),
+            # In UK time, so the day and the times are the UK ones
+            "start": start.astimezone(UK),
+            "end": end.astimezone(UK),
+            "state": state,
+            "tasks": len(tasks),
+            "done": sum(1 for item in tasks if item["status"] == "done"),
+            "items": items,
+            "url": url_for("session_page", subject_id=row["subject_id"], session_id=row["id"]),
+        })
+    return sorted(blocks, key=lambda block: block["start"])
+
+
+def block_minutes(block, day):
+    """Where a timebox sits on its day, in minutes after midnight: (from,
+    to). A session running past midnight is cut off at the end of the day,
+    and very short ones get at least 20 minutes, so they can be read."""
+    start = block["start"].hour * 60 + block["start"].minute
+    end = block["end"].hour * 60 + block["end"].minute if block["end"].date() == day else 24 * 60
+    return start, max(end, start + 20)
+
+
+def lay_out_day(blocks, day):
+    """Give each timebox on a day a "lane", so sessions at the same time sit
+    SIDE BY SIDE instead of on top of each other. Sessions that overlap form
+    a group; each group is split into as many lanes as it needs."""
+    group, group_end, lanes = [], -1, []
+
+    def finish_group():
+        # Every timebox in the group shares the width between the lanes
+        for block in group:
+            block["lanes"] = len(lanes)
+
+    for block in blocks:   # already sorted by start time
+        start, end = block_minutes(block, day)
+        if start >= group_end:
+            # Doesn't overlap the group so far: start a new group
+            finish_group()
+            group, lanes = [], []
+        # The first lane that's free by this start time (or a new lane)
+        lane = next((n for n, lane_end in enumerate(lanes) if lane_end <= start), len(lanes))
+        if lane == len(lanes):
+            lanes.append(end)
+        else:
+            lanes[lane] = end
+        block["lane"] = lane
+        group.append(block)
+        group_end = max(group_end, end)
+    finish_group()
+
+
+def schedule_data(view, anchor):
+    """Everything the Schedule page shows for one view around one date.
+    view: "month", "2weeks", "week" or "day"; anchor: the date it's about."""
+    if view == "month":
+        first_of_month = anchor.replace(day=1)
+        # The last day of the month: the 1st of next month, minus a day
+        next_month = (first_of_month + timedelta(days=32)).replace(day=1)
+        # Whole weeks, Monday to Sunday (weekday(): Monday = 0)
+        first_day = first_of_month - timedelta(days=first_of_month.weekday())
+        last_day = next_month - timedelta(days=1)
+        last_day += timedelta(days=6 - last_day.weekday())
+        title = first_of_month.strftime("%B %Y")
+        previous = (first_of_month - timedelta(days=1)).replace(day=1)
+        following = next_month
+    elif view == "day":
+        first_day = last_day = anchor
+        title = anchor.strftime("%A %d/%m/%Y")
+        previous, following = anchor - timedelta(days=1), anchor + timedelta(days=1)
+    else:
+        # A week (or two) starting on the Monday of the anchor's week
+        length = 14 if view == "2weeks" else 7
+        first_day = anchor - timedelta(days=anchor.weekday())
+        last_day = first_day + timedelta(days=length - 1)
+        title = f"{first_day.strftime('%d/%m/%Y')} – {last_day.strftime('%d/%m/%Y')}"
+        previous, following = anchor - timedelta(days=length), anchor + timedelta(days=length)
+
+    blocks = schedule_blocks(first_day, last_day)
+    days = []
+    day = first_day
+    while day <= last_day:
+        on_day = [block for block in blocks if block["start"].date() == day]
+        lay_out_day(on_day, day)
+        days.append({"date": day, "blocks": on_day, "in_month": view != "month" or day.month == anchor.month})
+        day += timedelta(days=1)
+
+    # The hours the time grid shows: normally SCHEDULE_FIRST_HOUR to
+    # SCHEDULE_LAST_HOUR, stretched to fit any session outside them
+    first_hour, last_hour = SCHEDULE_FIRST_HOUR, SCHEDULE_LAST_HOUR
+    for d in days:
+        for block in d["blocks"]:
+            start, end = block_minutes(block, d["date"])
+            first_hour = min(first_hour, start // 60)
+            last_hour = max(last_hour, -(-end // 60))   # -(-x // 60) rounds UP
+    total = (last_hour - first_hour) * 60
+    for d in days:
+        for block in d["blocks"]:
+            start, end = block_minutes(block, d["date"])
+            # As percentages of the grid's height and width, for the CSS
+            block["top"] = round((start - first_hour * 60) / total * 100, 3)
+            block["height"] = round((end - start) / total * 100, 3)
+            block["width"] = round(100 / block["lanes"], 3)
+            block["left"] = round(block["lane"] * 100 / block["lanes"], 3)
+
+    return {
+        "view": view, "anchor": anchor, "title": title, "days": days,
+        # The grid's views show days in rows of 7 (2 weeks = two rows)
+        "weeks": [days[n:n + 7] for n in range(0, len(days), 7)],
+        "hours": list(range(first_hour, last_hour)),
+        "previous": previous, "following": following, "today": today_uk(),
+    }
+
+
+@app.route("/schedule")
+def schedule():
+    """The Schedule: every subject's sessions, in a Month, 2 weeks, Week or
+    Day view. ?view=..., ?date=YYYY-MM-DD (the day it's about; default
+    today), ?subject_id=N (the subject you came from, for the header)."""
+    view = request.args.get("view", "week")
+    if view not in SCHEDULE_VIEWS:
+        view = "week"
+    try:
+        anchor = date.fromisoformat(request.args.get("date", ""))
+    except ValueError:
+        anchor = today_uk()
+    # The subject you came from (if it exists): keeps its header and menu
+    subject = None
+    came_from = request.args.get("subject_id", type=int)
+    connection = get_connection()
+    if came_from:
+        subject = connection.execute("SELECT * FROM subjects WHERE id = ?", (came_from,)).fetchone()
+    all_subjects = connection.execute("SELECT * FROM subjects ORDER BY name").fetchall()
+    connection.close()
+
+    def link(**changes):
+        """This page's address with some parts changed, e.g. link(view="day")."""
+        parts = {"view": view, "date": anchor.isoformat()}
+        if subject:
+            parts["subject_id"] = subject["id"]
+        parts.update(changes)
+        return url_for("schedule", **parts)
+
+    return render_template("schedule.html", subject=subject, subjects=all_subjects,
+                           data=schedule_data(view, anchor), views=SCHEDULE_VIEWS, link=link)
+
+
+@app.route("/subjects/<int:subject_id>/colour", methods=["POST"])
+def subject_colour_save(subject_id):
+    """Change a subject's colour on the Schedule (a small form), then go back."""
+    get_subject(subject_id)
+    colour = request.form.get("colour", "")
+    if colour in SUBJECT_COLOURS:
+        connection = get_connection()
+        connection.execute("UPDATE subjects SET colour = ? WHERE id = ?", (colour, subject_id))
+        connection.commit()
+        connection.close()
+    # Back to the Schedule page you were on. Only an address on THIS site
+    # that starts with /schedule is allowed (never another website).
+    back = request.form.get("back", "")
+    return redirect(back if back.startswith("/schedule") else url_for("schedule"))
 
 
 # --- Start the app ---------------------------------------------------
