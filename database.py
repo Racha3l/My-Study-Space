@@ -747,6 +747,13 @@ def create_table():
     add_column_if_missing(connection, "subjects", "course_type", "TEXT")
     add_column_if_missing(connection, "subjects", "awarding_body", "TEXT")
 
+    # --- Phase 6, A3: a colour theme per subject --------------------------------
+    # The theme IS subjects.colour (the same colour as on the Schedule).
+    # theme_chosen: 0 = not chosen yet, so the "Choose a theme" page shows
+    # the first time the subject is opened; 1 = chosen, so it opens
+    # straight away (🎨 Theme in the header changes it later).
+    add_column_if_missing(connection, "subjects", "theme_chosen", "INTEGER NOT NULL DEFAULT 0")
+
     # --- Phase 6, A1: the user's name -------------------------------------------
     # Saved in app_settings as "user_name" (the arrival pages ask for it).
     # This app is personal to its owner for now: if it has ALREADY been

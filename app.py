@@ -284,7 +284,7 @@ def new_subject():
             connection.commit()
             subject_id = cursor.lastrowid
             connection.close()
-            # Straight into the new subject (A3 adds choosing its colours first)
+            # Into the new subject: subject_home first asks for its colour theme (A3)
             return redirect(url_for("subject_home", subject_id=subject_id))
     return render_template("subject_form.html", editing=None, details=details, error=error)
 
@@ -332,7 +332,99 @@ def subject_home(subject_id):
     # A2: a subject made before course details existed asks for them first
     if not subject["course_type"]:
         return redirect(url_for("subject_details", subject_id=subject_id))
+    # A3: then (once) its colour theme
+    if not subject["theme_chosen"]:
+        return redirect(url_for("subject_theme", subject_id=subject_id))
     return render_template("subject_home.html", subject=subject)
+
+
+# --- Phase 6, A3: a colour theme per subject -----------------------------------
+# Each subject's pages use its own colour for buttons, links, tabs and
+# highlights. The 8 themes are the 8 SUBJECT_COLOURS in settings.py, so a
+# subject's theme and its colour on the Schedule are always the same.
+# Only the "accent" colours change (--accent, --accent-dark, --accent-soft
+# in style.css); the charts keep their own blue and orange.
+
+def hex_to_rgb(code):
+    """"#2a78d6" -> (42, 120, 214): the red, green and blue amounts (0-255)."""
+    return tuple(int(code[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def rgb_to_hex(rgb):
+    """(42, 120, 214) -> "#2a78d6"."""
+    return "#" + "".join(f"{round(part):02x}" for part in rgb)
+
+
+def mix(rgb, other, amount):
+    """Mix two colours: amount 0 = all rgb, 1 = all other."""
+    return tuple(a + (b - a) * amount for a, b in zip(rgb, other))
+
+
+def luminance(rgb):
+    """How bright a colour looks (0 = black, 1 = white), worked out the
+    standard way used for checking text contrast (WCAG)."""
+    def channel(value):
+        value = value / 255
+        return value / 12.92 if value <= 0.03928 else ((value + 0.055) / 1.055) ** 2.4
+    red, green, blue = (channel(value) for value in rgb)
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+
+def contrast(first, second):
+    """The contrast between two colours, from 1 (the same) to 21 (black on
+    white). Normal text needs at least 4.5 to be easy to read."""
+    lighter, darker = sorted((luminance(first), luminance(second)), reverse=True)
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+WHITE, BLACK = (255, 255, 255), (0, 0, 0)
+
+
+def theme_colours(key):
+    """The three accent colours for a theme, e.g. theme_colours("orange"):
+         accent       buttons (white text on it) and links (on white and on
+                      the soft colour). Some colours (orange, gold, teal)
+                      are too light for that, so they're made a little
+                      darker, bit by bit, until the contrast is at least 4.5.
+         accent_dark  a darker shade, for hovered buttons and chip text
+         accent_soft  a very pale tint, for highlights and chips
+    """
+    base = hex_to_rgb(SUBJECT_COLOURS.get(key, SUBJECT_COLOURS["blue"])[1])
+    soft = mix(base, WHITE, 0.9)   # 90% white: a very pale version
+    accent = base
+    while contrast(accent, WHITE) < 4.5 or contrast(accent, soft) < 4.5:
+        accent = mix(accent, BLACK, 0.05)   # 5% darker each time round
+    return {"accent": rgb_to_hex(accent), "accent_dark": rgb_to_hex(mix(accent, BLACK, 0.18)),
+            "accent_soft": rgb_to_hex(soft)}
+
+
+# Worked out once when the app starts (the colours never change while it runs)
+THEMES = {key: theme_colours(key) for key in SUBJECT_COLOURS}
+app.jinja_env.globals["themes"] = THEMES
+
+
+@app.route("/subjects/<int:subject_id>/theme", methods=["GET", "POST"])
+def subject_theme(subject_id):
+    """Choose a subject's colour theme: the first time it's opened (then
+    "Start learning →"), or later from 🎨 Theme in the subject's header."""
+    subject = get_subject(subject_id)
+    # The details come first (they're asked for before anything else)
+    if not subject["course_type"]:
+        return redirect(url_for("subject_details", subject_id=subject_id))
+    if request.method == "POST":
+        colour = request.form.get("colour", "")
+        if colour in SUBJECT_COLOURS:
+            connection = get_connection()
+            connection.execute("UPDATE subjects SET colour = ?, theme_chosen = 1 WHERE id = ?",
+                               (colour, subject_id))
+            connection.commit()
+            connection.close()
+            return redirect(url_for("subject_home", subject_id=subject_id))
+    # first = the first time (no header menu, so it can't be skipped, like
+    # the details page); otherwise the subject's header and menu show as usual
+    first = not subject["theme_chosen"]
+    return render_template("subject_theme.html", subject=None if first else subject,
+                           choosing=subject, first=first)
 
 
 # --- More helpers: find a topic or subtopic -----------------------------

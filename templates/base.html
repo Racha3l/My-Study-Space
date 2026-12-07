@@ -34,6 +34,22 @@
        NEW browser tab, so clicking one never replaces the note you're in.
        <base target="_blank"> sets that for the whole page at once. #}
     {% if embedded %}<base target="_blank">{% endif %}
+    {# A3: the subject's colour theme. Inside a subject (or on its "Choose a
+       theme" page), its three accent colours replace the default blue ones
+       from style.css, so buttons, links, tabs and highlights all match it.
+       The colours come from THEMES in app.py (checked for easy-to-read
+       contrast), never from anything typed. #}
+    {% set theme_subject = subject or choosing %}
+    {% if theme_subject and themes.get(theme_subject["colour"]) %}
+    {% set theme = themes[theme_subject["colour"]] %}
+    <style>
+        :root {
+            --accent: {{ theme.accent }};
+            --accent-dark: {{ theme.accent_dark }};
+            --accent-soft: {{ theme.accent_soft }};
+        }
+    </style>
+    {% endif %}
 </head>
 
 {# "embedded" adds a class, so style.css can make the page fit the frame #}
@@ -69,6 +85,8 @@
                     🗑 Bin
                     {% if in_bin %}<span class="notification-badge" aria-label="{{ in_bin }} in the Bin">{{ in_bin }}</span>{% endif %}
                 </a>
+                {# A3: change this subject's colour theme #}
+                <a class="switch-link" href="{{ url_for('subject_theme', subject_id=subject['id']) }}">🎨 Theme</a>
                 <a class="switch-link" href="{{ url_for('subjects') }}">Switch subject</a>
                 {# ⏱ Sessions (Phase 5): the Start button, or the live timer #}
                 {% with part = "button" %}{% include "session_bar.html" %}{% endwith %}

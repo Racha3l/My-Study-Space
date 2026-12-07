@@ -1,0 +1,61 @@
+{# ------------------------------------------------------------------
+   subject_theme.html: choose a subject's colour theme (Phase 6, A3).
+   Shown the first time a subject is opened (after its course details),
+   then whenever you press 🎨 Theme in the subject's header.
+   app.py sends:
+     choosing = the subject whose theme is being chosen
+     first    = true the first time: the button says "Start learning →"
+                and there's no subject menu (so it can't be skipped)
+     subject  = the subject on later visits (shows its header and menu),
+                None the first time
+   themes (from app.py) and subject_colours (from settings.py) are
+   template globals. Each choice is a radio button inside a preview card;
+   no JavaScript is needed.
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{# Back: to the Core page the first time, else to the subject #}
+<p class="breadcrumb">
+    {% if first %}<a href="{{ url_for('subjects') }}">← Core</a>
+    {% else %}<a href="{{ url_for('subject_home', subject_id=choosing['id']) }}">← {{ choosing["name"] }}</a>{% endif %}
+</p>
+
+<h1>🎨 Choose a theme for {{ choosing["name"] }}</h1>
+<p class="muted">The colour for this subject's buttons, links and highlights, so you can tell at a glance
+    which subject you're in. It's also {{ choosing["name"] }}'s colour on the Schedule.
+    {% if first %}You can change it any time with <strong>🎨 Theme</strong> at the top.{% endif %}</p>
+
+<form method="post" class="theme-form">
+    {# The 8 themes. Each card sets its OWN accent colours (style=...), so
+       its little preview shows exactly how that theme looks. #}
+    <fieldset class="theme-grid">
+        <legend class="visually-hidden">Colour theme</legend>
+        {% for key, (label, code) in subject_colours.items() %}
+        {% set colours = themes[key] %}
+        <label class="theme-card"
+               style="--accent: {{ colours.accent }}; --accent-dark: {{ colours.accent_dark }}; --accent-soft: {{ colours.accent_soft }};">
+            {# The radio button, the colour and its name. The subject's
+               current colour starts chosen. #}
+            <span class="theme-name">
+                <input type="radio" name="colour" value="{{ key }}" required {{ "checked" if choosing["colour"] == key }}>
+                <span class="colour-dot" style="--c: {{ code }}"></span>{{ label }}
+            </span>
+            {# A tiny preview: a chip, a link and a button in this theme.
+               aria-hidden: it's only a picture, so screen readers skip it. #}
+            <span class="theme-preview" aria-hidden="true">
+                <span class="subject-chip">{{ choosing["name"] }}</span>
+                <span class="theme-link">A link</span>
+                <span class="button button-small">Button</span>
+            </span>
+        </label>
+        {% endfor %}
+    </fieldset>
+
+    <div class="meta-add-row">
+        <button type="submit" class="button">{{ "Start learning →" if first else "Save theme" }}</button>
+        {% if not first %}<a class="button button-secondary" href="{{ url_for('subject_home', subject_id=choosing['id']) }}">Cancel</a>{% endif %}
+    </div>
+</form>
+{% endblock %}
