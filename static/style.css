@@ -4539,3 +4539,50 @@ body.embedded .hidden-embedded {
     justify-content: space-between;
     align-items: center;
 }
+
+/* --- Phase 6, A1: arriving (name, greeting, frameworks) --- */
+/* The name and greeting pages: one small card in the middle */
+.arrival-page {
+    max-width: 480px;
+    margin: 48px auto;
+}
+
+.arrival-page form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.greeting {
+    text-align: center;
+}
+
+.greeting h1 {
+    font-size: 2.2rem;
+}
+
+/* Core / Skill / Explore: three cards side by side (one under another on phones) */
+.framework-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 16px;
+}
+
+.framework-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 200px;
+}
+
+.framework-card h2 {
+    margin: 4px 0;
+}
+
+.framework-card p {
+    margin: 0;
+}
+
+.framework-icon {
+    font-size: 2.2rem;
+}

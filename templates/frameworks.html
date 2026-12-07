@@ -1,0 +1,28 @@
+{# ------------------------------------------------------------------
+   frameworks.html: arrival page 3, "Choose how you want to learn"
+   (Phase 6, A1): three big cards, each opening its own page.
+     frameworks = from FRAMEWORKS in app.py: key -> (icon, name,
+                  description, examples)
+   Core opens the Core page (your subjects); Skill and Explore show
+   "Coming soon" for now.
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<h1>Choose how you want to learn</h1>
+<div class="framework-grid">
+    {% for key, (icon, name, description, examples) in frameworks.items() %}
+    {# Core's page is the subjects list ("subjects" in app.py); the others
+       share framework_soon, at /skill and /explore #}
+    <a class="card card-link framework-card"
+       href="{{ url_for('subjects') if key == 'core' else '/' ~ key }}">
+        <span class="framework-icon" aria-hidden="true">{{ icon }}</span>
+        <h2>{{ name }}</h2>
+        <p>{{ description }}</p>
+        <p class="muted small">{{ examples }}</p>
+        {% if key != "core" %}<span class="muted small">Coming soon</span>{% endif %}
+    </a>
+    {% endfor %}
+</div>
+{% endblock %}

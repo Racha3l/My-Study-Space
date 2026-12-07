@@ -156,9 +156,65 @@ def get_subject(subject_id):
 # --- Home page: choose or add a subject -------------------------------
 
 # This page handles both:
+# --- Phase 6, A1: arriving in the app ------------------------------------
+# Three pages, one after another:
+#   1. /welcome     "What's your name?" (only until a name is saved)
+#   2. /            "Hello, Rachael" (every time you open the app)
+#   3. /frameworks  choose how to learn: Core, Skill or Explore
+
+# The learning frameworks: their key -> (icon, name, description, examples).
+# Core is being built now; Skill and Explore show "Coming soon" for now.
+FRAMEWORKS = {
+    "core": ("🎓", "Core", "Formal study to build foundations.", "e.g. A-levels, SATs, university courses"),
+    "skill": ("🛠️", "Skill", "Learning a skill to build capability.", "e.g. programming, electronics, languages"),
+    "explore": ("🧭", "Explore", "The pursuit of knowledge by following interest and curiosity.",
+                "e.g. game theory, blockchain, economics, philosophy, history"),
+}
+
+
+@app.route("/")
+def greeting():
+    """Page 2: "Hello, <name>". With no name saved yet, page 1 comes first."""
+    name = app_setting("user_name")
+    if not name:
+        return redirect(url_for("welcome"))
+    return render_template("greeting.html", name=name)
+
+
+@app.route("/welcome", methods=["GET", "POST"])
+def welcome():
+    """Page 1: ask for your name and save it, then on to the greeting."""
+    error = None
+    if request.method == "POST":
+        # .strip() removes spaces at the ends; [:60] keeps it a sensible length
+        name = request.form.get("name", "").strip()[:60]
+        if name:
+            save_app_setting("user_name", name)
+            return redirect(url_for("greeting"))
+        error = "Please type your name."
+    return render_template("welcome.html", error=error)
+
+
+@app.route("/frameworks")
+def frameworks():
+    """Page 3: choose a learning framework (Core, Skill or Explore)."""
+    return render_template("frameworks.html", frameworks=FRAMEWORKS)
+
+
+@app.route("/skill")
+@app.route("/explore")
+def framework_soon():
+    """Skill and Explore each have their own page; for now, "Coming soon".
+    request.path is the address that was opened ("/skill" or "/explore")."""
+    key = request.path.strip("/")
+    return render_template("framework_soon.html", framework=FRAMEWORKS[key])
+
+
+# The Core page: your Core subjects, and adding one (A2 adds the course
+# type and awarding body). It used to be the app's first page (/).
 #   GET  - you opened the page, so show the list of subjects
 #   POST - you clicked "Add subject", so save the new one
-@app.route("/", methods=["GET", "POST"])
+@app.route("/core", methods=["GET", "POST"])
 def subjects():
     """Show every subject, and add a new one when the form is sent."""
     # error stays None (nothing) unless something goes wrong below.

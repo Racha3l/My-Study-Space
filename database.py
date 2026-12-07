@@ -737,6 +737,16 @@ def create_table():
         connection.execute("UPDATE subjects SET colour = ? WHERE id = ?",
                            (next_subject_colour(connection), row[0]))
 
+    # --- Phase 6, A1: the user's name -------------------------------------------
+    # Saved in app_settings as "user_name" (the arrival pages ask for it).
+    # This app is personal to its owner for now: if it has ALREADY been
+    # used (there are subjects) but no name is saved yet, the owner's name
+    # is saved once, so the "What's your name?" page is skipped (the
+    # owner's choice). A brand-new app with no subjects still asks.
+    if (connection.execute("SELECT 1 FROM subjects LIMIT 1").fetchone()
+            and not connection.execute("SELECT 1 FROM app_settings WHERE name = 'user_name'").fetchone()):
+        connection.execute("INSERT INTO app_settings (name, value) VALUES ('user_name', 'Rachael')")
+
     # own_tasks: tasks you type in yourself. Each belongs to a topic OR a
     # subtopic and has a due date, so it fits the learn -> review -> retain
     # cycle (and shows in that place's "To finish" box).

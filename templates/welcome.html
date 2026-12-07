@@ -1,0 +1,21 @@
+{# ------------------------------------------------------------------
+   welcome.html: arrival page 1, "What's your name?" (Phase 6, A1).
+   Only shown until a name is saved; after that the app starts at the
+   greeting. app.py sends:
+     error = a message if the box was sent empty (otherwise None)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card arrival-page">
+    <h1>👋 Welcome to My Study Space</h1>
+    <form method="post">
+        <label for="name">What's your name?</label>
+        {# autofocus: the cursor starts in the box, ready to type #}
+        <input type="text" id="name" name="name" maxlength="60" required autofocus autocomplete="given-name">
+        {% if error %}<p class="error">{{ error }}</p>{% endif %}
+        <button type="submit" class="button">Continue →</button>
+    </form>
+</div>
+{% endblock %}

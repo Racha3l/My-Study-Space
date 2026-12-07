@@ -43,8 +43,9 @@
     {% if not embedded %}
     <header class="topbar">
         <div class="topbar-inner">
-            {# The app name. Clicking it goes back to the subject list. #}
-            <a class="brand" href="{{ url_for('subjects') }}">My Study Space</a>
+            {# The app name. Clicking it goes to "Choose how you want to learn"
+               (Core / Skill / Explore), so you can switch framework any time. #}
+            <a class="brand" href="{{ url_for('frameworks') }}">My Study Space</a>
 
             {# Only show the subject and section links when you're inside a
                subject. Pages inside a subject pass "subject" to the template;

@@ -1,0 +1,17 @@
+{# ------------------------------------------------------------------
+   framework_soon.html: the Skill and Explore pages (Phase 6, A1). Each
+   framework has its own page; these two aren't built yet.
+     framework = (icon, name, description, examples) from FRAMEWORKS
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+{% set icon, name, description, examples = framework %}
+<p class="breadcrumb"><a href="{{ url_for('frameworks') }}">← Choose how you want to learn</a></p>
+<div class="card arrival-page">
+    <h1>{{ icon }} {{ name }}</h1>
+    <p>{{ description }} <span class="muted">({{ examples }})</span></p>
+    <p class="muted">Coming soon. Core is being built first, and parts of it will be reused here.</p>
+</div>
+{% endblock %}

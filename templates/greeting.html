@@ -1,0 +1,16 @@
+{# ------------------------------------------------------------------
+   greeting.html: arrival page 2, "Hello, <name>" (Phase 6, A1). Shown
+   every time you open the app (its first address, /).
+     name = your saved name (Jinja makes it safe to show)
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<div class="card arrival-page greeting">
+    <h1>Hello, {{ name }} 👋</h1>
+    <p class="muted">Ready to learn?</p>
+    {# On to page 3: choosing how to learn. autofocus: Enter continues. #}
+    <a class="button" href="{{ url_for('frameworks') }}" autofocus>Continue →</a>
+</div>
+{% endblock %}
