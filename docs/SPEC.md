@@ -219,7 +219,7 @@ Per question added:
 - The app shows the subtopic's notes to compare against manually, then the user picks a new Red/Amber/Green tag, which recalculates the next review date.
 - Anything missed or wrong while blurting is turned into **flashcards in the Quiz section** (not the Error log).
 - Review gaps: new subtopics are due the next day; after that, Red = 1 day, Amber = 3 days, Green = 7 days (set in settings.py).
-- The current Red/Amber/Green subtopic table will move here (or to Subtopic review), since the Progress tracker now means accuracy.
+- The Red/Amber/Green subtopic table lives in the Blurting tab (decided in Phase 7; the separate Subtopic review tab was removed).
 
 ## Photo scan: ON HOLD
 
@@ -279,4 +279,5 @@ Each phase is split into small steps. Each step gets a plan, is approved, built,
 | 4. Learning ground | Split screen: resources on one side, notes and meta-questions on the other |
 | 5. Sessions and schedule | Planning, timers, pop-ups, session flow, calendar views |
 | 6. Arrival and Core | Name and greeting, choosing a framework (Core / Skill / Explore), Core set up: subjects with course type and awarding body, a colour theme per subject |
-| Later | Blurting, photo scan, more fun quiz modes |
+| 7. Blurting | Blurting tab (due today + every subtopic's R/A/G), blurting a subtopic (blurt, compare with notes and meta-questions, choose R/A/G), missed things become Blurting flashcards, blurt history |
+| Later | Photo scan, more fun quiz modes |

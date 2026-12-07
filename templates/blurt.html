@@ -1,0 +1,100 @@
+{# ------------------------------------------------------------------
+   blurt.html: the Blurting tab (Phase 7, B1).
+   Two parts:
+     1. Due today: subtopics whose review date is today or earlier, most
+        overdue first (overdue ones in red), each with "🧠 Blurt".
+     2. All subtopics: every subtopic, grouped by topic, with its Red /
+        Amber / Green tag, last blurt and next review (this table used to
+        be the "Subtopic review" tab). Any subtopic can be blurted, due or
+        not: blurting it sets its next date from today.
+   app.py (blurt()) sends:
+     subject = the subject you're in
+     due     = the due subtopics (each with topic_name, tag, due, days_late)
+     groups  = [{topic, subtopics}] for the table, sorted by name
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{# One "N days overdue" / "due today" line. days_late 0 = due today. #}
+{% macro when_due(sub) %}
+    {% if sub.days_late is none %}<span class="muted">no review date</span>
+    {% elif sub.days_late > 0 %}<span class="overdue-text">{{ sub.days_late }} day{{ "" if sub.days_late == 1 else "s" }} overdue (due {{ sub.next_review | uk_date }})</span>
+    {% elif sub.days_late == 0 %}due today
+    {% else %}{{ sub.next_review | uk_date }}{% endif %}
+{% endmacro %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>🧠 Blurting</h1>
+        <p class="muted small">Write everything you remember about a subtopic on your whiteboard, check it
+            against your notes, then choose Red, Amber or Green. That sets when it's next due:
+            Red {{ review_gaps["Red"] }} day, Amber {{ review_gaps["Amber"] }} days, Green {{ review_gaps["Green"] }} days.</p>
+    </div>
+    {# Subtopics are added on the Topics tab, so there's one place to do it #}
+    <a class="button button-secondary" href="{{ url_for('topics', subject_id=subject['id']) }}">Manage topics</a>
+</div>
+
+{# --- 1. Due today (and overdue) --- #}
+<div class="card">
+    <h2>Due today</h2>
+    {% if due %}
+    {# A red banner when some are overdue, like the upcoming tasks list #}
+    {% set late = due | selectattr("days_late", "gt", 0) | list %}
+    {% if late %}<p class="overdue-banner small">⚠ {{ late | length }} subtopic{{ "" if late | length == 1 else "s" }} overdue.</p>{% endif %}
+    <ul class="upcoming-list blurt-due">
+        {% for sub in due %}
+        {# is-overdue: a red edge on the left (the same style as upcoming tasks) #}
+        <li class="upcoming-task {{ 'is-overdue' if sub.days_late > 0 }}">
+            <span class="upcoming-words">
+                <strong>{{ sub.name }}</strong>
+                <span class="muted small">{{ sub.topic_name }} ·
+                    <span class="tag tag-{{ sub.tag | lower }}">{{ sub.tag }}</span> · {{ when_due(sub) }}</span>
+            </span>
+            <a class="button button-small" href="{{ url_for('blurt_subtopic', subject_id=subject['id'], subtopic_id=sub.id) }}">🧠 Blurt</a>
+        </li>
+        {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">Nothing due today. 🎉 You can still blurt any subtopic below.</p>
+    {% endif %}
+</div>
+
+{# --- 2. Every subtopic, grouped by topic --- #}
+<h2>All subtopics</h2>
+{% if groups %}
+<div class="card table-card table-scroll">
+<table class="blurt-table">
+    <thead>
+        <tr>
+            <th>Subtopic</th>
+            <th>Tag</th>
+            <th>Last blurted</th>
+            <th>Next review</th>
+            {# An empty heading over the buttons (screen readers get words) #}
+            <th><span class="visually-hidden">Blurt</span></th>
+        </tr>
+    </thead>
+    {# One tbody per topic: a heading row with the topic's name, then its subtopics #}
+    {% for group in groups %}
+    <tbody>
+        <tr class="topic-row"><th colspan="5" scope="colgroup">📁 {{ group.topic }}</th></tr>
+        {% for sub in group.subtopics %}
+        <tr>
+            <td><a href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=sub.id) }}">{{ sub.name }}</a></td>
+            {# "| lower" makes "Amber" into "amber", so the class is tag-amber #}
+            <td><span class="tag tag-{{ sub.tag | lower }}">{{ sub.tag }}</span></td>
+            <td>{{ sub.last_blurted | uk_date }}</td>
+            <td>{{ when_due(sub) }}</td>
+            <td><a class="button button-secondary button-small" href="{{ url_for('blurt_subtopic', subject_id=subject['id'], subtopic_id=sub.id) }}">🧠 Blurt</a></td>
+        </tr>
+        {% endfor %}
+    </tbody>
+    {% endfor %}
+</table>
+</div>
+{% else %}
+<p class="empty">No subtopics yet for {{ subject["name"] }}.
+    <a href="{{ url_for('topics', subject_id=subject['id']) }}">Add topics and subtopics</a>.</p>
+{% endif %}
+{% endblock %}

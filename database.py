@@ -754,6 +754,26 @@ def create_table():
     # straight away (🎨 Theme in the header changes it later).
     add_column_if_missing(connection, "subjects", "theme_chosen", "INTEGER NOT NULL DEFAULT 0")
 
+    # --- Phase 7, B1: blurting ---------------------------------------------------
+    # blurts: one row each time you blurt a subtopic, so the history is
+    # kept (the subtopic itself only holds its LATEST tag and dates).
+    #   subtopic_id  the subtopic you blurted (ON DELETE CASCADE: if a
+    #                subtopic is ever deleted for good, its blurts go too)
+    #   tag          the Red / Amber / Green you chose afterwards
+    #   blurted_at   when you chose it (UTC, like every saved time)
+    #   next_review  the review date it set ("YYYY-MM-DD", UK date)
+    connection.execute(
+        """
+        CREATE TABLE IF NOT EXISTS blurts (
+            id           INTEGER PRIMARY KEY AUTOINCREMENT,
+            subtopic_id  INTEGER NOT NULL REFERENCES subtopics(id) ON DELETE CASCADE,
+            tag          TEXT NOT NULL,
+            blurted_at   TEXT NOT NULL,
+            next_review  TEXT NOT NULL
+        )
+        """
+    )
+
     # --- Phase 6, A1: the user's name -------------------------------------------
     # Saved in app_settings as "user_name" (the arrival pages ask for it).
     # This app is personal to its owner for now: if it has ALREADY been

@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta, timezone
 # image addresses inside a note); uuid makes long random names, which we
 # use to name uploaded files so two files can never have the same name.
 import html
+import itertools   # groupby: puts sorted rows into groups (the Blurting table)
 # json: turns Python lists/dictionaries into text and back (the Learning
 # ground saves what's open this way).
 import json
@@ -745,47 +746,174 @@ def subtopic_page(subject_id, subtopic_id):
     )
 
 
-# --- Placeholder sections (not built yet) ------------------------------
-# Each of these will be built properly, one at a time.
-# For now they all show the same "Coming soon" page (coming_soon.html).
-# Each passes in the subject, a title and a description.
+# --- Phase 7: Blurting -------------------------------------------------
+# Blurting = writing down everything you remember about a subtopic on your
+# whiteboard (not in the app), then checking it against your notes and
+# choosing a new Red / Amber / Green tag. The tag sets the next review date
+# (REVIEW_GAPS in settings.py: Red 1 day, Amber 3, Green 7).
+#   The Blurting tab (/blurt): what's due today (and overdue), then every
+#     subtopic grouped by topic with its tag and dates (this table used to
+#     be the separate "Subtopic review" tab).
+#   Blurting one subtopic (/blurt/<subtopic>): three steps on one page:
+#     1 blurt (your notes stay hidden), 2 compare (notes and meta-questions
+#     shown), 3 choose Red / Amber / Green.
+
+
+# The review gaps, for the pages that explain them (e.g. "Red 1 day")
+app.jinja_env.globals["review_gaps"] = REVIEW_GAPS
 
 
 @app.route("/subjects/<int:subject_id>/review")
 def review(subject_id):
-    """Subtopic review: the Red/Amber/Green table of subtopics (moved here
-    from the Progress tracker, unchanged), soonest review first."""
-    subject = get_subject(subject_id)
+    """The old "Subtopic review" tab: its table is in the Blurting tab now,
+    so old links and bookmarks go there."""
+    return redirect(url_for("blurt", subject_id=subject_id))
+
+
+def blurt_subtopics(subject_id):
+    """Every subtopic in this subject, with its topic's name, its tag and
+    dates, and how many days late its review is (0 or less = not late).
+    Sorted by topic, then subtopic, so the table can group them."""
+    today = today_uk()
     connection = get_connection()
-    # Every subtopic in this subject, with its topic's name. The JOIN
-    # connects each subtopic to its topic; ORDER BY: soonest review first.
-    subtopics = connection.execute(
+    rows = connection.execute(
         "SELECT subtopics.*, topics.name AS topic_name "
         "FROM subtopics JOIN topics ON subtopics.topic_id = topics.id "
         "WHERE topics.subject_id = ? "
-        "ORDER BY subtopics.next_review, subtopics.name",
+        "ORDER BY topics.name COLLATE NOCASE, subtopics.name COLLATE NOCASE",
         (subject_id,),
     ).fetchall()
     connection.close()
-    return render_template("review.html", subject=subject, subtopics=subtopics)
+    found = []
+    for row in rows:
+        sub = dict(row)
+        # The review date as a real date (None if it's missing or unreadable)
+        try:
+            sub["due"] = date.fromisoformat(row["next_review"][:10]) if row["next_review"] else None
+        except ValueError:
+            sub["due"] = None
+        sub["days_late"] = (today - sub["due"]).days if sub["due"] else None
+        found.append(sub)
+    return found
 
 
 @app.route("/subjects/<int:subject_id>/blurt")
 def blurt(subject_id):
-    """Blurting: will let you check a whiteboard blurt against your notes."""
-    return render_template(
-        "coming_soon.html",
-        subject=get_subject(subject_id),
-        title="Blurting",
-        # intro is an extra paragraph explaining what blurting is.
-        # Only this page passes one in; the other placeholders don't need it.
-        intro="Blurting means writing down everything you can remember about "
-        "a subtopic from memory, then checking it against your notes to see "
-        "what you missed. This app tells you when each subtopic is due, "
-        "based on how well you knew it.",
-        description="Blurt a subtopic on your whiteboard, check it against "
-        "your notes, then choose a new Red/Amber/Green tag.",
-    )
+    """The Blurting tab: due today (overdue first), then every subtopic."""
+    subject = get_subject(subject_id)
+    subtopics = blurt_subtopics(subject_id)
+    # Due = review date today or earlier. Most overdue first.
+    due = sorted((sub for sub in subtopics if sub["days_late"] is not None and sub["days_late"] >= 0),
+                 key=lambda sub: -sub["days_late"])
+    # The table: one group per topic. groupby works because the list is
+    # already sorted by topic.
+    groups = [{"topic": name, "subtopics": list(subs)}
+              for name, subs in itertools.groupby(subtopics, key=lambda sub: sub["topic_name"])]
+    return render_template("blurt.html", subject=subject, due=due, groups=groups)
+
+
+def blurt_material(subtopic_id):
+    """What step 2 (Compare) shows for a subtopic: its notes (oldest first)
+    and its meta-questions (oldest first), none from the Bin.
+    Written notes and meta-questions are editor HTML, drawn read-only by
+    note_viewer.js. Each one that needs drawing gets a "box" number: its
+    place in the "contents" list sent to the page as JSON."""
+    connection = get_connection()
+    notes = connection.execute(
+        "SELECT * FROM notes WHERE subtopic_id = ? AND deleted_at IS NULL ORDER BY created_at",
+        (subtopic_id,)).fetchall()
+    metas = connection.execute(
+        "SELECT * FROM meta_questions WHERE subtopic_id = ? AND deleted_at IS NULL ORDER BY created_at",
+        (subtopic_id,)).fetchall()
+    connection.close()
+    contents = []
+
+    def box(html_content):
+        """Add one thing to draw, and give back its box number."""
+        contents.append(html_content or "")
+        return len(contents) - 1
+
+    note_list = []
+    for note in notes:
+        item = dict(note)
+        # Uploaded files have nothing to draw (they're shown as links)
+        item["box"] = box(note["content"]) if note["kind"] == "text" else None
+        note_list.append(item)
+    meta_list = []
+    for meta in metas:
+        # An answer counts only if it has some writing (an empty editor
+        # still saves "<p></p>")
+        answered = bool(plain_text(meta["answer"] or "").strip())
+        meta_list.append({"question": box(meta["question"]),
+                          "answer": box(meta["answer"]) if answered else None})
+    return note_list, meta_list, contents
+
+
+def finish_session_review(subject_id, subtopic_id):
+    """If a study session is running (or paused) and the task you're on is
+    a "Subtopic review" of THIS subtopic, blurting it finishes that task:
+    it's marked done and the next one starts, just like pressing
+    "✓ Done, next task"."""
+    session = running_session()
+    if not session or session["subject_id"] != subject_id:
+        return
+    item = current_item(session)
+    if not item or item["kind"] != "task" or item["destination"] != "review" or item["subtopic_id"] != subtopic_id:
+        return
+    connection = get_connection()
+    finish_item(connection, item, "done")
+    move_to_next(connection, subject_id, session)
+    connection.commit()
+    connection.close()
+
+
+@app.route("/subjects/<int:subject_id>/blurt/<int:subtopic_id>", methods=["GET", "POST"])
+def blurt_subtopic(subject_id, subtopic_id):
+    """Blurt one subtopic. ?step=compare shows step 2 and 3; ?done=<blurt id>
+    shows what was saved. Choosing Red / Amber / Green (a POST) saves it."""
+    subject = get_subject(subject_id)
+    subtopic = get_subtopic(subject_id, subtopic_id)
+
+    if request.method == "POST":
+        tag = request.form.get("tag", "")
+        if tag not in REVIEW_GAPS:
+            # Shouldn't happen (the buttons only send Red / Amber / Green)
+            return redirect(url_for("blurt_subtopic", subject_id=subject_id, subtopic_id=subtopic_id, step="compare"))
+        today = today_uk()
+        next_review = today + timedelta(days=REVIEW_GAPS[tag])
+        connection = get_connection()
+        # The subtopic keeps its LATEST tag and dates (the table, the
+        # upcoming tasks list and the sessions all read these)...
+        connection.execute("UPDATE subtopics SET tag = ?, last_blurted = ?, next_review = ? WHERE id = ?",
+                           (tag, today.isoformat(), next_review.isoformat(), subtopic_id))
+        # ...and every blurt is kept too, for the history
+        cursor = connection.execute(
+            "INSERT INTO blurts (subtopic_id, tag, blurted_at, next_review) VALUES (?, ?, ?, ?)",
+            (subtopic_id, tag, now_for_saving(), next_review.isoformat()))
+        connection.commit()
+        blurt_id = cursor.lastrowid
+        connection.close()
+        finish_session_review(subject_id, subtopic_id)
+        # Redirect (not a page straight away), so refreshing the page can't
+        # save the blurt twice
+        return redirect(url_for("blurt_subtopic", subject_id=subject_id, subtopic_id=subtopic_id, done=blurt_id))
+
+    # ✓ Saved: the blurt you just finished (only one of THIS subtopic's)
+    done = None
+    if request.args.get("done", "").isdigit():
+        connection = get_connection()
+        done = connection.execute("SELECT * FROM blurts WHERE id = ? AND subtopic_id = ?",
+                                  (int(request.args["done"]), subtopic_id)).fetchone()
+        connection.close()
+
+    step = "compare" if request.args.get("step") == "compare" else "blurt"
+    notes = metas = contents = None
+    if step == "compare" and not done:
+        notes, metas, contents = blurt_material(subtopic_id)
+    # How late (or not) its review is, for the line under the heading
+    sub = next(s for s in blurt_subtopics(subject_id) if s["id"] == subtopic_id)
+    return render_template("blurt_subtopic.html", subject=subject, subtopic=subtopic, sub=sub,
+                           step=step, done=done, notes=notes, metas=metas, contents=contents)
 
 
 # --- Notes ---------------------------------------------------------------
@@ -6988,7 +7116,7 @@ SESSION_DESTINATIONS = {
     "errors": "❌ Error log retest",
     "notes": "📝 Notes",
     "meta": "❓ Meta-questions",
-    "review": "🔁 Subtopic review",
+    "review": "🧠 Subtopic review (blurt)",
     "off": "✏️ Off the app (e.g. on paper)",
 }
 app.add_template_global(SESSION_DESTINATIONS, "session_destinations")
@@ -7655,7 +7783,7 @@ DESTINATION_PAGES = {
     "errors": {"error_review"},
     "notes": {"notes", "note_page", "notes_combined"},
     "meta": {"meta_questions"},
-    "review": {"review"},
+    "review": {"blurt", "blurt_subtopic"},
 }
 
 
@@ -7679,7 +7807,11 @@ def destination_url(subject_id, session_id, item):
     if where == "meta":
         return url_for("meta_questions", subject_id=subject_id, folder=place or None)
     if where == "review":
-        return url_for("review", subject_id=subject_id)
+        # Phase 7: a review of one subtopic opens its blurt page; with no
+        # subtopic chosen, the Blurting tab (to pick one)
+        if item["subtopic_id"]:
+            return url_for("blurt_subtopic", subject_id=subject_id, subtopic_id=item["subtopic_id"])
+        return url_for("blurt", subject_id=subject_id)
     return url_for("session_now", subject_id=subject_id, session_id=session_id)
 
 

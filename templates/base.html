@@ -102,7 +102,6 @@
             ("subject_home", "Overview"),
             ("topics", "Topics"),
             ("tracker", "Progress tracker"),
-            ("review", "Subtopic review"),
             ("blurt", "Blurting"),
             ("notes", "Notes"),
             ("resources", "Resources"),
@@ -133,6 +132,7 @@
                 "error_log": ["error_entry", "error_types", "error_bin", "error_review", "error_progress"],
                 "quiz": ["quiz_card", "quiz_bin", "quiz_review_page", "quiz_progress"],
                 "sessions": ["session_page", "sessions_bin"],
+                "blurt": ["blurt_subtopic"],
             } %}
             <a href="{{ url_for(endpoint, subject_id=subject['id']) }}"
                class="{{ 'active' if request.endpoint == endpoint

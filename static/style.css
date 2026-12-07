@@ -4736,3 +4736,115 @@ body.embedded .hidden-embedded {
 .theme-preview .button {
     pointer-events: none;
 }
+
+
+/* --- Phase 7, B1: blurting ------------------------------------------------
+   blurt.html (the Blurting tab) and blurt_subtopic.html (one subtopic). */
+
+/* The table's headings hold the hidden "Blurt" words for screen readers.
+   position: relative keeps that hidden text inside its heading cell, so it
+   can't stick out past the edge of a phone screen. */
+.blurt-table th {
+    position: relative;
+}
+
+/* The Blurting table: each topic's name as a pale heading row */
+.blurt-table .topic-row th {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+    text-align: left;
+}
+
+/* The three steps across the top: 1 · Blurt  2 · Compare  3 · R/A/G */
+.blurt-steps {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 16px;
+    padding: 0;
+}
+
+.blurt-steps li {
+    padding: 4px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+/* The step you're on stands out in the subject's colour */
+.blurt-steps li.is-current {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #ffffff;
+    font-weight: 600;
+}
+
+/* Finished steps: a soft tint */
+.blurt-steps li.is-done {
+    background: var(--accent-soft);
+    color: var(--accent-dark);
+}
+
+/* Step 1: the big instruction */
+.blurt-big {
+    font-size: 1.2rem;
+    margin-top: 0;
+}
+
+/* One meta-question (question then answer), with a line between them */
+.blurt-meta {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border);
+}
+
+.blurt-meta:last-child {
+    border-bottom: none;
+}
+
+.blurt-meta p {
+    margin: 4px 0 0;
+}
+
+/* Step 3: three big buttons side by side (stacked on phones) */
+.blurt-tags {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 10px;
+}
+
+/* Each is a white button with a thick coloured edge, and dark writing
+   (white writing on amber would be too hard to read) */
+.blurt-tag {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    text-align: left;
+    padding: 12px 14px;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-left: 6px solid var(--muted);
+    border-radius: var(--radius);
+    font: inherit;
+    cursor: pointer;
+}
+
+.blurt-tag span {
+    color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.blurt-tag.is-red   { border-left-color: var(--red); }
+.blurt-tag.is-amber { border-left-color: var(--amber); }
+.blurt-tag.is-green { border-left-color: var(--green); }
+
+/* Hovering or tabbing to one gives it a soft tint and outline */
+.blurt-tag:hover,
+.blurt-tag:focus-visible {
+    background: var(--bg);
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+}

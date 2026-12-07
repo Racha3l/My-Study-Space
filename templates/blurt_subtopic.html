@@ -1,0 +1,146 @@
+{# ------------------------------------------------------------------
+   blurt_subtopic.html: blurting one subtopic (Phase 7, B1). One page,
+   three steps (no JavaScript needed to move between them):
+     1. Blurt   (the address has no ?step): only the subtopic's name;
+                your notes stay hidden, so you can't peek
+     2. Compare (?step=compare): the subtopic's notes (read-only) and its
+                meta-questions, to check your whiteboard against
+     3. Choose Red / Amber / Green (under step 2): a small form that
+                saves the blurt and sets the next review date
+   After saving, ?done=<blurt id> shows what was saved.
+   app.py (blurt_subtopic()) sends:
+     subject, subtopic (+ topic_name)
+     sub      = the subtopic with its due date and days_late
+     step     = "blurt" or "compare"
+     done     = the blurt just saved, or None
+     notes    = its notes (step 2), each with "box" = which drawing box
+     metas    = its meta-questions (step 2): {question, answer} box numbers
+                (answer None = not answered yet)
+     contents = the HTML for every box, in box order, for note_viewer.js
+   review_gaps (Red 1, Amber 3, Green 7) is a template global.
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb">
+    <a href="{{ url_for('blurt', subject_id=subject['id']) }}">Blurting</a> &rsaquo;
+    {{ subtopic["topic_name"] }} &rsaquo; {{ subtopic["name"] }}
+</p>
+
+<h1>🧠 Blurt: {{ subtopic["name"] }}</h1>
+{# Where it stands now: its tag and when it's due #}
+<p class="muted">
+    <span class="tag tag-{{ subtopic['tag'] | lower }}">{{ subtopic["tag"] }}</span>
+    · Last blurted {{ subtopic["last_blurted"] | uk_date or "never" }}
+    · {% if sub.days_late is none %}no review date
+      {% elif sub.days_late > 0 %}<span class="overdue-text">{{ sub.days_late }} day{{ "" if sub.days_late == 1 else "s" }} overdue</span>
+      {% elif sub.days_late == 0 %}due today
+      {% else %}next due {{ subtopic["next_review"] | uk_date }} (not due yet: blurting now sets a new date from today){% endif %}
+</p>
+
+{% if done %}
+{# ===== Saved ===== #}
+<div class="card blurt-done">
+    <h2>✓ Saved</h2>
+    <p><span class="tag tag-{{ done['tag'] | lower }}">{{ done["tag"] }}</span>
+        · next blurt <strong>{{ done["next_review"] | uk_day_date }}</strong>
+        ({{ review_gaps[done["tag"]] }} day{{ "" if review_gaps[done["tag"]] == 1 else "s" }} from today)</p>
+    <div class="meta-add-row">
+        <a class="button" href="{{ url_for('blurt', subject_id=subject['id']) }}">← Back to Blurting</a>
+        <a class="button button-secondary" href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=subtopic['id']) }}">Open {{ subtopic["name"] }}</a>
+    </div>
+</div>
+
+{% else %}
+{# The three steps across the top. aria-current marks the step you're on. #}
+<ol class="blurt-steps">
+    <li class="{{ 'is-current' if step == 'blurt' else 'is-done' }}" aria-current="{{ 'step' if step == 'blurt' else 'false' }}">1 · Blurt</li>
+    <li class="{{ 'is-current' if step == 'compare' }}" aria-current="{{ 'step' if step == 'compare' else 'false' }}">2 · Compare</li>
+    <li>3 · Red / Amber / Green</li>
+</ol>
+
+{% if step == "blurt" %}
+{# ===== Step 1: blurt on the whiteboard ===== #}
+<div class="card blurt-start">
+    <p class="blurt-big">Write down everything you can remember about <strong>{{ subtopic["name"] }}</strong>
+        on your whiteboard.</p>
+    <p class="muted">Your notes are hidden until you've finished, so you can't peek.</p>
+    {# A plain link to step 2 (the same page with ?step=compare) #}
+    <a class="button" href="{{ url_for('blurt_subtopic', subject_id=subject['id'], subtopic_id=subtopic['id'], step='compare') }}">I've finished: show my notes →</a>
+</div>
+
+{% else %}
+{# ===== Step 2: compare with the notes and meta-questions ===== #}
+<p class="muted">Go through your notes and mark on your whiteboard anything you missed or got wrong.</p>
+
+<h2>📝 Notes</h2>
+{% for note in notes %}
+<article class="card combined-note">
+    <div class="page-header card-header">
+        <h3>{{ note["title"] }}</h3>
+        {# Opens in a new tab, so this page (and your place in it) stays #}
+        <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}" target="_blank" rel="noopener">Open ↗</a>
+    </div>
+    {% if note["kind"] == "file" %}
+    {# An uploaded file: its name and a link to open it #}
+    <p class="combined-file">
+        <span aria-hidden="true">{{ file_type(note["file_name"])[1] }}</span> {{ note["file_name"] }}
+        · <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=note['id']) }}" target="_blank" rel="noopener">Open ↗</a>
+    </p>
+    {% else %}
+    {# note_viewer.js draws box number data-box here, read-only #}
+    <div class="note-content" data-box="{{ note.box }}"></div>
+    {% endif %}
+</article>
+{% else %}
+<p class="empty">No notes in {{ subtopic["name"] }} yet.
+    <a href="{{ url_for('notes', subject_id=subject['id'], subtopic=subtopic['id']) }}" target="_blank" rel="noopener">Write some ↗</a></p>
+{% endfor %}
+
+{# Meta-questions: good prompts for spotting what you missed (read-only) #}
+{% if metas %}
+<h2>❓ Meta-questions</h2>
+<div class="card">
+    {% for meta in metas %}
+    <div class="blurt-meta">
+        <p class="small muted">Question</p>
+        <div class="note-content" data-box="{{ meta.question }}"></div>
+        {% if meta.answer is not none %}
+        <p class="small muted">Answer</p>
+        <div class="note-content" data-box="{{ meta.answer }}"></div>
+        {% else %}
+        <p class="small muted">No answer yet.</p>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+{% endif %}
+
+{# ===== Step 3: Red / Amber / Green. Each button sends its own tag. ===== #}
+<form method="post" class="card blurt-choose">
+    <h2>3 · How did it go?</h2>
+    <div class="blurt-tags">
+        <button type="submit" name="tag" value="Red" class="blurt-tag is-red">
+            <strong>Red</strong><span>I missed a lot · again in {{ review_gaps["Red"] }} day{{ "" if review_gaps["Red"] == 1 else "s" }}</span>
+        </button>
+        <button type="submit" name="tag" value="Amber" class="blurt-tag is-amber">
+            <strong>Amber</strong><span>I got some of it · again in {{ review_gaps["Amber"] }} days</span>
+        </button>
+        <button type="submit" name="tag" value="Green" class="blurt-tag is-green">
+            <strong>Green</strong><span>I knew it well · again in {{ review_gaps["Green"] }} days</span>
+        </button>
+    </div>
+</form>
+
+{# Everything to draw, in box order (tojson keeps it safe), and the same
+   files as the note editor so toggles, columns and maths look the same #}
+<script type="application/json" id="notes-data">{{ contents | tojson }}</script>
+<link rel="stylesheet" href="{{ url_for('static', filename='vendor/katex/katex.min.css') }}">
+<script src="{{ url_for('static', filename='vendor/tiptap/tiptap.js') }}"></script>
+<script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
+<script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
+<script src="{{ url_for('static', filename='js/note_viewer.js') }}"></script>
+{% endif %}
+{% endif %}
+{% endblock %}
