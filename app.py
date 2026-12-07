@@ -867,12 +867,49 @@ def finish_session_review(subject_id, subtopic_id):
     connection.close()
 
 
+def open_blurt(subtopic_id):
+    """The blurt of this subtopic that has been started (step 2) but not
+    finished yet (no tag chosen), or None. There's only ever one: starting
+    again carries on with it, so they can't pile up."""
+    connection = get_connection()
+    row = connection.execute("SELECT * FROM blurts WHERE subtopic_id = ? AND tag = '' ORDER BY id DESC LIMIT 1",
+                             (subtopic_id,)).fetchone()
+    connection.close()
+    return row
+
+
+def blurt_cards(subject_id, blurt_id):
+    """The Blurting cards made in a blurt's "Missed something?" box (not in
+    the Bin), oldest first, in the shape note_cards.js uses."""
+    connection = get_connection()
+    cards = connection.execute(
+        "SELECT * FROM quiz_cards WHERE from_blurt_id = ? AND deleted_at IS NULL ORDER BY created_at, id",
+        (blurt_id,)).fetchall()
+    connection.close()
+    return [note_card_item(subject_id, card) for card in cards]
+
+
 @app.route("/subjects/<int:subject_id>/blurt/<int:subtopic_id>", methods=["GET", "POST"])
 def blurt_subtopic(subject_id, subtopic_id):
-    """Blurt one subtopic. ?step=compare shows step 2 and 3; ?done=<blurt id>
-    shows what was saved. Choosing Red / Amber / Green (a POST) saves it."""
+    """Blurt one subtopic.
+    GET: step 1, or (?step=compare, once the blurt has started) steps 2
+         and 3; ?done=<blurt id> shows what was saved.
+    POST action=start ("I've finished: show my notes"): starts the blurt
+         (or carries on with one already started), then shows step 2.
+    POST tag=Red|Amber|Green: finishes it and sets the next review date."""
     subject = get_subject(subject_id)
     subtopic = get_subtopic(subject_id, subtopic_id)
+
+    if request.method == "POST" and request.form.get("action") == "start":
+        connection = get_connection()
+        if not open_blurt(subtopic_id):
+            # tag and next_review stay "" until it's finished (see database.py)
+            connection.execute("INSERT INTO blurts (subtopic_id, tag, blurted_at, next_review) VALUES (?, '', ?, '')",
+                               (subtopic_id, now_for_saving()))
+            connection.commit()
+        connection.close()
+        # Redirect, so refreshing the page doesn't send the form again
+        return redirect(url_for("blurt_subtopic", subject_id=subject_id, subtopic_id=subtopic_id, step="compare"))
 
     if request.method == "POST":
         tag = request.form.get("tag", "")
@@ -881,39 +918,79 @@ def blurt_subtopic(subject_id, subtopic_id):
             return redirect(url_for("blurt_subtopic", subject_id=subject_id, subtopic_id=subtopic_id, step="compare"))
         today = today_uk()
         next_review = today + timedelta(days=REVIEW_GAPS[tag])
+        started = open_blurt(subtopic_id)
         connection = get_connection()
         # The subtopic keeps its LATEST tag and dates (the table, the
         # upcoming tasks list and the sessions all read these)...
         connection.execute("UPDATE subtopics SET tag = ?, last_blurted = ?, next_review = ? WHERE id = ?",
                            (tag, today.isoformat(), next_review.isoformat(), subtopic_id))
-        # ...and every blurt is kept too, for the history
-        cursor = connection.execute(
-            "INSERT INTO blurts (subtopic_id, tag, blurted_at, next_review) VALUES (?, ?, ?, ?)",
-            (subtopic_id, tag, now_for_saving(), next_review.isoformat()))
+        # ...and the blurt itself is finished: its tag, the date it set, and
+        # blurted_at = now (when it was finished)
+        if started:
+            blurt_id = started["id"]
+            connection.execute("UPDATE blurts SET tag = ?, blurted_at = ?, next_review = ? WHERE id = ?",
+                               (tag, now_for_saving(), next_review.isoformat(), blurt_id))
+        else:
+            # Not started on this page (e.g. an old tab): saved all the same
+            blurt_id = connection.execute(
+                "INSERT INTO blurts (subtopic_id, tag, blurted_at, next_review) VALUES (?, ?, ?, ?)",
+                (subtopic_id, tag, now_for_saving(), next_review.isoformat())).lastrowid
         connection.commit()
-        blurt_id = cursor.lastrowid
         connection.close()
         finish_session_review(subject_id, subtopic_id)
         # Redirect (not a page straight away), so refreshing the page can't
         # save the blurt twice
         return redirect(url_for("blurt_subtopic", subject_id=subject_id, subtopic_id=subtopic_id, done=blurt_id))
 
-    # ✓ Saved: the blurt you just finished (only one of THIS subtopic's)
-    done = None
+    # ✓ Saved: the blurt you just finished (only one of THIS subtopic's,
+    # and only a finished one)
+    done = done_cards = None
     if request.args.get("done", "").isdigit():
         connection = get_connection()
-        done = connection.execute("SELECT * FROM blurts WHERE id = ? AND subtopic_id = ?",
+        done = connection.execute("SELECT * FROM blurts WHERE id = ? AND subtopic_id = ? AND tag != ''",
                                   (int(request.args["done"]), subtopic_id)).fetchone()
         connection.close()
+        if done:
+            done_cards = blurt_cards(subject_id, done["id"])
 
-    step = "compare" if request.args.get("step") == "compare" else "blurt"
-    notes = metas = contents = None
+    # Step 2 only once the blurt has started (otherwise back to step 1)
+    started = open_blurt(subtopic_id)
+    step = "compare" if request.args.get("step") == "compare" and started else "blurt"
+    notes = metas = contents = cards = None
     if step == "compare" and not done:
         notes, metas, contents = blurt_material(subtopic_id)
+        cards = blurt_cards(subject_id, started["id"])
     # How late (or not) its review is, for the line under the heading
     sub = next(s for s in blurt_subtopics(subject_id) if s["id"] == subtopic_id)
     return render_template("blurt_subtopic.html", subject=subject, subtopic=subtopic, sub=sub,
-                           step=step, done=done, notes=notes, metas=metas, contents=contents)
+                           step=step, done=done, done_cards=done_cards, started=started,
+                           notes=notes, metas=metas, contents=contents, cards=cards)
+
+
+# "+ New card" and "🧩 Cloze card" in the "Missed something?" box (B2).
+# note_cards.js sends {"card_type": "basic"|"reversed"|"cloze"}. The deck is
+# always Blurting and the subtopic is the one being blurted.
+@app.route("/subjects/<int:subject_id>/blurt/<int:subtopic_id>/cards", methods=["POST"])
+def new_blurt_card(subject_id, subtopic_id):
+    """Make an empty Blurting card that belongs to the blurt in progress."""
+    get_subject(subject_id)
+    get_subtopic(subject_id, subtopic_id)
+    started = open_blurt(subtopic_id)
+    if not started:
+        return jsonify(error="This blurt has already been saved. Reload the page."), 400
+    card_type = (request.get_json(silent=True) or {}).get("card_type", "basic")
+    if card_type not in CARD_TYPES:
+        return jsonify(error="Choose a card type."), 400
+    now = now_for_saving()
+    connection = get_connection()
+    card_id = connection.execute(
+        "INSERT INTO quiz_cards (subtopic_id, area, card_type, created_at, last_edited_at, from_blurt_id) "
+        "VALUES (?, 'blurting', ?, ?, ?, ?)",
+        (subtopic_id, card_type, now, now, started["id"])).lastrowid
+    connection.commit()
+    connection.close()
+    # Empty for now: its items are made by sync_items once it's saved complete
+    return jsonify(card=note_card_item(subject_id, get_quiz_card(subject_id, card_id)))
 
 
 # --- Notes ---------------------------------------------------------------
@@ -2948,9 +3025,21 @@ def quiz_card(subject_id, card_id):
         ).fetchone()
         connection.close()
 
+    # Or made while blurting, in "Missed something?" (B2)? Only a finished
+    # blurt is shown (with its date).
+    from_blurt = None
+    if card["from_blurt_id"]:
+        connection = get_connection()
+        from_blurt = connection.execute(
+            "SELECT blurts.*, subtopics.name AS subtopic_name FROM blurts "
+            "JOIN subtopics ON blurts.subtopic_id = subtopics.id WHERE blurts.id = ?",
+            (card["from_blurt_id"],)).fetchone()
+        connection.close()
+
     return render_template(
         "quiz_card.html",
         from_note=from_note,
+        from_blurt=from_blurt,
         copied_from=copied_from,
         from_question=from_question,
         card_items=card_items,

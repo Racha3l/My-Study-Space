@@ -8,11 +8,17 @@
      3. Choose Red / Amber / Green (under step 2): a small form that
                 saves the blurt and sets the next review date
    After saving, ?done=<blurt id> shows what was saved.
+   B2: pressing "I've finished: show my notes" STARTS the blurt (a small
+   form), so the cards made in step 2's "🃏 Missed something?" box can
+   belong to it; choosing Red / Amber / Green finishes it.
    app.py (blurt_subtopic()) sends:
      subject, subtopic (+ topic_name)
      sub      = the subtopic with its due date and days_late
      step     = "blurt" or "compare"
      done     = the blurt just saved, or None
+     done_cards = the cards made in it (for the summary)
+     started  = the blurt in progress (step 2), or None
+     cards    = the cards made in it so far (step 2), for note_cards.js
      notes    = its notes (step 2), each with "box" = which drawing box
      metas    = its meta-questions (step 2): {question, answer} box numbers
                 (answer None = not answered yet)
@@ -36,7 +42,9 @@
     · {% if sub.days_late is none %}no review date
       {% elif sub.days_late > 0 %}<span class="overdue-text">{{ sub.days_late }} day{{ "" if sub.days_late == 1 else "s" }} overdue</span>
       {% elif sub.days_late == 0 %}due today
-      {% else %}next due {{ subtopic["next_review"] | uk_date }} (not due yet: blurting now sets a new date from today){% endif %}
+      {% else %}next due {{ subtopic["next_review"] | uk_date }}
+        {# The reminder only matters BEFORE blurting, not on the summary #}
+        {% if not done %}(not due yet: blurting now sets a new date from today){% endif %}{% endif %}
 </p>
 
 {% if done %}
@@ -45,9 +53,19 @@
     <h2>✓ Saved</h2>
     <p><span class="tag tag-{{ done['tag'] | lower }}">{{ done["tag"] }}</span>
         · next blurt <strong>{{ done["next_review"] | uk_day_date }}</strong>
-        ({{ review_gaps[done["tag"]] }} day{{ "" if review_gaps[done["tag"]] == 1 else "s" }} from today)</p>
+        ({{ review_gaps[done["tag"]] }} day{{ "" if review_gaps[done["tag"]] == 1 else "s" }} from today)
+        · {{ done_cards | length }} card{{ "" if done_cards | length == 1 else "s" }} made</p>
+    {# Cards still missing a side aren't reviewed yet, so say which #}
+    {% set unfinished = done_cards | selectattr("missing") | list %}
+    {% if unfinished %}
+    <p class="small"><span class="incomplete">⚠ {{ unfinished | length }} card{{ " isn't" if unfinished | length == 1 else "s aren't" }} finished yet</span>
+        (they're reviewed once both sides are written):
+        {% for card in unfinished %}<a href="{{ card.url }}">{{ card.label or "(no front yet)" }}</a>{{ ", " if not loop.last }}{% endfor %}</p>
+    {% endif %}
     <div class="meta-add-row">
         <a class="button" href="{{ url_for('blurt', subject_id=subject['id']) }}">← Back to Blurting</a>
+        {# The Blurting deck's review (its due cards and today's new ones) #}
+        <a class="button button-secondary" href="{{ url_for('quiz_review_page', subject_id=subject['id'], area='blurting') }}">🧠 Review Blurting cards</a>
         <a class="button button-secondary" href="{{ url_for('subtopic_page', subject_id=subject['id'], subtopic_id=subtopic['id']) }}">Open {{ subtopic["name"] }}</a>
     </div>
 </div>
@@ -66,8 +84,11 @@
     <p class="blurt-big">Write down everything you can remember about <strong>{{ subtopic["name"] }}</strong>
         on your whiteboard.</p>
     <p class="muted">Your notes are hidden until you've finished, so you can't peek.</p>
-    {# A plain link to step 2 (the same page with ?step=compare) #}
-    <a class="button" href="{{ url_for('blurt_subtopic', subject_id=subject['id'], subtopic_id=subtopic['id'], step='compare') }}">I've finished: show my notes →</a>
+    {# A small form: it starts the blurt (so cards made next belong to it),
+       then shows step 2 #}
+    <form method="post">
+        <button type="submit" class="button" name="action" value="start">I've finished: show my notes →</button>
+    </form>
 </div>
 
 {% else %}
@@ -117,8 +138,35 @@
 </div>
 {% endif %}
 
-{# ===== Step 3: Red / Amber / Green. Each button sends its own tag. ===== #}
-<form method="post" class="card blurt-choose">
+{# ===== 🃏 Missed something? Each thing you missed or got wrong becomes a
+     card in the Blurting deck, for this subtopic. "+ New card" makes a
+     real card straight away, which autosaves (note_cards.js, the same as
+     under notes). ===== #}
+{% from "card_box.html" import card_box %}
+<section class="card note-cards blurt-cards">
+    <h2>🃏 Missed something?</h2>
+    <p class="muted small">Make a card for each thing you missed or got wrong. They go into the
+        <strong>Blurting</strong> deck in the Quiz, reviewed only when you're at your whiteboard.</p>
+    <div class="meta-add-row">
+        <button type="button" class="button" id="card-new">+ New card</button>
+        {# Cloze cards need the blank tools, which are on the full card page #}
+        <button type="button" class="button button-secondary" id="card-cloze"
+                title="Opens the full card page in a new tab, where you can make blanks">🧩 Cloze card ↗</button>
+        <span id="card-add-status" class="save-error small" aria-live="polite"></span>
+    </div>
+    {{ card_box(none, fixed_place=subtopic["name"]) }}
+    <h3 class="note-cards-heading">Cards from this blurt (<span id="cards-count">{{ cards | length }}</span>)</h3>
+    <ul class="note-cards-list" id="cards-list"></ul>
+    <p class="empty" id="cards-empty" {{ "hidden" if cards }}>No cards yet.</p>
+    {# A hidden "choose a file" box for the 🖼 Image buttons #}
+    <input type="file" id="card-image-picker" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
+</section>
+{# The maths box, for the card editors' maths buttons #}
+{% include "math_dialog.html" %}
+
+{# ===== Step 3: Red / Amber / Green. Each button sends its own tag.
+     blurt_compare.js saves any card still being typed before it's sent. ===== #}
+<form method="post" class="card blurt-choose" id="blurt-choose">
     <h2>3 · How did it go?</h2>
     <div class="blurt-tags">
         <button type="submit" name="tag" value="Red" class="blurt-tag is-red">
@@ -141,6 +189,19 @@
 <script src="{{ url_for('static', filename='js/columns_extension.js') }}"></script>
 <script src="{{ url_for('static', filename='js/editor_setup.js') }}"></script>
 <script src="{{ url_for('static', filename='js/note_viewer.js') }}"></script>
+{# The card box: the maths box and image uploading, then its own script and data #}
+<script src="{{ url_for('static', filename='js/editor_tools.js') }}"></script>
+<script type="application/json" id="note-cards-data">
+{{ {
+    "cards": cards,
+    "new_url": url_for("new_blurt_card", subject_id=subject["id"], subtopic_id=subtopic["id"]),
+    "subtopic_id": subtopic["id"],
+    "area": "blurting",
+    "areas": quiz_areas
+} | tojson }}
+</script>
+<script src="{{ url_for('static', filename='js/note_cards.js') }}"></script>
+<script src="{{ url_for('static', filename='js/blurt_compare.js') }}"></script>
 {% endif %}
 {% endif %}
 {% endblock %}

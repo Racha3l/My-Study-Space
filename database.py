@@ -773,6 +773,16 @@ def create_table():
         )
         """
     )
+    # B2: a blurt now STARTS when you press "I've finished: show my notes"
+    # (so cards made while comparing can belong to it) and FINISHES when
+    # you choose Red / Amber / Green. While it's still going, its tag and
+    # next_review are "" (empty), so anything that lists blurts must only
+    # count rows with a tag (tag != '').
+    #   quiz_cards.from_blurt_id  the blurt a card was made in ("Missed
+    #        something?"). SET NULL: if the blurt is ever deleted, the card
+    #        stays in the Quiz, just no longer linked.
+    add_column_if_missing(connection, "quiz_cards", "from_blurt_id",
+                          "INTEGER REFERENCES blurts(id) ON DELETE SET NULL")
 
     # --- Phase 6, A1: the user's name -------------------------------------------
     # Saved in app_settings as "user_name" (the arrival pages ask for it).

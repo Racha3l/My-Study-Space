@@ -9,6 +9,7 @@
      copied_from = where the meta-question it was copied from is (or nothing)
      from_question = the Training ground question it was made from as a cue (or nothing)
      from_note  = the note it was made from, in its 🃏 Flashcards area (or nothing)
+     from_blurt = the blurt it was made in (Missed something?), with the subtopic's name (or nothing)
      subject    = the subject you're in
      card       = this card (plus topic_name, subtopic_name, topic_id)
      items      = how many items (cards to review) it makes right now
@@ -74,6 +75,16 @@
 {% if from_note %}
 <p class="muted small copied-from">
     📝 From the note: <a href="{{ url_for('note_page', subject_id=subject['id'], note_id=from_note['id']) }}">{{ from_note["title"] }}</a>
+</p>
+{% endif %}
+
+{# --- Made while blurting ("Missed something?", B2)? Link back to that
+     subtopic's blurting page, with the day it was blurted. A blurt still
+     going has no tag yet. --- #}
+{% if from_blurt %}
+<p class="muted small copied-from">
+    🧠 From blurting <a href="{{ url_for('blurt_subtopic', subject_id=subject['id'], subtopic_id=from_blurt['subtopic_id']) }}">{{ from_blurt["subtopic_name"] }}</a>
+    {% if from_blurt["tag"] %}on {{ from_blurt["blurted_at"] | uk_date }} ({{ from_blurt["tag"] }}){% else %}(still in progress){% endif %}
 </p>
 {% endif %}
 

@@ -11,6 +11,10 @@
 //     new tab (blanks are made there).
 // Uses the same editor setup as meta-questions (editor_setup.js and
 // editor_tools.js, loaded earlier on the page).
+// Also used on blurting's Compare step ("Missed something?", Phase 7 B2).
+// There the box has no Deck or Subtopic lists (always the Blurting deck
+// and the subtopic being blurted: data.area and data.subtopic_id), and
+// there are no tabs or meta-questions, so those parts are skipped.
 // ------------------------------------------------------------------
 
 (function () {
@@ -29,6 +33,7 @@
   // --- The two tabs under the note ------------------------------------------
   // Each button has data-extras-tab="meta" or "cards"; the matching area has
   // data-extras-panel. Only the chosen one is shown.
+  // (Blurting has no tabs: then there are no buttons and nothing happens.)
   const tabButtons = document.querySelectorAll(".note-extras-tabs [data-extras-tab]");
   tabButtons.forEach(function (button) {
     button.addEventListener("click", function () {
@@ -43,9 +48,21 @@
   // boxes, so count them whenever the list changes. (Watching ONLY the list,
   // not the whole page, so this can never set itself off.)
   const metaList = document.getElementById("meta-list");
-  new MutationObserver(function () {
-    document.getElementById("meta-count").textContent = metaList.querySelectorAll(".meta-box").length;
-  }).observe(metaList, { childList: true });
+  const metaCount = document.getElementById("meta-count");
+  if (metaList && metaCount) {   // only under a note
+    new MutationObserver(function () {
+      metaCount.textContent = metaList.querySelectorAll(".meta-box").length;
+    }).observe(metaList, { childList: true });
+  }
+
+  // The deck and subtopic: chosen in the lists under a note, or fixed on
+  // blurting (where the lists aren't there)
+  function chosenArea() {
+    return areaSelect ? areaSelect.value : data.area;
+  }
+  function chosenSubtopic() {
+    return subtopicSelect ? Number(subtopicSelect.value) : data.subtopic_id;
+  }
 
   // --- The card being written --------------------------------------------------
   let current = null;       // the card in the box (one of "cards"), or null
@@ -201,7 +218,8 @@
       list.append(row);
     });
     emptyMessage.hidden = cards.length > 0;
-    document.getElementById("cards-count").textContent = cards.length;
+    const count = document.getElementById("cards-count");
+    if (count) count.textContent = cards.length;
   }
 
   // Put a card into the box. The card that was there is saved first.
@@ -214,8 +232,8 @@
     loading = false;
     changeCount = savedCount = 0;
     typeSelect.value = card.card_type;
-    areaSelect.value = card.area;
-    subtopicSelect.value = String(card.subtopic_id);
+    if (areaSelect) areaSelect.value = card.area;
+    if (subtopicSelect) subtopicSelect.value = String(card.subtopic_id);
     document.getElementById("card-open").href = card.url;
     box.hidden = false;
     setStatus("");
@@ -238,8 +256,8 @@
       front: editors.front.getHTML(),
       back: editors.back.getHTML(),
       card_type: typeSelect.value,
-      area: areaSelect.value,
-      subtopic_id: Number(subtopicSelect.value),
+      area: chosenArea(),
+      subtopic_id: chosenSubtopic(),
     };
   }
 
@@ -302,7 +320,8 @@
   }
 
   // Type, deck and subtopic save straight away
-  [typeSelect, areaSelect, subtopicSelect].forEach(function (select) {
+  // (filter leaves out the lists that aren't on the page, on blurting)
+  [typeSelect, areaSelect, subtopicSelect].filter(Boolean).forEach(function (select) {
     select.addEventListener("change", function () {
       scheduleSave();
       saveNow();
@@ -331,8 +350,8 @@
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         card_type: cardType,
-        area: current ? areaSelect.value : "flashcards",
-        subtopic_id: current ? Number(subtopicSelect.value) : data.subtopic_id,
+        area: current ? chosenArea() : data.area || "flashcards",
+        subtopic_id: current ? chosenSubtopic() : data.subtopic_id,
       }),
     });
     const reply = await response.json();

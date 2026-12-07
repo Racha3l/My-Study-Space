@@ -1,0 +1,60 @@
+{# ------------------------------------------------------------------
+   card_box.html: the box for writing ONE flashcard (front and back), run
+   by static/js/note_cards.js. Used under notes (🃏 Flashcards, LG3) and on
+   blurting's Compare step ("Missed something?", Phase 7 B2).
+     tree        = the subject's topics and subtopics (for the Subtopic list)
+     fixed_place = None under a note: Deck and Subtopic can be chosen.
+                   On blurting, the words to show instead, e.g.
+                   "Mitosis": the deck is always Blurting and the subtopic is
+                   always the one being blurted, so there's nothing to choose.
+   It starts hidden; note_cards.js shows it when a card is opened in it.
+   ------------------------------------------------------------------ #}
+{% from "mini_toolbar.html" import mini_toolbar %}
+
+{% macro card_box(tree, fixed_place=None) %}
+<article class="card meta-box note-card-box" id="card-box" hidden>
+    <div class="note-card-settings">
+        <label class="inline-label" for="card-type">Type</label>
+        <select id="card-type" class="compact-select">
+            <option value="basic">Basic</option>
+            <option value="reversed">Reversed (asked both ways)</option>
+        </select>
+        {% if fixed_place %}
+        {# Blurting: where the card goes, in words (nothing to choose) #}
+        <span class="small muted">🧠 Blurting deck · {{ fixed_place }}</span>
+        {% else %}
+        <label class="inline-label" for="card-area">Deck</label>
+        <select id="card-area" class="compact-select">
+            {% for value, label in quiz_areas.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+        </select>
+        <label class="inline-label" for="card-subtopic">Subtopic</label>
+        <select id="card-subtopic" class="compact-select">
+            {% for item in tree if item.subtopics %}
+            <optgroup label="{{ item.topic['name'] }}">
+                {% for sub in item.subtopics %}<option value="{{ sub.id }}">{{ sub.name }}</option>{% endfor %}
+            </optgroup>
+            {% endfor %}
+        </select>
+        {% endif %}
+    </div>
+
+    {# Front and Back: small editors, each with a toolbar that starts closed #}
+    {% for side, label in [("front", "Front"), ("back", "Back")] %}
+    <div class="meta-label">
+        <span>{{ label }}</span>
+        <button type="button" class="format-toggle" data-format-toggle="{{ side }}" aria-expanded="false"
+                title="Show or hide the formatting tools">Aa Formatting <span aria-hidden="true">▸</span></button>
+    </div>
+    {{ mini_toolbar(side, start_closed=true) }}
+    <div class="mini-editor" data-card-editor="{{ side }}"></div>
+    {% endfor %}
+
+    <p class="small note-card-foot">
+        {# "Incomplete: needs a back" or "✓ Ready: in the Quiz" #}
+        <span id="card-ready"></span>
+        <span class="muted" id="card-status" aria-live="polite"></span>
+        <span class="spacer"></span>
+        <a id="card-open" href="#" target="_blank" rel="noopener">Open full card ↗</a>
+    </p>
+</article>
+{% endmacro %}

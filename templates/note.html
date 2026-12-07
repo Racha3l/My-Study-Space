@@ -215,7 +215,7 @@
 {# --- Under the note: two tabs, ❓ Meta-questions and 🃏 Flashcards (LG3).
      The same tab style as the Training ground. note_cards.js switches them
      and keeps the numbers in brackets up to date. --- #}
-{% from "mini_toolbar.html" import mini_toolbar %}
+{% from "card_box.html" import card_box %}
 <nav class="tabs extras-tabs note-extras-tabs" aria-label="Meta-questions and flashcards">
     <button type="button" class="active" data-extras-tab="meta">❓ Meta-questions (<span id="meta-count">{{ meta_items | length }}</span>)</button>
     <button type="button" data-extras-tab="cards">🃏 Flashcards (<span id="cards-count">{{ note_card_items | length }}</span>)</button>
@@ -257,47 +257,9 @@
         <span id="card-add-status" class="save-error small" aria-live="polite"></span>
     </div>
 
-    {# --- The card you're writing (one at a time). Hidden until there is one. --- #}
-    <article class="card meta-box note-card-box" id="card-box" hidden>
-        <div class="note-card-settings">
-            <label class="inline-label" for="card-type">Type</label>
-            <select id="card-type" class="compact-select">
-                <option value="basic">Basic</option>
-                <option value="reversed">Reversed (asked both ways)</option>
-            </select>
-            <label class="inline-label" for="card-area">Deck</label>
-            <select id="card-area" class="compact-select">
-                {% for value, label in quiz_areas.items() %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
-            </select>
-            <label class="inline-label" for="card-subtopic">Subtopic</label>
-            <select id="card-subtopic" class="compact-select">
-                {% for item in tree if item.subtopics %}
-                <optgroup label="{{ item.topic['name'] }}">
-                    {% for sub in item.subtopics %}<option value="{{ sub.id }}">{{ sub.name }}</option>{% endfor %}
-                </optgroup>
-                {% endfor %}
-            </select>
-        </div>
-
-        {# Front and Back: small editors, each with a toolbar that starts closed #}
-        {% for side, label in [("front", "Front"), ("back", "Back")] %}
-        <div class="meta-label">
-            <span>{{ label }}</span>
-            <button type="button" class="format-toggle" data-format-toggle="{{ side }}" aria-expanded="false"
-                    title="Show or hide the formatting tools">Aa Formatting <span aria-hidden="true">▸</span></button>
-        </div>
-        {{ mini_toolbar(side, start_closed=true) }}
-        <div class="mini-editor" data-card-editor="{{ side }}"></div>
-        {% endfor %}
-
-        <p class="small note-card-foot">
-            {# "Incomplete: needs a back" or "✓ Ready: in the Quiz" #}
-            <span id="card-ready"></span>
-            <span class="muted" id="card-status" aria-live="polite"></span>
-            <span class="spacer"></span>
-            <a id="card-open" href="#" target="_blank" rel="noopener">Open full card ↗</a>
-        </p>
-    </article>
+    {# --- The card you're writing (one at a time). Hidden until there is
+         one. Shared with blurting, so it's a macro in card_box.html. --- #}
+    {{ card_box(tree) }}
 
     {# --- Every card made from this note. note_cards.js fills it in. --- #}
     <h3 class="note-cards-heading">Cards from this note</h3>
