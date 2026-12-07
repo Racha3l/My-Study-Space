@@ -52,8 +52,11 @@
     {% endif %}
 </head>
 
-{# "embedded" adds a class, so style.css can make the page fit the frame #}
-<body class="{{ 'embedded' if embedded }}">
+{# "embedded" adds a class, so style.css can make the page fit the frame.
+   "themed" (inside a subject, not embedded): style.css tints the header and
+   the page background with the subject's theme colour, so you always know
+   which subject you're in. Pages outside a subject stay plain. #}
+<body class="{{ 'embedded' if embedded }} {{ 'themed' if theme_subject and not embedded }}">
     {# --- The header bar across the top of every page (not inside the
          Learning ground's frame: the Learning ground already shows it) --- #}
     {% if not embedded %}

@@ -4848,3 +4848,49 @@ body.embedded .hidden-embedded {
     outline: 2px solid var(--accent);
     outline-offset: 1px;
 }
+
+
+/* --- A stronger theme inside a subject (user's choice: option B) ----------
+   base.html gives <body> the class "themed" on a subject's pages (not on
+   pages outside a subject, and not inside the Learning ground's frame).
+   The subject's colours (--accent, --accent-dark, --accent-soft) come from
+   its theme, so every subject looks different at a glance. */
+
+/* The whole page behind the cards: a faint wash of the subject's colour
+   (6% of it mixed into the usual light grey), so it's never plain grey */
+body.themed {
+    background: color-mix(in srgb, var(--accent) 6%, #f6f7fb);
+}
+
+/* The header: a pale tint of the colour, with a thick stripe of the full
+   colour across the very top */
+body.themed .topbar {
+    background: var(--accent-soft);
+    border-top: 5px solid var(--accent);
+    border-bottom-color: color-mix(in srgb, var(--accent) 25%, var(--border));
+}
+
+/* The subject's name: a solid badge in its colour with white writing
+   (every theme's --accent is dark enough for white text: see app.py) */
+body.themed .subject-chip {
+    background: var(--accent);
+    color: #ffffff;
+    font-size: 1.05rem;
+}
+
+/* The search box stays white, so it stands out on the tinted header */
+body.themed .header-search input {
+    background: var(--surface);
+}
+
+/* The tab you're on: a white "folder tab" behind it */
+body.themed .section-nav a.active {
+    background: var(--surface);
+    border-radius: 8px 8px 0 0;
+}
+
+/* The session bar (while a session runs) sits under the header: white,
+   so it doesn't blend into the tinted header above it */
+body.themed .session-bar {
+    background: var(--surface);
+}
