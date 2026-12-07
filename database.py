@@ -737,6 +737,16 @@ def create_table():
         connection.execute("UPDATE subjects SET colour = ? WHERE id = ?",
                            (next_subject_colour(connection), row[0]))
 
+    # --- Phase 6, A2: a Core subject's course details ----------------------------
+    #   course_type    e.g. "A-Levels", "GCSEs", "SATs", "University", or your
+    #                  own words (when "Other" was chosen)
+    #   awarding_body  the exam board (e.g. "AQA"), the university's name, or
+    #                  "College Board" for SATs
+    # Both are NULL for subjects made before this step: the app asks for
+    # them the first time each one is opened.
+    add_column_if_missing(connection, "subjects", "course_type", "TEXT")
+    add_column_if_missing(connection, "subjects", "awarding_body", "TEXT")
+
     # --- Phase 6, A1: the user's name -------------------------------------------
     # Saved in app_settings as "user_name" (the arrival pages ask for it).
     # This app is personal to its owner for now: if it has ALREADY been

@@ -1,0 +1,92 @@
+{# ------------------------------------------------------------------
+   subject_form.html: Core set-up page 2 (Phase 6, A2). Adding a subject,
+   or filling in / changing an existing subject's course details.
+   app.py sends:
+     editing = the subject being edited, or None when adding a new one
+     details = what's been typed so far ({name, course_type, awarding_body}),
+               so nothing is lost if something needs fixing
+     error   = what needs fixing, or None
+   course_types / exam_boards / sat_awarding_body are template globals
+   (from settings.py). core_subject.js shows only the awarding body box
+   that fits the course type; the server checks everything again.
+   ------------------------------------------------------------------ #}
+
+{% extends "base.html" %}
+
+{% block content %}
+<p class="breadcrumb"><a href="{{ url_for('subjects') }}">← Core</a></p>
+
+{% if editing and not editing["course_type"] %}
+{# An older subject, opened for the first time since course details existed #}
+<h1>A few details about {{ editing["name"] }}</h1>
+<p class="muted">Before you carry on, tell the app what course this subject is for. You only need to do this once.</p>
+{% elif editing %}
+<h1>✏️ {{ editing["name"] }}: course details</h1>
+{% else %}
+<h1>+ Add a subject</h1>
+<p class="muted">The subject you're studying for, its course and who awards it.</p>
+{% endif %}
+
+{# What's been chosen so far, worked out once here. A typed course type (not
+   in the list) means "Other"; likewise for the awarding body. #}
+{% set course = details.get("course_type") or "" %}
+{% set course_choice = course if course in course_types else ("Other" if course else "") %}
+{% set body = details.get("awarding_body") or "" %}
+{% set board_choice = body if body in exam_boards else ("Other" if body and course_choice not in ("University", "SATs") else "") %}
+
+<form method="post" class="card subject-form" id="subject-form">
+    <label for="subject-name">Subject name</label>
+    <input type="text" id="subject-name" name="name" maxlength="100" required
+           placeholder="e.g. Maths, Biology" value="{{ details.get('name', '') }}" autofocus>
+
+    <label for="course-type">Course type</label>
+    <select id="course-type" name="course_type" required>
+        {# The first line can't be chosen, so you have to pick one #}
+        <option value="" disabled {{ "selected" if not course_choice }}>Choose…</option>
+        {% for option in course_types %}
+        <option {{ "selected" if course_choice == option }}>{{ option }}</option>
+        {% endfor %}
+        <option value="Other" {{ "selected" if course_choice == "Other" }}>Other (type it)</option>
+    </select>
+    {# Only shown for "Other" #}
+    <input type="text" name="course_other" maxlength="60" placeholder="e.g. BTEC, IB" aria-label="Your course type"
+           value="{{ course if course_choice == 'Other' }}" data-show-for="Other" data-field="course">
+
+    {# --- The awarding body, with an ⓘ that explains it (hover or tab to it) --- #}
+    <label for="board">
+        Awarding body
+        <span class="info-icon" tabindex="0"
+              title="The organisation that sets and marks your exams: your exam board, or your university."
+              aria-label="What is an awarding body? The organisation that sets and marks your exams: your exam board, or your university.">ⓘ</span>
+    </label>
+    {# A-Levels, GCSEs and other courses: an exam board from the list #}
+    <div data-body="board">
+        <select id="board" name="board">
+            <option value="" disabled {{ "selected" if not board_choice }}>Choose…</option>
+            {% for option in exam_boards %}
+            <option {{ "selected" if board_choice == option }}>{{ option }}</option>
+            {% endfor %}
+            <option value="Other" {{ "selected" if board_choice == "Other" }}>Other (type it)</option>
+        </select>
+        <input type="text" name="board_other" maxlength="100" placeholder="The exam board's name" aria-label="Your exam board"
+               value="{{ body if board_choice == 'Other' }}" data-field="board">
+    </div>
+    {# University: type its name #}
+    <div data-body="University">
+        <input type="text" name="university" maxlength="100" placeholder="e.g. University of Manchester"
+               aria-label="Your university" value="{{ body if course_choice == 'University' }}">
+    </div>
+    {# SATs: always the College Board (nothing to choose) #}
+    <div data-body="SATs">
+        <p class="fixed-value">{{ sat_awarding_body }} <span class="muted small">(SATs are only awarded by the College Board)</span></p>
+    </div>
+
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    <div class="meta-add-row">
+        <button type="submit" class="button">{{ "Save details" if editing else "Add subject" }}</button>
+        <a class="button button-secondary" href="{{ url_for('subjects') }}">Cancel</a>
+    </div>
+</form>
+
+<script src="{{ url_for('static', filename='js/core_subject.js') }}"></script>
+{% endblock %}

@@ -53,7 +53,7 @@ from settings import (BIN_REMINDER_MB, BIN_REMINDER_NOTES, BIN_REMINDER_SNOOZE_D
                       MASTERY_CHANGE_DAYS, MASTERY_MIN_QUESTIONS, MASTERY_PRIOR_MARKS, MASTERY_PRIOR_PERCENT, NEW_CARDS_PER_DAY, NOTE_FILE_TYPES, NOTE_IMAGE_TYPES, QUIZ_RETENTION,
                       RESOURCE_CATEGORIES, REVIEW_GAPS, UPLOAD_FOLDER,
                       CARD_MINUTES_AT_LEAST, CARD_SECONDS_EACH, ERROR_MINUTES_EACH, OWN_TASK_MINUTES,
-                      REVIEW_TASK_MINUTES, SCHEDULE_FIRST_HOUR, SCHEDULE_LAST_HOUR, SUBJECT_COLOURS)
+                      REVIEW_TASK_MINUTES, SCHEDULE_FIRST_HOUR, COURSE_TYPES, EXAM_BOARDS, SAT_AWARDING_BODY, SCHEDULE_LAST_HOUR, SUBJECT_COLOURS)
 
 
 # --- Set up the app -------------------------------------------------
@@ -210,54 +210,115 @@ def framework_soon():
     return render_template("framework_soon.html", framework=FRAMEWORKS[key])
 
 
-# The Core page: your Core subjects, and adding one (A2 adds the course
-# type and awarding body). It used to be the app's first page (/).
-#   GET  - you opened the page, so show the list of subjects
-#   POST - you clicked "Add subject", so save the new one
-@app.route("/core", methods=["GET", "POST"])
+# --- Phase 6, A2: the Core page and its subjects ---------------------------
+# Page 1: /core lists your Core subjects ("subjects" is its function name,
+# used by links all over the app). Page 2: /core/new adds one, with its
+# course type and awarding body. Subjects made before A2 have neither, so
+# /subjects/<id>/details asks for them (once) the first time you open one.
+
+@app.route("/core")
 def subjects():
-    """Show every subject, and add a new one when the form is sent."""
-    # error stays None (nothing) unless something goes wrong below.
-    error = None
+    """The Core page: a short description and your Core subjects."""
+    connection = get_connection()
+    all_subjects = connection.execute("SELECT * FROM subjects ORDER BY name").fetchall()
+    connection.close()
+    return render_template("subjects.html", subjects=all_subjects)
 
+
+def read_course_details(form, subject_id=None):
+    """Read and check the subject form (adding a subject, or filling in an
+    older subject's details). Gives (details, error): details is a
+    dictionary {name, course_type, awarding_body}; error is a message, or
+    None if everything is filled in properly.
+    subject_id: the subject being edited (so its own name isn't a "clash")."""
+    name = form.get("name", "").strip()[:100]
+    # Course type: one from the list, or your own words for "Other"
+    course_type = form.get("course_type", "")
+    if course_type == "Other":
+        course_type = form.get("course_other", "").strip()[:60]
+    elif course_type not in COURSE_TYPES:
+        course_type = ""
+    # Awarding body: depends on the course type
+    if course_type == "SATs":
+        body = SAT_AWARDING_BODY          # SATs only have one
+    elif course_type == "University":
+        body = form.get("university", "").strip()[:100]
+    else:
+        body = form.get("board", "")
+        if body == "Other":
+            body = form.get("board_other", "").strip()[:100]
+        elif body not in EXAM_BOARDS:
+            body = ""
+    details = {"name": name, "course_type": course_type, "awarding_body": body}
+    # Check everything is filled in (all three are required)
+    if not name:
+        return details, "Please type the subject's name."
+    connection = get_connection()
+    # COLLATE NOCASE on the name column: "biology" and "Biology" clash
+    clash = connection.execute("SELECT id FROM subjects WHERE name = ? AND id IS NOT ?",
+                               (name, subject_id)).fetchone()
+    connection.close()
+    if clash:
+        return details, f"You already have a subject called {name}."
+    if not course_type:
+        return details, "Please choose the course type (or type your own under Other)."
+    if not body:
+        return details, ("Please type the university's name." if course_type == "University"
+                         else "Please choose the awarding body (or type your own under Other).")
+    return details, None
+
+
+@app.route("/core/new", methods=["GET", "POST"])
+def new_subject():
+    """Page 2 of Core set-up: add a subject with its course details."""
+    details, error = {}, None
     if request.method == "POST":
-        # Read the subject name from the form. .strip() removes extra spaces.
-        name = request.form.get("name", "").strip()
+        details, error = read_course_details(request.form)
+        if not error:
+            connection = get_connection()
+            cursor = connection.execute(
+                # S6: each new subject also gets its own colour for the Schedule
+                "INSERT INTO subjects (name, course_type, awarding_body, created_at, colour) VALUES (?, ?, ?, ?, ?)",
+                (details["name"], details["course_type"], details["awarding_body"], now_for_saving(),
+                 next_subject_colour(connection)))
+            connection.commit()
+            subject_id = cursor.lastrowid
+            connection.close()
+            # Straight into the new subject (A3 adds choosing its colours first)
+            return redirect(url_for("subject_home", subject_id=subject_id))
+    return render_template("subject_form.html", editing=None, details=details, error=error)
 
-        connection = get_connection()
-        # Check whether a subject with this name already exists.
-        # (The database ignores capital letters here, thanks to COLLATE NOCASE.)
-        existing = connection.execute(
-            "SELECT id FROM subjects WHERE name = ?", (name,)
-        ).fetchone()
 
-        if not name:
-            error = "Please type a subject name."
-        elif existing:
-            error = f"You already have a subject called {name}."
-        else:
-            # Save the new subject, with the current time as created_at.
-            connection.execute(
-                # S6: each new subject gets its own colour for the Schedule
-                "INSERT INTO subjects (name, created_at, colour) VALUES (?, ?, ?)",
-                (name, now_for_saving(), next_subject_colour(connection)),
-            )
+@app.route("/subjects/<int:subject_id>/details", methods=["GET", "POST"])
+def subject_details(subject_id):
+    """A subject's course details: asked once for subjects made before
+    they existed, and changeable later (✏️ Details on the Core page)."""
+    current = get_subject(subject_id)
+    details, error = dict(current), None
+    if request.method == "POST":
+        details, error = read_course_details(request.form, subject_id)
+        if not error:
+            connection = get_connection()
+            connection.execute("UPDATE subjects SET name = ?, course_type = ?, awarding_body = ? WHERE id = ?",
+                               (details["name"], details["course_type"], details["awarding_body"], subject_id))
             connection.commit()
             connection.close()
-            # Go back to the list (a fresh GET), so refreshing the page
-            # doesn't send the form again and add the subject twice.
-            return redirect(url_for("subjects"))
+            return redirect(url_for("subject_home", subject_id=subject_id))
+    # editing= rather than subject=: base.html would otherwise show this
+    # subject's header and menu, which would let you skip the details
+    return render_template("subject_form.html", editing=current, details=details, error=error)
 
-        connection.close()
 
-    # Get every subject, in alphabetical order, to show in the list.
-    connection = get_connection()
-    all_subjects = connection.execute(
-        "SELECT * FROM subjects ORDER BY name"
-    ).fetchall()
-    connection.close()
-
-    return render_template("subjects.html", subjects=all_subjects, error=error)
+def course_text(subject):
+    """A subject's course details in words, e.g. "A-Levels · AQA" ("" if
+    they haven't been filled in yet)."""
+    if not subject["course_type"]:
+        return ""
+    return f"{subject['course_type']} · {subject['awarding_body']}"
+app.add_template_global(course_text)
+# The choices for the subject form's dropdowns
+app.jinja_env.globals.update(course_types=COURSE_TYPES, exam_boards=EXAM_BOARDS,
+                             sat_awarding_body=SAT_AWARDING_BODY)
 
 
 # --- Subject home: the hub for one subject ----------------------------
@@ -268,6 +329,9 @@ def subjects():
 def subject_home(subject_id):
     """Show one subject's home page, with links to all its sections."""
     subject = get_subject(subject_id)
+    # A2: a subject made before course details existed asks for them first
+    if not subject["course_type"]:
+        return redirect(url_for("subject_details", subject_id=subject_id))
     return render_template("subject_home.html", subject=subject)
 
 

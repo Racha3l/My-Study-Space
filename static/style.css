@@ -4586,3 +4586,53 @@ body.embedded .hidden-embedded {
 .framework-icon {
     font-size: 2.2rem;
 }
+
+/* --- Phase 6, A2: the Core page and the subject form --- */
+.core-actions {
+    margin-bottom: 16px;
+}
+
+/* A subject on the Core page: its name is the link in */
+.subject-card h2 {
+    margin: 0 0 4px;
+}
+
+.subject-card h2 a {
+    color: var(--text);
+    text-decoration: none;
+}
+
+.subject-card h2 a:hover {
+    color: var(--accent);
+}
+
+.subject-card p {
+    margin: 2px 0;
+}
+
+/* The subject form: one field under another, not too wide */
+.subject-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-width: 520px;
+}
+
+.subject-form label {
+    margin-top: 8px;
+}
+
+.subject-form [data-body] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+/* SATs: "College Board", shown but not changeable */
+.fixed-value {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--bg);
+}

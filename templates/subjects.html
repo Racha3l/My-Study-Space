@@ -1,8 +1,9 @@
 {# ------------------------------------------------------------------
-   subjects.html: the first page you see. Choose a subject or add one.
-   app.py sends this template:
-     subjects = a list of every subject (each has id, name, created_at)
-     error    = a message, but only if adding a subject went wrong
+   subjects.html: the Core page (Core set-up page 1, Phase 6 A2). Opened
+   from "Choose how you want to learn". A short description of Core, the
+   "+ Add a subject" button (page 2: subject_form.html) and your subjects.
+   app.py sends:
+     subjects = every subject (id, name, course_type, awarding_body, ...)
    ------------------------------------------------------------------ #}
 
 {% extends "base.html" %}
@@ -10,42 +11,39 @@
 {% block content %}
 {# Back to page 3 of arriving: Core / Skill / Explore #}
 <p class="breadcrumb"><a href="{{ url_for('frameworks') }}">← Choose how you want to learn</a></p>
-<h1>Choose a subject</h1>
-<p class="muted">Everything you do in My Study Space belongs to a subject.</p>
-{# The Schedule shows every subject's sessions together (Phase 5, S6) #}
-<p><a class="button button-secondary" href="{{ url_for('schedule') }}">📅 Schedule</a></p>
 
-{# --- The form for adding a new subject, inside a white "card" box --- #}
-<form method="post" class="card inline-form">
-    {# The label is linked to the box below by for="name" and id="name" #}
-    <label for="name">New subject</label>
-    <div class="inline-form-row">
-        {# placeholder is the grey example text shown while the box is empty.
-           required makes the browser refuse to send an empty box. #}
-        <input type="text" id="name" name="name" placeholder="e.g. Biology" required>
-        <button type="submit" class="button">Add subject</button>
-    </div>
-    {# Only shown if app.py sent back an error message #}
-    {% if error %}
-    <p class="error">{{ error }}</p>
-    {% endif %}
-</form>
+<h1>🎓 Core</h1>
+<p class="muted">Formal study to build foundations, e.g. A-levels, SATs or a university course.
+    Add each subject you're studying for, then learn, review and retain it here.</p>
 
-{# --- The list of subjects --- #}
+<div class="meta-add-row core-actions">
+    <a class="button" href="{{ url_for('new_subject') }}">+ Add a subject</a>
+    {# The Schedule shows every subject's sessions together (Phase 5, S6) #}
+    <a class="button button-secondary" href="{{ url_for('schedule') }}">📅 Schedule</a>
+</div>
+
 {% if subjects %}
 {# "grid" lays the cards out side by side, wrapping onto new rows #}
 <div class="grid">
     {% for subject in subjects %}
-    {# The whole card is one link to that subject's home page #}
-    <a class="card card-link" href="{{ url_for('subject_home', subject_id=subject['id']) }}">
-        <h2>{{ subject["name"] }}</h2>
+    <div class="card subject-card">
+        {# The subject's name is the link into it #}
+        <h2><a href="{{ url_for('subject_home', subject_id=subject['id']) }}">{{ subject["name"] }}</a></h2>
+        {% if course_text(subject) %}
+        {# e.g. "A-Levels · AQA" #}
+        <p class="small">{{ course_text(subject) }}</p>
+        {% else %}
+        {# An older subject: asked for these the first time it's opened #}
+        <p class="small incomplete">⚠ Course details needed</p>
+        {% endif %}
         {# uk_datetime is our filter from dates.py: shows e.g. 23/11/2026 14:05 #}
-        <p class="muted small">Created {{ subject["created_at"] | uk_datetime }}</p>
-    </a>
+        <p class="muted small">Created {{ subject["created_at"] | uk_datetime }}
+            · <a href="{{ url_for('subject_details', subject_id=subject['id']) }}">✏️ Details</a></p>
+    </div>
     {% endfor %}
 </div>
 {% else %}
 {# Shown when there are no subjects yet #}
-<p class="empty">No subjects yet. Add your first one above.</p>
+<p class="empty">No subjects yet. Add your first one with <strong>+ Add a subject</strong>.</p>
 {% endif %}
 {% endblock %}

@@ -183,3 +183,17 @@ SUBJECT_COLOURS = {
 # stretches to fit it.
 SCHEDULE_FIRST_HOUR = 6
 SCHEDULE_LAST_HOUR = 23
+
+# --- Core subjects (Phase 6, A2) ---
+# The course types you can choose when adding a subject ("Other" lets you
+# type your own, e.g. BTEC or IB).
+COURSE_TYPES = ["A-Levels", "GCSEs", "SATs", "University"]
+
+# The exam boards you can choose for A-Levels, GCSEs and "Other" courses
+# ("Other" lets you type your own). University courses type the
+# university's name instead, and SATs are always the College Board.
+EXAM_BOARDS = ["AQA", "Edexcel (Pearson)", "Edexcel International", "OCR", "CAIE (Cambridge)",
+               "WJEC / Eduqas", "CCEA"]
+
+# SATs only have one awarding body
+SAT_AWARDING_BODY = "College Board"
