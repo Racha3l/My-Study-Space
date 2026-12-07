@@ -227,6 +227,45 @@ Upload a photo of a whiteboard blurt, compare it with saved notes using a vision
 
 ---
 
+## Arrival and learning frameworks (added by the owner, after Phase 5)
+
+Each number in a journey is a **single page**, e.g. 2 is the next page after 1.
+
+### Journey: On arrival into the app
+
+1. **The user's name**
+   - The app asks the user their name; the user types it in and it's saved.
+   - Every time the user enters the app from then on, they're greeted with "Hello, USER'S NAME".
+2. **The user is greeted**
+   - "Hello, USER'S NAME"
+   - **Skip 1:** if this isn't the user's first time in the app, skip page 1. The app is personal to the
+     owner for now, so the owner's name, Rachael, is used as the user's name.
+3. **The user chooses a learning framework** (three options, each with its own separate view/page):
+   - **Core:** formal study to build foundations, e.g. A-levels, SATs, university courses.
+   - **Skill:** learning a skill to build capability, e.g. programming, electronics, languages.
+   - **Explore:** the pursuit of knowledge by following interest and curiosity, e.g. game theory,
+     blockchain, economics, philosophy, history.
+
+Note: Core is being built now. Parts of Core's features will be reused in Skill and Explore.
+
+### Journey: Core set up
+
+1. **The Core page opens**
+   - This happens when Core is chosen on page 3 of the arrival journey.
+   - The page has a brief description and the option to add a subject the user is studying for.
+2. **Adding a subject and its info.** The user must add:
+   - **Subject name** (e.g. Maths, Biology)
+   - **Course type** (e.g. A-Levels, GCSEs, SATs, University level)
+   - **Awarding body** (the university's name, or the exam board: AQA, Edexcel, CAIE, Edexcel International,
+     etc.). When SATs is chosen, this defaults to the College Board. This field can be confusing, so it has an
+     ⓘ button with a brief explanation.
+3. **Selecting a subject in Core**
+   - The user can change the colours of the UI used in each subject, so each subject feels like its own
+     environment.
+   - Once they've done this, they can start (or, if colours were already chosen, continue) learning in Core.
+
+---
+
 ## Build order
 
 Each phase is split into small steps. Each step gets a plan, is approved, built, tested, and explained before the next one starts.
@@ -239,4 +278,5 @@ Each phase is split into small steps. Each step gets a plan, is approved, built,
 | 3. Training ground | Journey 1: question sets, tick/cross, cues, model answers |
 | 4. Learning ground | Split screen: resources on one side, notes and meta-questions on the other |
 | 5. Sessions and schedule | Planning, timers, pop-ups, session flow, calendar views |
+| 6. Arrival and Core | Name and greeting, choosing a framework (Core / Skill / Explore), Core set up: subjects with course type and awarding body, a colour theme per subject |
 | Later | Blurting, photo scan, more fun quiz modes |
