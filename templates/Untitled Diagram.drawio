@@ -1,5 +1,4 @@
-<mxfile host="app.diagrams.net" pages="8">
-  <!-- PAGE 1: the key (legend) - what each shape means -->
+<mxfile host="app.diagrams.net" pages="4">
   <diagram id="key" name="Key">
     <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
       <root>
@@ -83,7 +82,6 @@
       </root>
     </mxGraphModel>
   </diagram>
-  <!-- PAGE 2: the overview - the big picture, one box per feature -->
   <diagram id="overview" name="Overview">
     <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
       <root>
@@ -152,7 +150,74 @@
       </root>
     </mxGraphModel>
   </diagram>
-  <!-- PAGE 3: one feature as a swimlane diagram (duplicate this page for each feature) -->
+  <diagram name="Copy of Overview" id="vcRr38Ui4pAhomsiCoiy">
+    <mxGraphModel dx="1388" dy="701" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="ArSZZjNStethzQK9uhVl-0" />
+        <mxCell id="ArSZZjNStethzQK9uhVl-1" parent="ArSZZjNStethzQK9uhVl-0" />
+        <mxCell id="ArSZZjNStethzQK9uhVl-2" parent="ArSZZjNStethzQK9uhVl-1" style="text;html=1;fontSize=20;align=left;verticalAlign=middle;whiteSpace=wrap;" value="&lt;b&gt;Overview: [App name]&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 12px&quot;&gt;Big picture only. Each double-sided box is a feature with its own page.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="60" width="700" x="40" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-3" parent="ArSZZjNStethzQK9uhVl-1" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" value="Start: open the app" vertex="1">
+          <mxGeometry height="50" width="160" x="330" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-4" parent="ArSZZjNStethzQK9uhVl-1" style="rounded=0;whiteSpace=wrap;html=1;" value="[First step, e.g. greeting]" vertex="1">
+          <mxGeometry height="60" width="160" x="330" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-5" parent="ArSZZjNStethzQK9uhVl-1" style="rounded=0;whiteSpace=wrap;html=1;" value="[Next step, e.g. choose a subject]" vertex="1">
+          <mxGeometry height="60" width="160" x="330" y="270" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-6" parent="ArSZZjNStethzQK9uhVl-1" style="rhombus;whiteSpace=wrap;html=1;" value="Which area?" vertex="1">
+          <mxGeometry height="90" width="140" x="340" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-7" parent="ArSZZjNStethzQK9uhVl-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Feature 1" vertex="1">
+          <mxGeometry height="60" width="160" x="100" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-8" parent="ArSZZjNStethzQK9uhVl-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Feature 2" vertex="1">
+          <mxGeometry height="60" width="160" x="330" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-9" parent="ArSZZjNStethzQK9uhVl-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Feature 3" vertex="1">
+          <mxGeometry height="60" width="160" x="560" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-10" parent="ArSZZjNStethzQK9uhVl-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 1" vertex="1">
+          <mxGeometry height="80" width="80" x="140" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-11" parent="ArSZZjNStethzQK9uhVl-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 2" vertex="1">
+          <mxGeometry height="80" width="80" x="370" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-12" parent="ArSZZjNStethzQK9uhVl-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 3" vertex="1">
+          <mxGeometry height="80" width="80" x="600" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-13" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-3" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-14" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-4" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-15" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-5" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-16" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-7" value="[Area 1]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-17" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-8" value="[Area 2]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-18" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-9" value="[Area 3]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-19" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-7" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-20" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-8" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-21" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-9" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
   <diagram id="feature" name="Feature 1">
     <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="827" math="0" shadow="0">
       <root>
