@@ -1,4 +1,4 @@
-<mxfile host="app.diagrams.net" pages="6">
+<mxfile host="app.diagrams.net" pageGroups="1" collapsedPageGroups="[&quot;EXPLORE&quot;,&quot;SKILL&quot;]" pages="6">
   <diagram id="key" name="Key">
     <mxGraphModel dx="1164" dy="589" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
       <root>
@@ -83,7 +83,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="Overview" id="vcRr38Ui4pAhomsiCoiy">
-    <mxGraphModel dx="703" dy="356" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+    <mxGraphModel dx="1013" dy="512" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
       <root>
         <mxCell id="ArSZZjNStethzQK9uhVl-0" />
         <mxCell id="ArSZZjNStethzQK9uhVl-1" parent="ArSZZjNStethzQK9uhVl-0" />
@@ -91,13 +91,7 @@
           <mxGeometry height="60" width="700" x="40" y="20" as="geometry" />
         </mxCell>
         <mxCell id="ArSZZjNStethzQK9uhVl-3" parent="ArSZZjNStethzQK9uhVl-1" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" value="Start: open the app" vertex="1">
-          <mxGeometry height="50" width="160" x="330" y="100" as="geometry" />
-        </mxCell>
-        <mxCell id="ArSZZjNStethzQK9uhVl-4" parent="ArSZZjNStethzQK9uhVl-1" style="rounded=0;whiteSpace=wrap;html=1;" value="Greeting, [User&#39;s Name]" vertex="1">
-          <mxGeometry height="60" width="160" x="330" y="180" as="geometry" />
-        </mxCell>
-        <mxCell id="ArSZZjNStethzQK9uhVl-5" parent="ArSZZjNStethzQK9uhVl-1" style="rounded=0;whiteSpace=wrap;html=1;" value="Choose an Area" vertex="1">
-          <mxGeometry height="60" width="160" x="330" y="270" as="geometry" />
+          <mxGeometry height="50" width="160" x="330" y="110" as="geometry" />
         </mxCell>
         <mxCell id="ArSZZjNStethzQK9uhVl-6" parent="ArSZZjNStethzQK9uhVl-1" style="rhombus;whiteSpace=wrap;html=1;" value="Which area?" vertex="1">
           <mxGeometry height="90" width="140" x="340" y="360" as="geometry" />
@@ -111,29 +105,36 @@
         <mxCell id="ArSZZjNStethzQK9uhVl-9" parent="ArSZZjNStethzQK9uhVl-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Explore" vertex="1">
           <mxGeometry height="60" width="160" x="560" y="500" as="geometry" />
         </mxCell>
-        <UserObject label="Core: Overview" link="data:page/id,K5L3_zb--LSVva2eIbC2" id="ArSZZjNStethzQK9uhVl-10">
+        <UserObject label="&lt;b&gt;See Page&lt;/b&gt;&lt;div&gt;&lt;b&gt;&lt;br&gt;&lt;/b&gt;&lt;div&gt;Core: Overview&lt;/div&gt;&lt;/div&gt;" link="data:page/id,K5L3_zb--LSVva2eIbC2" id="ArSZZjNStethzQK9uhVl-10">
           <mxCell parent="ArSZZjNStethzQK9uhVl-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" vertex="1">
             <mxGeometry height="80" width="80" x="140" y="600" as="geometry" />
           </mxCell>
         </UserObject>
-        <UserObject label="Skill: Overview" link="data:page/id,vIevnGyZPGtpBuQNLXrG" id="ArSZZjNStethzQK9uhVl-11">
+        <UserObject label="&lt;b&gt;See Page&lt;/b&gt;&lt;div&gt;&lt;b&gt;&lt;br&gt;&lt;/b&gt;&lt;/div&gt;Skill: Overview" link="data:page/id,vIevnGyZPGtpBuQNLXrG" id="ArSZZjNStethzQK9uhVl-11">
           <mxCell parent="ArSZZjNStethzQK9uhVl-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" vertex="1">
             <mxGeometry height="80" width="80" x="370" y="600" as="geometry" />
           </mxCell>
         </UserObject>
-        <UserObject label="Explore: Overview" link="data:page/id,bCsLC1xT6Vwdy68s_TLc" id="ArSZZjNStethzQK9uhVl-12">
+        <UserObject label="&lt;b&gt;See Page&lt;/b&gt;&lt;div&gt;&lt;b&gt;&lt;br&gt;&lt;/b&gt;&lt;/div&gt;Explore: Overview" link="data:page/id,bCsLC1xT6Vwdy68s_TLc" id="ArSZZjNStethzQK9uhVl-12">
           <mxCell parent="ArSZZjNStethzQK9uhVl-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" vertex="1">
             <mxGeometry height="80" width="80" x="600" y="600" as="geometry" />
           </mxCell>
         </UserObject>
-        <mxCell id="ArSZZjNStethzQK9uhVl-13" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-3" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-4">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="ArSZZjNStethzQK9uhVl-13" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-3" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;entryX=0.549;entryY=-0.013;entryDx=0;entryDy=0;entryPerimeter=0;" target="P6jUSrczypMI8JfRg67P-0">
+          <mxGeometry relative="1" x="-0.7322" as="geometry">
+            <mxPoint x="410" y="180" as="targetPoint" />
+          </mxGeometry>
         </mxCell>
-        <mxCell id="ArSZZjNStethzQK9uhVl-14" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-4" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-5">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="ArSZZjNStethzQK9uhVl-14" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="P6jUSrczypMI8JfRg67P-0" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;exitX=0.545;exitY=0.9;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" target="QezRfIwCi-_oFslmSMWe-0">
+          <mxGeometry relative="1" x="0.55" as="geometry">
+            <mxPoint x="410" y="240" as="sourcePoint" />
+            <mxPoint x="409.95000000000005" y="270" as="targetPoint" />
+          </mxGeometry>
         </mxCell>
-        <mxCell id="ArSZZjNStethzQK9uhVl-15" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-5" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-6">
-          <mxGeometry relative="1" as="geometry" />
+        <mxCell id="ArSZZjNStethzQK9uhVl-15" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="QezRfIwCi-_oFslmSMWe-0" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;" target="ArSZZjNStethzQK9uhVl-6">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="410" y="330" as="sourcePoint" />
+          </mxGeometry>
         </mxCell>
         <mxCell id="ArSZZjNStethzQK9uhVl-16" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-7" value="Core">
           <mxGeometry relative="1" as="geometry" />
@@ -153,11 +154,17 @@
         <mxCell id="ArSZZjNStethzQK9uhVl-21" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-9" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-12">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
+        <mxCell id="P6jUSrczypMI8JfRg67P-0" parent="ArSZZjNStethzQK9uhVl-1" style="strokeWidth=1;html=1;shape=mxgraph.flowchart.display;whiteSpace=wrap;" value="Greeting,&amp;nbsp;&lt;div&gt;[User&#39;s Name]&lt;/div&gt;" vertex="1">
+          <mxGeometry height="50" width="110" x="350" y="190" as="geometry" />
+        </mxCell>
+        <mxCell id="QezRfIwCi-_oFslmSMWe-0" parent="ArSZZjNStethzQK9uhVl-1" style="strokeWidth=1;html=1;shape=mxgraph.flowchart.display;whiteSpace=wrap;strokeColor=default;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontColor=default;fillColor=default;" value="Area Selection Page" vertex="1">
+          <mxGeometry height="50" width="110" x="355" y="275" as="geometry" />
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
-  <diagram name="Core: Overview" id="K5L3_zb--LSVva2eIbC2">
-    <mxGraphModel dx="1013" dy="1339" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+  <diagram name="Core: Overview" id="K5L3_zb--LSVva2eIbC2" group="CORE">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
       <root>
         <mxCell id="8KPPU2s3xhsVmpXA2oyo-0" />
         <mxCell id="8KPPU2s3xhsVmpXA2oyo-1" parent="8KPPU2s3xhsVmpXA2oyo-0" />
@@ -170,32 +177,54 @@
         <mxCell id="nTXM_giib6ztxHT-QuEI-2" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="nTXM_giib6ztxHT-QuEI-1" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-1" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="W7cxAYywvNPcap53JfR9-0" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
         <mxCell id="8KPPU2s3xhsVmpXA2oyo-4" parent="8KPPU2s3xhsVmpXA2oyo-1" style="rounded=0;whiteSpace=wrap;html=1;" value="Add a Subject&amp;nbsp;&lt;div&gt;and its&#39;s info&lt;/div&gt;" vertex="1">
           <mxGeometry height="60" width="160" x="330" y="100" as="geometry" />
         </mxCell>
         <mxCell id="8KPPU2s3xhsVmpXA2oyo-5" parent="8KPPU2s3xhsVmpXA2oyo-1" style="rounded=0;whiteSpace=wrap;html=1;" value="Other Sections" vertex="1">
           <mxGeometry height="60" width="160" x="330" y="270" as="geometry" />
         </mxCell>
-        <mxCell id="8KPPU2s3xhsVmpXA2oyo-6" parent="8KPPU2s3xhsVmpXA2oyo-1" style="rhombus;whiteSpace=wrap;html=1;" value="Which area?" vertex="1">
+        <mxCell id="W7cxAYywvNPcap53JfR9-5" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="8KPPU2s3xhsVmpXA2oyo-8">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-6" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="8KPPU2s3xhsVmpXA2oyo-9">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-7" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="W7cxAYywvNPcap53JfR9-2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-8" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="W7cxAYywvNPcap53JfR9-3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-9" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="W7cxAYywvNPcap53JfR9-4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="8KPPU2s3xhsVmpXA2oyo-6" parent="8KPPU2s3xhsVmpXA2oyo-1" style="rhombus;whiteSpace=wrap;html=1;" value="Which sections?" vertex="1">
           <mxGeometry height="90" width="140" x="340" y="360" as="geometry" />
         </mxCell>
-        <mxCell id="8KPPU2s3xhsVmpXA2oyo-7" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Core" vertex="1">
-          <mxGeometry height="60" width="160" x="100" y="500" as="geometry" />
+        <UserObject label="Dashboard" tooltip="This will be on a side panel but can be expanded to a whole page&amp;nbsp;" id="8KPPU2s3xhsVmpXA2oyo-7">
+          <mxCell parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" vertex="1">
+            <mxGeometry height="60" width="160" x="-650" y="490" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="8KPPU2s3xhsVmpXA2oyo-8" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Schedule &amp;amp; Sessions" vertex="1">
+          <mxGeometry height="60" width="160" x="-300" y="500" as="geometry" />
         </mxCell>
-        <mxCell id="8KPPU2s3xhsVmpXA2oyo-8" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Skill" vertex="1">
-          <mxGeometry height="60" width="160" x="330" y="500" as="geometry" />
+        <mxCell id="8KPPU2s3xhsVmpXA2oyo-9" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Learning Ground" vertex="1">
+          <mxGeometry height="60" width="160" x="160" y="500" as="geometry" />
         </mxCell>
-        <mxCell id="8KPPU2s3xhsVmpXA2oyo-9" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Explore" vertex="1">
-          <mxGeometry height="60" width="160" x="560" y="500" as="geometry" />
-        </mxCell>
-        <mxCell id="8KPPU2s3xhsVmpXA2oyo-10" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 1" vertex="1">
-          <mxGeometry height="80" width="80" x="140" y="600" as="geometry" />
-        </mxCell>
-        <mxCell id="8KPPU2s3xhsVmpXA2oyo-11" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 2" vertex="1">
-          <mxGeometry height="80" width="80" x="370" y="600" as="geometry" />
+        <UserObject label="Dashboard" link="data:page/id,DjNiN0GD1RZ9OOu-frUF" id="8KPPU2s3xhsVmpXA2oyo-10">
+          <mxCell parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" vertex="1">
+            <mxGeometry height="80" width="80" x="-610" y="620" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="8KPPU2s3xhsVmpXA2oyo-11" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="Schedule &amp;amp; Sessions" vertex="1">
+          <mxGeometry height="80" width="80" x="-400" y="620" as="geometry" />
         </mxCell>
         <mxCell id="8KPPU2s3xhsVmpXA2oyo-12" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 3" vertex="1">
-          <mxGeometry height="80" width="80" x="600" y="600" as="geometry" />
+          <mxGeometry height="80" width="80" x="200" y="630" as="geometry" />
         </mxCell>
         <mxCell id="8KPPU2s3xhsVmpXA2oyo-13" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-3" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="8KPPU2s3xhsVmpXA2oyo-4">
           <mxGeometry relative="1" as="geometry" />
@@ -208,13 +237,7 @@
         <mxCell id="8KPPU2s3xhsVmpXA2oyo-15" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-5" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="8KPPU2s3xhsVmpXA2oyo-6">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="8KPPU2s3xhsVmpXA2oyo-16" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="8KPPU2s3xhsVmpXA2oyo-7" value="Core">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="8KPPU2s3xhsVmpXA2oyo-17" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="8KPPU2s3xhsVmpXA2oyo-8" value="Skill">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="8KPPU2s3xhsVmpXA2oyo-18" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="8KPPU2s3xhsVmpXA2oyo-9" value="Explore">
+        <mxCell id="8KPPU2s3xhsVmpXA2oyo-16" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="8KPPU2s3xhsVmpXA2oyo-7" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="8KPPU2s3xhsVmpXA2oyo-19" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="8KPPU2s3xhsVmpXA2oyo-7" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="8KPPU2s3xhsVmpXA2oyo-10">
@@ -240,106 +263,112 @@
             <mxGeometry height="80" width="80" x="660" y="180" as="geometry" />
           </mxCell>
         </UserObject>
+        <mxCell id="W7cxAYywvNPcap53JfR9-0" parent="8KPPU2s3xhsVmpXA2oyo-1" style="strokeWidth=1;html=1;shape=mxgraph.flowchart.display;whiteSpace=wrap;" value="&lt;font style=&quot;font-size: 10px;&quot;&gt;&lt;b&gt;Subject Name:&lt;/b&gt; e.g. Biology&lt;/font&gt;&lt;div&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;&lt;b&gt;Course Type:&lt;/b&gt; e.g. GCSE&lt;/font&gt;&lt;/div&gt;&lt;div&gt;&lt;font style=&quot;font-size: 10px;&quot;&gt;&lt;b&gt;Awarding Body:&lt;/b&gt; e.g. AQA&lt;/font&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="60" width="185" x="585" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-2" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Training Ground" vertex="1">
+          <mxGeometry height="60" width="160" x="500" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-3" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Past Papers" vertex="1">
+          <mxGeometry height="60" width="160" x="720" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-4" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Progress Tracker" vertex="1">
+          <mxGeometry height="60" width="160" x="940" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-10" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 3" vertex="1">
+          <mxGeometry height="80" width="80" x="540" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-11" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 3" vertex="1">
+          <mxGeometry height="80" width="80" x="760" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="W7cxAYywvNPcap53JfR9-12" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 3" vertex="1">
+          <mxGeometry height="80" width="80" x="980" y="630" as="geometry" />
+        </mxCell>
       </root>
     </mxGraphModel>
   </diagram>
-  <diagram id="vIevnGyZPGtpBuQNLXrG" name="Skill: Overview">
-    <mxGraphModel dx="1013" dy="512" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
+  <diagram name="Dashboard" id="DjNiN0GD1RZ9OOu-frUF" group="CORE">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1654" pageHeight="827" math="0" shadow="0">
       <root>
-        <mxCell id="0" />
-        <mxCell id="1" parent="0" />
-      </root>
-    </mxGraphModel>
-  </diagram>
-  <diagram id="bCsLC1xT6Vwdy68s_TLc" name="Explore: Overview">
-    <mxGraphModel dx="1013" dy="512" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
-      <root>
-        <mxCell id="0" />
-        <mxCell id="1" parent="0" />
-      </root>
-    </mxGraphModel>
-  </diagram>
-  <diagram id="feature" name="Feature 1">
-    <mxGraphModel dx="1535" dy="776" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="827" math="0" shadow="0">
-      <root>
-        <mxCell id="0" />
-        <mxCell id="1" parent="0" />
-        <mxCell id="f-title" parent="1" style="text;html=1;fontSize=20;align=left;verticalAlign=middle;whiteSpace=wrap;" value="&lt;b&gt;Feature 1: [name]&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 12px&quot;&gt;Swimlane diagram. Right-click this page&#39;s tab → Duplicate for each new feature. Delete the AI service lane if not needed.&lt;/font&gt;" vertex="1">
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-0" />
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-1" parent="EeJyOkr2F8dnnrIIGp-k-0" />
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-2" parent="EeJyOkr2F8dnnrIIGp-k-1" style="text;html=1;fontSize=20;align=left;verticalAlign=middle;whiteSpace=wrap;" value="&lt;b&gt;Feature 1: [name]&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 12px&quot;&gt;Swimlane diagram. Right-click this page&#39;s tab → Duplicate for each new feature. Delete the AI service lane if not needed.&lt;/font&gt;" vertex="1">
           <mxGeometry height="60" width="1000" x="40" y="10" as="geometry" />
         </mxCell>
-        <mxCell id="pool" parent="1" style="swimlane;childLayout=stackLayout;resizeParent=1;resizeParentMax=0;horizontal=0;startSize=30;horizontalStack=0;html=1;" value="[Feature name]" vertex="1">
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-3" parent="EeJyOkr2F8dnnrIIGp-k-1" style="swimlane;childLayout=stackLayout;resizeParent=1;resizeParentMax=0;horizontal=0;startSize=30;horizontalStack=0;html=1;" value="[Feature name]" vertex="1">
           <mxGeometry height="540" width="1500" x="40" y="80" as="geometry" />
         </mxCell>
-        <mxCell id="lane-user" parent="pool" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;swimlaneFillColor=#f3f7fd;" value="User" vertex="1">
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-4" parent="EeJyOkr2F8dnnrIIGp-k-3" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;swimlaneFillColor=#f3f7fd;" value="User" vertex="1">
           <mxGeometry height="180" width="1470" x="30" as="geometry" />
         </mxCell>
-        <mxCell id="f-from" parent="lane-user" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="From:&lt;br&gt;Overview" vertex="1">
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-5" parent="EeJyOkr2F8dnnrIIGp-k-4" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="Dashboard" vertex="1">
           <mxGeometry height="80" width="70" x="50" y="50" as="geometry" />
         </mxCell>
-        <mxCell id="f-start" parent="lane-user" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" value="Start: [user opens the feature]" vertex="1">
-          <mxGeometry height="50" width="140" x="150" y="65" as="geometry" />
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-6" parent="EeJyOkr2F8dnnrIIGp-k-4" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" value="Start: [hovers over Dashboard icon]" vertex="1">
+          <mxGeometry height="50" width="140" x="200" y="65" as="geometry" />
         </mxCell>
-        <mxCell id="f-uact" parent="lane-user" style="rounded=0;whiteSpace=wrap;html=1;" value="[User does something]" vertex="1">
-          <mxGeometry height="60" width="140" x="330" y="60" as="geometry" />
-        </mxCell>
-        <mxCell id="f-udec" parent="lane-user" style="rhombus;whiteSpace=wrap;html=1;" value="[User&#39;s choice?]" vertex="1">
-          <mxGeometry height="90" width="140" x="695" y="45" as="geometry" />
-        </mxCell>
-        <mxCell id="f-end" parent="lane-user" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" value="End" vertex="1">
-          <mxGeometry height="50" width="120" x="1280" y="65" as="geometry" />
-        </mxCell>
-        <mxCell id="lane-app" parent="pool" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#d5e8d4;strokeColor=#82b366;swimlaneFillColor=#f4faf3;" value="App" vertex="1">
-          <mxGeometry height="180" width="1470" x="30" y="180" as="geometry" />
-        </mxCell>
-        <mxCell id="f-aproc" parent="lane-app" style="rounded=0;whiteSpace=wrap;html=1;" value="[App does something, e.g. saves]" vertex="1">
-          <mxGeometry height="60" width="140" x="510" y="60" as="geometry" />
-        </mxCell>
-        <mxCell id="f-adisp" parent="lane-app" style="shape=display;whiteSpace=wrap;html=1;" value="[App shows a prompt / pop-up]" vertex="1">
-          <mxGeometry height="60" width="150" x="690" y="60" as="geometry" />
-        </mxCell>
-        <mxCell id="f-anext" parent="lane-app" style="rounded=0;whiteSpace=wrap;html=1;" value="[App&#39;s next step]" vertex="1">
-          <mxGeometry height="60" width="140" x="900" y="60" as="geometry" />
-        </mxCell>
-        <mxCell id="f-acheck" parent="lane-app" style="rhombus;whiteSpace=wrap;html=1;" value="[Result OK?]" vertex="1">
-          <mxGeometry height="90" width="130" x="1090" y="45" as="geometry" />
-        </mxCell>
-        <mxCell id="lane-ai" parent="pool" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#fff2cc;strokeColor=#d6b656;swimlaneFillColor=#fffaeb;" value="AI service" vertex="1">
-          <mxGeometry height="180" width="1470" x="30" y="360" as="geometry" />
-        </mxCell>
-        <mxCell id="f-ai" parent="lane-ai" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="[AI tool does a task]" vertex="1">
-          <mxGeometry height="60" width="140" x="900" y="60" as="geometry" />
-        </mxCell>
-        <mxCell id="fe1" edge="1" parent="1" source="f-from" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="f-start">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="fe2" edge="1" parent="1" source="f-start" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="f-uact">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="fe3" edge="1" parent="1" source="f-uact" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="f-aproc">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="fe4" edge="1" parent="1" source="f-aproc" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="f-adisp">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="fe5" edge="1" parent="1" source="f-adisp" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="f-udec" value="prompt">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="fe6" edge="1" parent="1" source="f-udec" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="f-anext" value="[Yes]">
-          <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="fe7" edge="1" parent="1" source="f-udec" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="f-ai" value="[No]">
+        <mxCell id="-pU7jGzIe5KbIakbh3Db-1" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-4" source="EeJyOkr2F8dnnrIIGp-k-8" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="">
           <mxGeometry relative="1" as="geometry">
-            <Array as="points">
-              <mxPoint x="760" y="185" />
-              <mxPoint x="880" y="185" />
-              <mxPoint x="880" y="530" />
-            </Array>
+            <mxPoint x="635" y="90" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="fe8" edge="1" parent="1" source="f-ai" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="f-acheck" value="result">
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-8" parent="EeJyOkr2F8dnnrIIGp-k-4" style="rhombus;whiteSpace=wrap;html=1;" value="Which section?&amp;nbsp;&lt;div&gt;[User selects a section from the Dashboard&amp;nbsp;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="105" width="170" x="420" y="37.5" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-9" parent="EeJyOkr2F8dnnrIIGp-k-4" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" value="End" vertex="1">
+          <mxGeometry height="50" width="120" x="1280" y="65" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-18" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-4" source="EeJyOkr2F8dnnrIIGp-k-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="EeJyOkr2F8dnnrIIGp-k-8">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="330" y="90" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-10" parent="EeJyOkr2F8dnnrIIGp-k-3" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#d5e8d4;strokeColor=#82b366;swimlaneFillColor=#f4faf3;" value="App" vertex="1">
+          <mxGeometry height="180" width="1470" x="30" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-11" parent="EeJyOkr2F8dnnrIIGp-k-10" style="rounded=0;whiteSpace=wrap;html=1;" value="[App does something, e.g. saves]" vertex="1">
+          <mxGeometry height="60" width="140" x="510" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-12" parent="EeJyOkr2F8dnnrIIGp-k-10" style="shape=display;whiteSpace=wrap;html=1;" value="[App shows a prompt / pop-up]" vertex="1">
+          <mxGeometry height="60" width="150" x="690" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-13" parent="EeJyOkr2F8dnnrIIGp-k-10" style="rounded=0;whiteSpace=wrap;html=1;" value="[App&#39;s next step]" vertex="1">
+          <mxGeometry height="60" width="140" x="900" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-14" parent="EeJyOkr2F8dnnrIIGp-k-10" style="rhombus;whiteSpace=wrap;html=1;" value="[Result OK?]" vertex="1">
+          <mxGeometry height="90" width="130" x="1090" y="45" as="geometry" />
+        </mxCell>
+        <mxCell id="-pU7jGzIe5KbIakbh3Db-7" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-10" source="-pU7jGzIe5KbIakbh3Db-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="-pU7jGzIe5KbIakbh3Db-6" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="fe9" edge="1" parent="1" source="f-acheck" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="f-adisp" value="[No: ask again]">
+        <mxCell id="-pU7jGzIe5KbIakbh3Db-4" parent="EeJyOkr2F8dnnrIIGp-k-10" style="rounded=0;whiteSpace=wrap;html=1;" value="App Opens Displays the sections and their sub-sections" vertex="1">
+          <mxGeometry height="60" width="140" x="200" y="45" as="geometry" />
+        </mxCell>
+        <mxCell id="-pU7jGzIe5KbIakbh3Db-6" parent="EeJyOkr2F8dnnrIIGp-k-10" style="strokeWidth=1;html=1;shape=mxgraph.flowchart.display;whiteSpace=wrap;" value="" vertex="1">
+          <mxGeometry height="60" width="100" x="40" y="45" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-15" parent="EeJyOkr2F8dnnrIIGp-k-3" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#fff2cc;strokeColor=#d6b656;swimlaneFillColor=#fffaeb;" value="AI service" vertex="1">
+          <mxGeometry height="180" width="1470" x="30" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-16" parent="EeJyOkr2F8dnnrIIGp-k-15" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="[AI tool does a task]" vertex="1">
+          <mxGeometry height="60" width="140" x="900" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="-pU7jGzIe5KbIakbh3Db-5" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-3" source="EeJyOkr2F8dnnrIIGp-k-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="-pU7jGzIe5KbIakbh3Db-4" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-17" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-1" source="EeJyOkr2F8dnnrIIGp-k-5" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="EeJyOkr2F8dnnrIIGp-k-6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-20" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-1" source="EeJyOkr2F8dnnrIIGp-k-11" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="EeJyOkr2F8dnnrIIGp-k-12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-21" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-1" source="EeJyOkr2F8dnnrIIGp-k-12" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="EeJyOkr2F8dnnrIIGp-k-8" value="prompt">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-24" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-1" source="EeJyOkr2F8dnnrIIGp-k-16" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="EeJyOkr2F8dnnrIIGp-k-14" value="result">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-25" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-1" source="EeJyOkr2F8dnnrIIGp-k-14" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" target="EeJyOkr2F8dnnrIIGp-k-12" value="[No: ask again]">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
               <mxPoint x="1225" y="340" />
@@ -347,12 +376,28 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="fe10" edge="1" parent="1" source="f-acheck" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="f-end" value="[Yes]">
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-26" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-1" source="EeJyOkr2F8dnnrIIGp-k-14" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="EeJyOkr2F8dnnrIIGp-k-9" value="[Yes]">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="fe11" edge="1" parent="1" source="f-anext" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="f-end">
+        <mxCell id="EeJyOkr2F8dnnrIIGp-k-27" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-1" source="EeJyOkr2F8dnnrIIGp-k-13" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="EeJyOkr2F8dnnrIIGp-k-9">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="bCsLC1xT6Vwdy68s_TLc" name="Explore: Overview" group="EXPLORE">
+    <mxGraphModel dx="1013" dy="512" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="vIevnGyZPGtpBuQNLXrG" name="Skill: Overview" group="SKILL">
+    <mxGraphModel dx="1013" dy="512" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
       </root>
     </mxGraphModel>
   </diagram>
