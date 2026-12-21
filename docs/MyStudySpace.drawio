@@ -1,0 +1,318 @@
+<mxfile host="app.diagrams.net" pages="4">
+  <diagram id="key" name="Key">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="k-title" value="&lt;b&gt;Key: what each shape means&lt;/b&gt;" style="text;html=1;fontSize=20;align=left;verticalAlign=middle;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="500" height="40" as="geometry" />
+        </mxCell>
+        <mxCell id="k1" value="Start / End" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="k1t" value="Terminator: where the flow starts or finishes." style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="200" y="80" width="340" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="k2" value="Step / action" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="150" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k2t" value="Process: something the user or the app does." style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="200" y="150" width="340" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k3" value="Question?" style="rhombus;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="230" width="140" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="k3t" value="Decision: label every arrow out of it (Yes / No, Red / Amber / Green...). In the User lane = the user chooses; in the App lane = the app checks automatically." style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="200" y="230" width="340" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="k4" value="Shown on screen" style="shape=display;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="330" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k4t" value="Display: a page, pop-up or prompt the app shows the user." style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="200" y="330" width="340" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k5" value="Feature / tool" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="410" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k5t" value="Predefined process: has its own flowchart (a whole feature), or happens somewhere else (e.g. an AI tool)." style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="200" y="410" width="340" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="k6" value="See page:&lt;br&gt;Feature 1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" vertex="1" parent="1">
+          <mxGeometry x="70" y="490" width="80" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="k6t" value="Off-page connector: the flow carries on in another diagram (another page tab at the bottom)." style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="200" y="490" width="340" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="k7" value="Database" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=12;" vertex="1" parent="1">
+          <mxGeometry x="620" y="80" width="100" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="k7t" value="Database: where the app saves things (optional: use it only when saving matters)." style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="740" y="80" width="340" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="k8" value="Document / file" style="shape=document;whiteSpace=wrap;html=1;boundedLbl=1;" vertex="1" parent="1">
+          <mxGeometry x="610" y="170" width="120" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="k8t" value="Document: a file, e.g. a PDF past paper or an uploaded photo." style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="740" y="170" width="340" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="k9a" value="" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="600" y="270" width="40" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="k9b" value="" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="700" y="270" width="40" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="k9" value="Yes" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="k9a" target="k9b">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="k9t" value="Arrow: the order things happen in. Arrows crossing into another lane = a handoff (e.g. the app prompts the user)." style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="740" y="260" width="340" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="k10" value="User" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;" vertex="1" parent="1">
+          <mxGeometry x="600" y="340" width="120" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="k11" value="App" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;" vertex="1" parent="1">
+          <mxGeometry x="600" y="380" width="120" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="k12" value="AI service" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;" vertex="1" parent="1">
+          <mxGeometry x="600" y="420" width="120" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="k12t" value="Lane colours: one lane per actor (whoever does the step). Delete the AI service lane if a feature doesn&#39;t use one." style="text;html=1;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="740" y="340" width="340" height="110" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="overview" name="Overview">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="o-title" value="&lt;b&gt;Overview: [App name]&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 12px&quot;&gt;Big picture only. Each double-sided box is a feature with its own page.&lt;/font&gt;" style="text;html=1;fontSize=20;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="40" y="20" width="700" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="o-start" value="Start: open the app" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="330" y="100" width="160" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="o-s1" value="[First step, e.g. greeting]" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="330" y="180" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="o-s2" value="[Next step, e.g. choose a subject]" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="330" y="270" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="o-dec" value="Which area?" style="rhombus;whiteSpace=wrap;html=1;" vertex="1" parent="1">
+          <mxGeometry x="340" y="360" width="140" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="o-f1" value="Feature 1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" vertex="1" parent="1">
+          <mxGeometry x="100" y="500" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="o-f2" value="Feature 2" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" vertex="1" parent="1">
+          <mxGeometry x="330" y="500" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="o-f3" value="Feature 3" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" vertex="1" parent="1">
+          <mxGeometry x="560" y="500" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="o-c1" value="See page:&lt;br&gt;Feature 1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" vertex="1" parent="1">
+          <mxGeometry x="140" y="600" width="80" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="o-c2" value="See page:&lt;br&gt;Feature 2" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" vertex="1" parent="1">
+          <mxGeometry x="370" y="600" width="80" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="o-c3" value="See page:&lt;br&gt;Feature 3" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" vertex="1" parent="1">
+          <mxGeometry x="600" y="600" width="80" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="o-e1" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="o-start" target="o-s1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o-e2" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="o-s1" target="o-s2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o-e3" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="o-s2" target="o-dec">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o-e4" value="[Area 1]" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="o-dec" target="o-f1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o-e5" value="[Area 2]" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="o-dec" target="o-f2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o-e6" value="[Area 3]" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="o-dec" target="o-f3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o-e7" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="o-f1" target="o-c1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o-e8" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="o-f2" target="o-c2">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="o-e9" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="o-f3" target="o-c3">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram name="Copy of Overview" id="vcRr38Ui4pAhomsiCoiy">
+    <mxGraphModel dx="1388" dy="701" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="ArSZZjNStethzQK9uhVl-0" />
+        <mxCell id="ArSZZjNStethzQK9uhVl-1" parent="ArSZZjNStethzQK9uhVl-0" />
+        <mxCell id="ArSZZjNStethzQK9uhVl-2" parent="ArSZZjNStethzQK9uhVl-1" style="text;html=1;fontSize=20;align=left;verticalAlign=middle;whiteSpace=wrap;" value="&lt;b&gt;Overview: [App name]&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 12px&quot;&gt;Big picture only. Each double-sided box is a feature with its own page.&lt;/font&gt;" vertex="1">
+          <mxGeometry height="60" width="700" x="40" y="20" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-3" parent="ArSZZjNStethzQK9uhVl-1" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" value="Start: open the app" vertex="1">
+          <mxGeometry height="50" width="160" x="330" y="100" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-4" parent="ArSZZjNStethzQK9uhVl-1" style="rounded=0;whiteSpace=wrap;html=1;" value="[First step, e.g. greeting]" vertex="1">
+          <mxGeometry height="60" width="160" x="330" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-5" parent="ArSZZjNStethzQK9uhVl-1" style="rounded=0;whiteSpace=wrap;html=1;" value="[Next step, e.g. choose a subject]" vertex="1">
+          <mxGeometry height="60" width="160" x="330" y="270" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-6" parent="ArSZZjNStethzQK9uhVl-1" style="rhombus;whiteSpace=wrap;html=1;" value="Which area?" vertex="1">
+          <mxGeometry height="90" width="140" x="340" y="360" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-7" parent="ArSZZjNStethzQK9uhVl-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Feature 1" vertex="1">
+          <mxGeometry height="60" width="160" x="100" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-8" parent="ArSZZjNStethzQK9uhVl-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Feature 2" vertex="1">
+          <mxGeometry height="60" width="160" x="330" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-9" parent="ArSZZjNStethzQK9uhVl-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Feature 3" vertex="1">
+          <mxGeometry height="60" width="160" x="560" y="500" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-10" parent="ArSZZjNStethzQK9uhVl-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 1" vertex="1">
+          <mxGeometry height="80" width="80" x="140" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-11" parent="ArSZZjNStethzQK9uhVl-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 2" vertex="1">
+          <mxGeometry height="80" width="80" x="370" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-12" parent="ArSZZjNStethzQK9uhVl-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 3" vertex="1">
+          <mxGeometry height="80" width="80" x="600" y="600" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-13" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-3" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-4">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-14" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-4" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-5">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-15" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-5" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-16" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-7" value="[Area 1]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-17" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-8" value="[Area 2]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-18" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-6" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-9" value="[Area 3]">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-19" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-7" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-10">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-20" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-8" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-11">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ArSZZjNStethzQK9uhVl-21" edge="1" parent="ArSZZjNStethzQK9uhVl-1" source="ArSZZjNStethzQK9uhVl-9" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="ArSZZjNStethzQK9uhVl-12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="feature" name="Feature 1">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="827" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="f-title" value="&lt;b&gt;Feature 1: [name]&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size: 12px&quot;&gt;Swimlane diagram. Right-click this page&#39;s tab → Duplicate for each new feature. Delete the AI service lane if not needed.&lt;/font&gt;" style="text;html=1;fontSize=20;align=left;verticalAlign=middle;whiteSpace=wrap;" vertex="1" parent="1">
+          <mxGeometry x="40" y="10" width="1000" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="pool" value="[Feature name]" style="swimlane;childLayout=stackLayout;resizeParent=1;resizeParentMax=0;horizontal=0;startSize=30;horizontalStack=0;html=1;" vertex="1" parent="1">
+          <mxGeometry x="40" y="80" width="1500" height="540" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-user" value="User" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;swimlaneFillColor=#f3f7fd;" vertex="1" parent="pool">
+          <mxGeometry x="30" width="1470" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-app" value="App" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#d5e8d4;strokeColor=#82b366;swimlaneFillColor=#f4faf3;" vertex="1" parent="pool">
+          <mxGeometry x="30" y="180" width="1470" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="lane-ai" value="AI service" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#fff2cc;strokeColor=#d6b656;swimlaneFillColor=#fffaeb;" vertex="1" parent="pool">
+          <mxGeometry x="30" y="360" width="1470" height="180" as="geometry" />
+        </mxCell>
+        <mxCell id="f-from" value="From:&lt;br&gt;Overview" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" vertex="1" parent="lane-user">
+          <mxGeometry x="50" y="50" width="70" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="f-start" value="Start: [user opens the feature]" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" vertex="1" parent="lane-user">
+          <mxGeometry x="150" y="65" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="f-uact" value="[User does something]" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="lane-user">
+          <mxGeometry x="330" y="60" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="f-aproc" value="[App does something, e.g. saves]" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="lane-app">
+          <mxGeometry x="510" y="60" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="f-adisp" value="[App shows a prompt / pop-up]" style="shape=display;whiteSpace=wrap;html=1;" vertex="1" parent="lane-app">
+          <mxGeometry x="690" y="60" width="150" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="f-udec" value="[User&#39;s choice?]" style="rhombus;whiteSpace=wrap;html=1;" vertex="1" parent="lane-user">
+          <mxGeometry x="695" y="45" width="140" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="f-anext" value="[App&#39;s next step]" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1" parent="lane-app">
+          <mxGeometry x="900" y="60" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="f-ai" value="[AI tool does a task]" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" vertex="1" parent="lane-ai">
+          <mxGeometry x="900" y="60" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="f-acheck" value="[Result OK?]" style="rhombus;whiteSpace=wrap;html=1;" vertex="1" parent="lane-app">
+          <mxGeometry x="1090" y="45" width="130" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="f-end" value="End" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" vertex="1" parent="lane-user">
+          <mxGeometry x="1280" y="65" width="120" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="fe1" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="f-from" target="f-start">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fe2" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="f-start" target="f-uact">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fe3" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="f-uact" target="f-aproc">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fe4" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="f-aproc" target="f-adisp">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fe5" value="prompt" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="f-adisp" target="f-udec">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fe6" value="[Yes]" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="f-udec" target="f-anext">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fe7" value="[No]" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="f-udec" target="f-ai">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="760" y="185" />
+              <mxPoint x="880" y="185" />
+              <mxPoint x="880" y="530" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fe8" value="result" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="f-ai" target="f-acheck">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fe9" value="[No: ask again]" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;" edge="1" parent="1" source="f-acheck" target="f-adisp">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="1225" y="340" />
+              <mxPoint x="835" y="340" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="fe10" value="[Yes]" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="f-acheck" target="f-end">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="fe11" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" edge="1" parent="1" source="f-anext" target="f-end">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
