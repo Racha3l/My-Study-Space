@@ -1,4 +1,4 @@
-<mxfile host="app.diagrams.net" pageGroups="1" collapsedPageGroups="[&quot;SKILL&quot;]" pages="8">
+<mxfile host="app.diagrams.net" pageGroups="1" collapsedPageGroups="[&quot;SKILL&quot;]" pages="9">
   <diagram id="key" name="Key">
     <mxGraphModel dx="1164" dy="589" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
       <root>
@@ -164,7 +164,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="Core: Overview" id="K5L3_zb--LSVva2eIbC2" group="CORE">
-    <mxGraphModel dx="2034" dy="1183" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1169" pageHeight="827" math="0" shadow="0">
       <root>
         <mxCell id="8KPPU2s3xhsVmpXA2oyo-0" />
         <mxCell id="8KPPU2s3xhsVmpXA2oyo-1" parent="8KPPU2s3xhsVmpXA2oyo-0" />
@@ -278,20 +278,23 @@
         <mxCell id="W7cxAYywvNPcap53JfR9-2" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Training Ground" vertex="1">
           <mxGeometry height="60" width="160" x="550" y="615" as="geometry" />
         </mxCell>
+        <mxCell id="C-Cznm0-LV_ULeJpYIwI-2" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="W7cxAYywvNPcap53JfR9-3" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="W7cxAYywvNPcap53JfR9-10" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
         <mxCell id="W7cxAYywvNPcap53JfR9-3" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Past Papers" vertex="1">
-          <mxGeometry height="60" width="160" x="900" y="500" as="geometry" />
+          <mxGeometry height="60" width="160" x="830" y="490" as="geometry" />
+        </mxCell>
+        <mxCell id="C-Cznm0-LV_ULeJpYIwI-3" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="W7cxAYywvNPcap53JfR9-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="W7cxAYywvNPcap53JfR9-11" value="">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="W7cxAYywvNPcap53JfR9-4" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Progress Tracker" vertex="1">
-          <mxGeometry height="60" width="160" x="1270" y="500" as="geometry" />
+          <mxGeometry height="60" width="160" x="1140" y="490" as="geometry" />
         </mxCell>
-        <mxCell id="W7cxAYywvNPcap53JfR9-10" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 3" vertex="1">
-          <mxGeometry height="80" width="80" x="870" y="720" as="geometry" />
+        <mxCell id="W7cxAYywvNPcap53JfR9-10" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="&lt;b&gt;See page:&lt;/b&gt;&lt;div&gt;&lt;br&gt;Past Papers&lt;/div&gt;" vertex="1">
+          <mxGeometry height="80" width="80" x="870" y="615" as="geometry" />
         </mxCell>
-        <mxCell id="W7cxAYywvNPcap53JfR9-11" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 3" vertex="1">
-          <mxGeometry height="80" width="80" x="1169" y="610" as="geometry" />
-        </mxCell>
-        <mxCell id="W7cxAYywvNPcap53JfR9-12" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="See page:&lt;br&gt;Feature 3" vertex="1">
-          <mxGeometry height="80" width="80" x="1290" y="625" as="geometry" />
+        <mxCell id="W7cxAYywvNPcap53JfR9-11" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="&lt;b&gt;See page:&lt;/b&gt;&lt;br&gt;&lt;br&gt;&lt;div&gt;Progress Tracker&lt;/div&gt;" vertex="1">
+          <mxGeometry height="80" width="80" x="1180" y="615" as="geometry" />
         </mxCell>
         <mxCell id="dS2SDIvGceUeeWoED5nf-5" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=offPageConnector;whiteSpace=wrap;html=1;size=0.25;" value="&lt;b&gt;See Page&lt;/b&gt;&lt;div&gt;&lt;b&gt;&lt;br&gt;&lt;/b&gt;&lt;/div&gt;Schedule" vertex="1">
           <mxGeometry height="80" width="80" x="-360" y="730" as="geometry" />
@@ -343,9 +346,6 @@
         </mxCell>
         <mxCell id="pVKCwUhtkFB0_kGisvky-19" edge="1" parent="8KPPU2s3xhsVmpXA2oyo-1" source="pVKCwUhtkFB0_kGisvky-10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="pVKCwUhtkFB0_kGisvky-13">
           <mxGeometry relative="1" as="geometry" />
-        </mxCell>
-        <mxCell id="C-Cznm0-LV_ULeJpYIwI-1" parent="8KPPU2s3xhsVmpXA2oyo-1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="" vertex="1">
-          <mxGeometry height="60" width="160" x="850" y="615" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
@@ -435,6 +435,153 @@
         </mxCell>
         <mxCell id="EeJyOkr2F8dnnrIIGp-k-17" edge="1" parent="EeJyOkr2F8dnnrIIGp-k-1" source="EeJyOkr2F8dnnrIIGp-k-5" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="EeJyOkr2F8dnnrIIGp-k-6">
           <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="YpsVQzxJ2QMZOQrA62CB" name="The Learning Process: Overview" group="CORE">
+    <mxGraphModel dx="645" dy="427" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="aZaf12hhH2uAhPZ2uEUa-1" edge="1" parent="1" source="aZaf12hhH2uAhPZ2uEUa-2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="aZaf12hhH2uAhPZ2uEUa-6" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aZaf12hhH2uAhPZ2uEUa-2" parent="1" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" value="Start" vertex="1">
+          <mxGeometry height="50" width="160" x="555" y="140" as="geometry" />
+        </mxCell>
+        <mxCell id="aZaf12hhH2uAhPZ2uEUa-4" edge="1" parent="1" source="aZaf12hhH2uAhPZ2uEUa-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="J_pPTYG4UjmQ9ejybtXe-1" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="810" y="270" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <UserObject label="App prompts user to upload subject reference&amp;nbsp;" tooltip="e.g. spec, coursebook" id="aZaf12hhH2uAhPZ2uEUa-6">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1">
+            <mxGeometry height="60" width="160" x="555" y="240" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-1" edge="1" parent="1" source="aZaf12hhH2uAhPZ2uEUa-15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=1;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="J_pPTYG4UjmQ9ejybtXe-6">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <UserObject label="AI constructs a Learning plan based on the spec material&amp;nbsp;" tooltip="&lt;br&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;" id="aZaf12hhH2uAhPZ2uEUa-15">
+          <mxCell parent="1" style="rounded=0;whiteSpace=wrap;html=1;" vertex="1">
+            <mxGeometry height="60" width="160" x="555" y="485" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="aZaf12hhH2uAhPZ2uEUa-19" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="1135" y="800" as="sourcePoint" />
+            <mxPoint x="1135" y="865" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-8" edge="1" parent="1" source="aZaf12hhH2uAhPZ2uEUa-21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="FPdRh8WpbX29CpRKYonC-7" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aZaf12hhH2uAhPZ2uEUa-21" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Learning Ground" vertex="1">
+          <mxGeometry height="60" width="160" x="555" y="850" as="geometry" />
+        </mxCell>
+        <UserObject label="Learning Plan" tooltip="The Learning plan uses the pyramid schema&amp;nbsp;" link="https://sites.google.com/view/efratfurst/teaching-with-learning-in-mind/pyramidmodel?authuser=0" id="J_pPTYG4UjmQ9ejybtXe-6">
+          <mxCell parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;rounded=0;" vertex="1">
+            <mxGeometry height="60" width="120" x="290" y="485" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="0weiz2SdPYvN4PEchpdH-5" edge="1" parent="1" source="0weiz2SdPYvN4PEchpdH-1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="0weiz2SdPYvN4PEchpdH-4" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <object label="AI Generates Learning Pyramids for the whole subject, topics, and subtopics (if necessary)" tooltip="" link="https://1drv.ms/i/c/ff7b8519a151387a/IQDdrKu9nGv1TqbcKSlkiaLiAefG9K4eFS_stAYQXTx4q58?e=BqKZgU" id="0weiz2SdPYvN4PEchpdH-1">
+          <mxCell parent="1" style="whiteSpace=wrap;html=1;rounded=0;" vertex="1">
+            <mxGeometry height="70" width="185" x="257.5" y="580" as="geometry" />
+          </mxCell>
+        </object>
+        <mxCell id="0weiz2SdPYvN4PEchpdH-8" edge="1" parent="1" source="0weiz2SdPYvN4PEchpdH-4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="0weiz2SdPYvN4PEchpdH-7" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="0weiz2SdPYvN4PEchpdH-4" parent="1" style="whiteSpace=wrap;html=1;rounded=0;" value="Each element (concept) in a pyramid follows the Learning Feedback loop" vertex="1">
+          <mxGeometry height="70" width="195" x="252.5" y="720" as="geometry" />
+        </mxCell>
+        <mxCell id="0weiz2SdPYvN4PEchpdH-6" edge="1" parent="1" source="aZaf12hhH2uAhPZ2uEUa-15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="J_pPTYG4UjmQ9ejybtXe-1" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="210" y="280" as="sourcePoint" />
+            <mxPoint x="395" y="390" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="J_pPTYG4UjmQ9ejybtXe-1" parent="1" style="html=1;shape=manualInput;boundedLbl=1;whiteSpace=wrap;rounded=0;size=26;strokeColor=default;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontColor=default;fillColor=default;" value="User uploads the subject reference" vertex="1">
+          <mxGeometry height="70" width="185" x="542.5" y="350" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-4" edge="1" parent="1" source="0weiz2SdPYvN4PEchpdH-7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="aZaf12hhH2uAhPZ2uEUa-21" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="635" y="840" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="0weiz2SdPYvN4PEchpdH-7" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;rounded=0;" value="Learning Feedback loop" vertex="1">
+          <mxGeometry height="60" width="120" x="575" y="725" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-2" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Practice Ground" vertex="1">
+          <mxGeometry height="60" width="160" x="890" y="850" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-7" edge="1" parent="1" source="FPdRh8WpbX29CpRKYonC-7" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="FPdRh8WpbX29CpRKYonC-15" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-7" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Baseline Test&amp;nbsp;" vertex="1">
+          <mxGeometry height="60" width="160" x="320" y="980" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-12" edge="1" parent="1" source="FPdRh8WpbX29CpRKYonC-9" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="FPdRh8WpbX29CpRKYonC-10" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-9" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Learn&amp;nbsp;" vertex="1">
+          <mxGeometry height="60" width="160" x="520" y="980" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-10" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Review" vertex="1">
+          <mxGeometry height="60" width="160" x="720" y="980" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-8" edge="1" parent="1" source="FPdRh8WpbX29CpRKYonC-15" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="FPdRh8WpbX29CpRKYonC-16" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-15" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;" value="Testing" vertex="1">
+          <mxGeometry height="60" width="160" x="320" y="1080" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-18" edge="1" parent="1" source="FPdRh8WpbX29CpRKYonC-16" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="FPdRh8WpbX29CpRKYonC-17" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-20" edge="1" parent="1" source="FPdRh8WpbX29CpRKYonC-16" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="FPdRh8WpbX29CpRKYonC-19" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-16" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="App selects the concept being tested" vertex="1">
+          <mxGeometry height="60" width="120" x="340" y="1190" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-17" parent="1" style="ellipse;whiteSpace=wrap;html=1;shapeInside=1;aspect=fixed;" value="&lt;b&gt;FROM: Learning Plan&lt;/b&gt;&lt;div&gt;&lt;b&gt;&lt;br&gt;&lt;/b&gt;&lt;div&gt;The concept the app selects is&amp;nbsp; next in line from the learning plan&lt;/div&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="140" width="140" x="550" y="1150" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-22" edge="1" parent="1" source="FPdRh8WpbX29CpRKYonC-19" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="FPdRh8WpbX29CpRKYonC-21" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-19" parent="1" style="whiteSpace=wrap;html=1;rounded=0;" value="User uploads a minimum of 2 question sets with answers" vertex="1">
+          <mxGeometry height="60" width="120" x="340" y="1300" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-1" edge="1" parent="1" source="FPdRh8WpbX29CpRKYonC-21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="FPdRh8WpbX29CpRKYonC-23" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-3" edge="1" parent="1" source="FPdRh8WpbX29CpRKYonC-21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="5JbGQtqt4KdXHTywIihV-2" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-21" parent="1" style="whiteSpace=wrap;html=1;rounded=0;" value="App selects which questions would be included in the test&amp;nbsp;" vertex="1">
+          <mxGeometry height="60" width="120" x="340" y="1420" as="geometry" />
+        </mxCell>
+        <mxCell id="FPdRh8WpbX29CpRKYonC-23" parent="1" style="html=1;shape=manualInput;boundedLbl=1;whiteSpace=wrap;rounded=0;size=26;strokeColor=default;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontColor=default;fillColor=default;" value="The User has the options of:&lt;div&gt;&lt;ul&gt;&lt;li&gt;How many questions (min 10)&amp;nbsp;&lt;/li&gt;&lt;li&gt;Timed or Untimed (user must put how long or how many minutes per mark)&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="130" width="220" x="540" y="1385" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-5" edge="1" parent="1" source="5JbGQtqt4KdXHTywIihV-2" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="5JbGQtqt4KdXHTywIihV-6" value="">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="400" y="1639.9999999999998" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <UserObject label="App outputs the test and&amp;nbsp;" tooltip="Can output as:&lt;div&gt;&lt;ul&gt;&lt;li&gt;Printable doc&amp;nbsp;&lt;/li&gt;&lt;li&gt;Doc where you can write the answer in an answer box (created by the app) so you can draw and or type even on ipad&amp;nbsp;&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;" id="5JbGQtqt4KdXHTywIihV-2">
+          <mxCell parent="1" style="whiteSpace=wrap;html=1;rounded=0;" vertex="1">
+            <mxGeometry height="60" width="120" x="340" y="1540" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-6" parent="1" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=default;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontColor=default;fillColor=default;" value="" vertex="1">
+          <mxGeometry height="60" width="120" x="340" y="1640" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
