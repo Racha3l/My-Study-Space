@@ -440,7 +440,7 @@
     </mxGraphModel>
   </diagram>
   <diagram id="YpsVQzxJ2QMZOQrA62CB" name="The Learning Process: Overview" group="CORE">
-    <mxGraphModel dx="447" dy="296" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
+    <mxGraphModel dx="538" dy="356" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -588,14 +588,46 @@
         <mxCell id="5JbGQtqt4KdXHTywIihV-9" parent="1" style="html=1;shape=manualInput;boundedLbl=1;whiteSpace=wrap;rounded=0;size=26;strokeColor=default;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontColor=default;fillColor=default;" value="User completes the test&amp;nbsp;" vertex="1">
           <mxGeometry height="70" width="185" x="307.5" y="1640" as="geometry" />
         </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-15" edge="1" parent="1" source="5JbGQtqt4KdXHTywIihV-10" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="5JbGQtqt4KdXHTywIihV-12">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
         <mxCell id="5JbGQtqt4KdXHTywIihV-10" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="User marks the test alongside AI and reads explanation and writes a model answer for each question" vertex="1">
           <mxGeometry height="70" width="185" x="307.5" y="1750" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-16" edge="1" parent="1" source="5JbGQtqt4KdXHTywIihV-12" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0.5;entryY=0;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="5JbGQtqt4KdXHTywIihV-13">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="5JbGQtqt4KdXHTywIihV-12" parent="1" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=default;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontColor=default;fillColor=default;" value="Final score is calculated and stored&amp;nbsp;" vertex="1">
           <mxGeometry height="60" width="120" x="340" y="1850" as="geometry" />
         </mxCell>
-        <mxCell id="5JbGQtqt4KdXHTywIihV-13" parent="1" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=default;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontColor=default;fillColor=default;" value="" vertex="1">
+        <mxCell id="5JbGQtqt4KdXHTywIihV-18" edge="1" parent="1" source="5JbGQtqt4KdXHTywIihV-13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="5JbGQtqt4KdXHTywIihV-17" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-22" edge="1" parent="1" source="5JbGQtqt4KdXHTywIihV-13" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="5JbGQtqt4KdXHTywIihV-21" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-13" parent="1" style="rounded=0;whiteSpace=wrap;html=1;strokeColor=default;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontColor=default;fillColor=default;" value="Incorrect Questions are flagged&amp;nbsp;" vertex="1">
           <mxGeometry height="60" width="120" x="340" y="1940" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-20" edge="1" parent="1" source="5JbGQtqt4KdXHTywIihV-17" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="5JbGQtqt4KdXHTywIihV-19" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-17" parent="1" style="whiteSpace=wrap;html=1;rounded=0;" value="Incorrect questions are added to error Log" vertex="1">
+          <mxGeometry height="60" width="120" x="540" y="1940" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-19" parent="1" style="shape=process;whiteSpace=wrap;html=1;backgroundOutline=1;rounded=0;" value="Error Log" vertex="1">
+          <mxGeometry height="60" width="120" x="740" y="1940" as="geometry" />
+        </mxCell>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-24" edge="1" parent="1" source="5JbGQtqt4KdXHTywIihV-21" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="5JbGQtqt4KdXHTywIihV-23" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <UserObject label="The app (and AI) outline the areas of the concept that wasn&#39;t understood by the user&amp;nbsp;" tooltip="For exmaple:&lt;div&gt;The concept - Algebra&lt;/div&gt;&lt;div&gt;The weak area - Functions&lt;/div&gt;&lt;div&gt;&lt;br&gt;&lt;/div&gt;&lt;div&gt;There should be a way to track the progress of each concept in the progress tracker to see how much is mastered based on correct questions achived first time&lt;/div&gt;" id="5JbGQtqt4KdXHTywIihV-21">
+          <mxCell parent="1" style="whiteSpace=wrap;html=1;rounded=0;" vertex="1">
+            <mxGeometry height="70" width="140" x="330" y="2030" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <mxCell id="5JbGQtqt4KdXHTywIihV-23" parent="1" style="whiteSpace=wrap;html=1;rounded=0;" value="These areas are flagged and outlined as topics that need&amp;nbsp;" vertex="1">
+          <mxGeometry height="60" width="120" x="340" y="2150" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
