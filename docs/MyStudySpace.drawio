@@ -440,7 +440,7 @@
     </mxGraphModel>
   </diagram>
   <diagram id="YpsVQzxJ2QMZOQrA62CB" name="The Learning Process: Overview" group="CORE">
-    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
+    <mxGraphModel dx="3245" dy="1552" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -624,7 +624,7 @@
     </mxGraphModel>
   </diagram>
   <diagram name="Baseline Test" id="nmxlw0BZMwXDcWLXqDER" group="CORE">
-    <mxGraphModel dx="2428" dy="512" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1654" pageHeight="827" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1654" pageHeight="827" math="0" shadow="0">
       <root>
         <mxCell id="E8t7gcVOPVBkuuJs95TT-0" />
         <mxCell id="E8t7gcVOPVBkuuJs95TT-1" parent="E8t7gcVOPVBkuuJs95TT-0" />
@@ -644,10 +644,16 @@
           <mxGeometry height="50" width="140" x="200" y="65" as="geometry" />
         </mxCell>
         <mxCell id="E8t7gcVOPVBkuuJs95TT-10" parent="E8t7gcVOPVBkuuJs95TT-4" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" value="End" vertex="1">
-          <mxGeometry height="50" width="120" x="1280" y="65" as="geometry" />
+          <mxGeometry height="50" width="120" x="1340" y="10" as="geometry" />
         </mxCell>
-        <mxCell id="ghc5914kev9BPx74XfIq-60" parent="E8t7gcVOPVBkuuJs95TT-4" style="whiteSpace=wrap;html=1;rounded=0;" value="User uploads&amp;nbsp;" vertex="1">
+        <mxCell id="ghc5914kev9BPx74XfIq-60" parent="E8t7gcVOPVBkuuJs95TT-4" style="whiteSpace=wrap;html=1;rounded=0;" value="User uploads Q&amp;amp;A Docs&amp;nbsp;" vertex="1">
           <mxGeometry height="60" width="120" x="430" y="60" as="geometry" />
+        </mxCell>
+        <mxCell id="ghc5914kev9BPx74XfIq-66" parent="E8t7gcVOPVBkuuJs95TT-4" style="html=1;shape=manualInput;boundedLbl=1;whiteSpace=wrap;rounded=0;size=26;strokeColor=default;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontColor=default;fillColor=default;" value="The User has the options of:&lt;div&gt;&lt;ul&gt;&lt;li&gt;How many questions (min 10)&amp;nbsp;&lt;/li&gt;&lt;li&gt;Timed or Untimed (user must put how long or how many minutes per mark)&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;" vertex="1">
+          <mxGeometry height="130" width="220" x="660" y="25" as="geometry" />
+        </mxCell>
+        <mxCell id="ghc5914kev9BPx74XfIq-71" parent="E8t7gcVOPVBkuuJs95TT-4" style="html=1;shape=manualInput;boundedLbl=1;whiteSpace=wrap;rounded=0;size=26;strokeColor=default;align=center;verticalAlign=middle;fontFamily=Helvetica;fontSize=12;fontColor=default;fillColor=default;" value="Test is completed" vertex="1">
+          <mxGeometry height="60" width="130" x="985" y="60" as="geometry" />
         </mxCell>
         <mxCell id="E8t7gcVOPVBkuuJs95TT-13" parent="E8t7gcVOPVBkuuJs95TT-3" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#d5e8d4;strokeColor=#82b366;swimlaneFillColor=#f4faf3;" value="App" vertex="1">
           <mxGeometry height="180" width="1470" x="30" y="180" as="geometry" />
@@ -658,15 +664,40 @@
         <mxCell id="ghc5914kev9BPx74XfIq-58" parent="E8t7gcVOPVBkuuJs95TT-13" style="rounded=0;whiteSpace=wrap;html=1;" value="Selects the concept being tested" vertex="1">
           <mxGeometry height="60" width="120" x="210" y="50" as="geometry" />
         </mxCell>
-        <UserObject label="Prompts user upload&amp;nbsp;" tooltip="A minimum of 2 question sets with answers&amp;nbsp;" id="ghc5914kev9BPx74XfIq-61">
+        <mxCell id="ghc5914kev9BPx74XfIq-67" edge="1" parent="E8t7gcVOPVBkuuJs95TT-13" source="ghc5914kev9BPx74XfIq-61" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="ghc5914kev9BPx74XfIq-64" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <UserObject label="Prompts user to upload Q&amp;amp;A Docs" tooltip="A minimum of 2 question sets with answers&amp;nbsp;" id="ghc5914kev9BPx74XfIq-61">
           <mxCell parent="E8t7gcVOPVBkuuJs95TT-13" style="whiteSpace=wrap;html=1;rounded=0;" vertex="1">
             <mxGeometry height="60" width="120" x="430" y="50" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <UserObject label="Selects which questions would be included in the test&amp;nbsp;" tooltip="&lt;ul&gt;&lt;li&gt;Questions are selected at random&lt;/li&gt;&lt;li&gt;App ensures all ascpects of the concept occurs in the baseine test (can suggest how many questions would be need to be incuded beacuse of this)&lt;/li&gt;&lt;/ul&gt;" id="ghc5914kev9BPx74XfIq-64">
+          <mxCell parent="E8t7gcVOPVBkuuJs95TT-13" style="whiteSpace=wrap;html=1;rounded=0;" vertex="1">
+            <mxGeometry height="60" width="120" x="710" y="50" as="geometry" />
+          </mxCell>
+        </UserObject>
+        <UserObject label="Outputs the test&amp;nbsp;" tooltip="Can output as:&lt;div&gt;&lt;ul&gt;&lt;li&gt;Printable doc&amp;nbsp;&lt;/li&gt;&lt;li&gt;Doc where you can write the answer in an answer box (created by the app) so you can draw and or type even on ipad&amp;nbsp;&lt;/li&gt;&lt;/ul&gt;&lt;/div&gt;" id="ghc5914kev9BPx74XfIq-69">
+          <mxCell parent="E8t7gcVOPVBkuuJs95TT-13" style="whiteSpace=wrap;html=1;rounded=0;" vertex="1">
+            <mxGeometry height="60" width="120" x="990" y="50" as="geometry" />
           </mxCell>
         </UserObject>
         <mxCell id="E8t7gcVOPVBkuuJs95TT-22" parent="E8t7gcVOPVBkuuJs95TT-3" style="swimlane;startSize=30;horizontal=0;html=1;fillColor=#fff2cc;strokeColor=#d6b656;swimlaneFillColor=#fffaeb;" value="AI service" vertex="1">
           <mxGeometry height="180" width="1470" x="30" y="360" as="geometry" />
         </mxCell>
         <mxCell id="ghc5914kev9BPx74XfIq-59" edge="1" parent="E8t7gcVOPVBkuuJs95TT-3" source="E8t7gcVOPVBkuuJs95TT-6" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="ghc5914kev9BPx74XfIq-58" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ghc5914kev9BPx74XfIq-63" edge="1" parent="E8t7gcVOPVBkuuJs95TT-3" source="ghc5914kev9BPx74XfIq-61" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="ghc5914kev9BPx74XfIq-60" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ghc5914kev9BPx74XfIq-68" edge="1" parent="E8t7gcVOPVBkuuJs95TT-3" source="ghc5914kev9BPx74XfIq-64" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="ghc5914kev9BPx74XfIq-66" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ghc5914kev9BPx74XfIq-70" edge="1" parent="E8t7gcVOPVBkuuJs95TT-3" source="ghc5914kev9BPx74XfIq-66" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;entryX=0;entryY=0.5;entryDx=0;entryDy=0;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="ghc5914kev9BPx74XfIq-69">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="ghc5914kev9BPx74XfIq-72" edge="1" parent="E8t7gcVOPVBkuuJs95TT-3" source="ghc5914kev9BPx74XfIq-69" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;defaultLabelBackgroundColor=page;labelPadding=0 4;" target="ghc5914kev9BPx74XfIq-71" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="E8t7gcVOPVBkuuJs95TT-27" edge="1" parent="E8t7gcVOPVBkuuJs95TT-1" source="E8t7gcVOPVBkuuJs95TT-5" style="edgeStyle=orthogonalEdgeStyle;html=1;endArrow=block;" target="E8t7gcVOPVBkuuJs95TT-6">
@@ -766,6 +797,9 @@
         </UserObject>
         <mxCell id="ghc5914kev9BPx74XfIq-57" parent="E8t7gcVOPVBkuuJs95TT-1" style="whiteSpace=wrap;html=1;rounded=0;" value="Flagged areas added to Learn Section" vertex="1">
           <mxGeometry height="60" width="120" x="-480" y="1400" as="geometry" />
+        </mxCell>
+        <mxCell id="ghc5914kev9BPx74XfIq-73" parent="E8t7gcVOPVBkuuJs95TT-1" style="rounded=0;whiteSpace=wrap;html=1;" value="User marks the test alongside AI and reads explanation and writes a model answer for each question" vertex="1">
+          <mxGeometry height="70" width="185" x="800" y="740" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
