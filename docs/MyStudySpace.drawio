@@ -598,7 +598,7 @@
     </mxGraphModel>
   </diagram>
   <diagram id="1dpyEJUgLRiNo6uLygzK" name="Learning Ground" group="The Learning Process">
-    <mxGraphModel dx="1500" dy="617" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
+    <mxGraphModel dx="1804" dy="742" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1600" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -731,7 +731,7 @@
             <mxPoint x="265" y="1588" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="RxNX6x_BjpOnZ_HBQ8qp-38" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="The concept enters&amp;nbsp;&lt;div&gt;Section: Practice Ground&lt;/div&gt;" vertex="1">
+        <mxCell id="RxNX6x_BjpOnZ_HBQ8qp-38" parent="1" style="rounded=0;whiteSpace=wrap;html=1;" value="The concept enters&amp;nbsp;&lt;div&gt;&lt;b&gt;Section: &lt;/b&gt;Practice Ground&lt;/div&gt;" vertex="1">
           <mxGeometry height="60" width="160" x="495" y="1656" as="geometry" />
         </mxCell>
         <mxCell id="RxNX6x_BjpOnZ_HBQ8qp-43" parent="1" style="rounded=1;arcSize=50;whiteSpace=wrap;html=1;" value="End" vertex="1">
